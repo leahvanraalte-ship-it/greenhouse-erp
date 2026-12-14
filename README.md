@@ -17,6 +17,8 @@ when it leaves the floor.
 
 ## Running it on the company server
 
+Step-by-step for the Synology: [docs/INSTALL-SYNOLOGY.md](docs/INSTALL-SYNOLOGY.md). In short:
+
 1. Install Docker.
 2. Copy `.env.example` to `.env` and set a strong `DB_PASSWORD`. Point
    `BACKUP_DIR` at a folder that syncs to SharePoint or OneDrive.

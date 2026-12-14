@@ -13,6 +13,7 @@ services:
 
   app:
     build: .
+    image: greenhouse-erp-app
     restart: unless-stopped
     depends_on: [db]
     environment:
