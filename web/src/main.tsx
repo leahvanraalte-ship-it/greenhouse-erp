@@ -5,8 +5,9 @@ import { api, currentUser, type Lists } from "./api.ts";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { NewLot } from "./NewLot.tsx";
+import { PlugProgram } from "./PlugProgram.tsx";
 
-type Tab = "orders" | "lots" | "new";
+type Tab = "orders" | "grid" | "lots" | "new";
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -30,6 +31,7 @@ function App() {
         <div className="brand">Plugs</div>
         <nav>
           <button className={`tab ${tab === "orders" ? "on" : ""}`} onClick={() => setTab("orders")}>Orders</button>
+          <button className={`tab ${tab === "grid" ? "on" : ""}`} onClick={() => setTab("grid")}>Plug Program</button>
           <button className={`tab ${tab === "lots" ? "on" : ""}`} onClick={() => setTab("lots")}>Lots</button>
           <button className={`tab ${tab === "new" ? "on" : ""}`} onClick={() => setTab("new")}>+ New lot</button>
         </nav>
@@ -45,6 +47,7 @@ function App() {
         {error && <div className="banner err">Can't reach the app server: {error}</div>}
         {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
         {lists && tab === "orders" && <Orders lists={lists} />}
+        {lists && tab === "grid" && <PlugProgram lists={lists} />}
         {lists && tab === "lots" && <Lots lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
         {lists && tab === "new" && <NewLot lists={lists} onSaved={() => setTab("lots")} />}
       </main>

@@ -4,6 +4,7 @@ import fastifyStatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pool, query } from "./db.ts";
+import { buildWorkbook } from "./export.ts";
 
 const app = Fastify({ logger: true });
 
@@ -228,6 +229,20 @@ app.get<{ Querystring: { entity: string; id: string } }>("/api/history", async (
 );
 
 // ---------- screens ----------
+
+// ---------- Excel export ----------
+
+app.get<{ Querystring: { millgrove?: string } }>("/api/export.xlsx", async (req, reply) => {
+  const lines = await query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`);
+  const lots = await query(`${LOTS_SQL} ORDER BY lot.lot_code`);
+  const internal = new Set((await query("SELECT name FROM customers WHERE kind = 'internal'")).map((c) => c.name as string));
+  const file = await buildWorkbook(lines, lots, internal, req.query.millgrove !== "0");
+  const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
+  return reply
+    .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    .header("Content-Disposition", `attachment; filename="Plugs ${stamp}.xlsx"`)
+    .send(file);
+});
 
 const dist = join(import.meta.dirname, "..", "..", "dist");
 if (existsSync(dist)) {

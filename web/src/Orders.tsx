@@ -152,7 +152,7 @@ export function Orders({ lists }: { lists: Lists }) {
   );
 }
 
-function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
+export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
   const [qty, setQty] = useState(String(line.qty_plugs));
   const [status, setStatus] = useState(line.status ?? "");
   const [notes, setNotes] = useState(line.production_notes ?? "");
