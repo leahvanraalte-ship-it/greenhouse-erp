@@ -1,0 +1,252 @@
+// One-time import of the current spreadsheets into the database.
+//
+//   npm run import -- <folder holding the spreadsheets>
+//
+// Reads: "Master lists v2.xlsx", "Liner Sales 2027.xlsm",
+//        "2026-27 Plug Program Master Records .xlsm".
+// Columns are found by their header text, not their position, so moved
+// columns still import. Nothing in the spreadsheets is changed.
+// Safe to re-run: it empties the tables it fills first.
+
+import readExcelFile from "read-excel-file/node";
+import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { pool } from "../../server/src/db.ts";
+
+const dir = process.argv[2];
+if (!dir) throw new Error("Give the folder that holds the spreadsheets.");
+const file = (name: string) => {
+  const p = join(dir, name);
+  if (!existsSync(p)) throw new Error(`Missing file: ${p}`);
+  return p;
+};
+
+// ---------- helpers ----------
+
+type Row = Record<string, unknown>;
+type Cell = unknown;
+type Sheets = Map<string, Cell[][]>;
+
+async function openBook(path: string): Promise<Sheets> {
+  const sheets = await readExcelFile(path);
+  return new Map(sheets.map((s: { sheet: string; data: Cell[][] }) => [s.sheet, s.data]));
+}
+function sheet(book: Sheets, name: string): Cell[][] {
+  const data = book.get(name);
+  if (!data) throw new Error(`Sheet "${name}" not found`);
+  return data;
+}
+
+/** Rows of a sheet as objects keyed by trimmed header text (header on the first row). */
+function rowsOf(data: Cell[][], headerIndex = 0): Row[] {
+  const headers = (data[headerIndex] ?? []).map((h) => String(h ?? "").trim());
+  const out: Row[] = [];
+  data.slice(headerIndex + 1).forEach((cells, i) => {
+    if (!cells.some((v) => v !== null && v !== "")) return;
+    const r: Row = { _row: headerIndex + i + 2 };
+    headers.forEach((h, c) => { if (h && !(h in r)) r[h] = cells[c] ?? null; });
+    out.push(r);
+  });
+  return out;
+}
+
+const text = (v: unknown) => (v === null || v === undefined ? null : String(v).trim() || null);
+const num = (v: unknown) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(String(v).trim());
+  return Number.isFinite(n) ? n : null;
+};
+const date = (v: unknown) => {
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  const s = text(v);
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+};
+const key = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTH_RE = /\s+(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(tember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i;
+/** Season 2026-27: Jul-Dec belong to 2026, Jan-Jun to 2027. */
+function seasonMonth(word: string): string {
+  const m = MONTHS.findIndex((x) => x.startsWith(word.toLowerCase().slice(0, 3))) + 1;
+  const year = m >= 7 ? 2026 : 2027;
+  return `${year}-${String(m).padStart(2, "0")}-01`;
+}
+
+const report: string[] = [];
+const unmatched = new Map<string, number>();
+
+// ---------- run ----------
+
+const client = await pool.connect();
+try {
+  await client.query("BEGIN");
+  await client.query(
+    "TRUNCATE change_log, allocations, lots, order_lines, shipments, plant_aliases, plants, customers, suppliers, locations RESTART IDENTITY CASCADE",
+  );
+
+  // ----- master lists -----
+  const ml = await openBook(file("Master lists v2.xlsx"));
+
+  const plantId = new Map<string, number>(); // key(alias or name) -> id
+  for (const r of rowsOf(sheet(ml, "Plants"))) {
+    const name = text(r["Plant name"])!;
+    const { rows } = await client.query(
+      "INSERT INTO plants (name, genus, is_native, notes) VALUES ($1,$2,$3,$4) RETURNING id",
+      [name, text(r["Genus"]) ?? name.split(/[ -]/)[0], text(r["Native"]) === "Yes", text(r["Note"])],
+    );
+    plantId.set(key(name), rows[0].id);
+  }
+  for (const r of rowsOf(sheet(ml, "Name map"))) {
+    const alias = text(r["Old spelling"]);
+    const id = plantId.get(key(text(r["Plant name"]) ?? ""));
+    if (!alias || !id) continue;
+    plantId.set(key(alias), id);
+    await client.query("INSERT INTO plant_aliases (alias, plant_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [alias, id]);
+  }
+  const findPlant = (raw: string | null) => {
+    if (!raw) return null;
+    const id = plantId.get(key(raw)) ?? null;
+    if (!id) unmatched.set(raw.trim(), (unmatched.get(raw.trim()) ?? 0) + 1);
+    return id;
+  };
+
+  const customerId = new Map<string, number>();
+  for (const r of rowsOf(sheet(ml, "Customers"))) {
+    const name = text(r["Customer"])!;
+    const type = (text(r["Type"]) ?? "Customer").toLowerCase();
+    const kind = type === "internal" ? "internal" : type === "marker" ? "marker" : "customer";
+    const { rows } = await client.query("INSERT INTO customers (name, kind, notes) VALUES ($1,$2,$3) RETURNING id", [name, kind, text(r["Note"])]);
+    customerId.set(key(name), rows[0].id);
+    for (const old of (text(r["Names found in old files"]) ?? "").split(";")) if (old.trim()) customerId.set(key(old), rows[0].id);
+  }
+  const findCustomer = (raw: string) => customerId.get(key(raw)) ?? customerId.get(key(raw.replace(MONTH_RE, "")));
+
+  const supplierId = new Map<string, number>();
+  for (const r of rowsOf(sheet(ml, "Suppliers"))) {
+    const code = text(r["Code"])!;
+    const { rows } = await client.query("INSERT INTO suppliers (code, full_name, notes) VALUES ($1,$2,$3) RETURNING id", [code, text(r["Full name"]) ?? code, text(r["Note"])]);
+    supplierId.set(key(code), rows[0].id);
+    for (const old of (text(r["Names found in old files"]) ?? "").split(";")) if (old.trim()) supplierId.set(key(old.replace(MONTH_RE, "")), rows[0].id);
+  }
+  /** "Darwin January" -> supplier Darwin + arrival month. */
+  const findSupplier = (raw: string | null) => {
+    if (!raw) return { id: null, month: null };
+    const m = raw.trim().match(MONTH_RE);
+    return { id: supplierId.get(key(raw.replace(MONTH_RE, ""))) ?? null, month: m ? seasonMonth(m[1]) : null };
+  };
+
+  for (const r of rowsOf(sheet(ml, "Locations"))) {
+    await client.query("INSERT INTO locations (code, kind, holds_plugs, notes) VALUES ($1,$2,$3,$4)", [
+      text(r["Location"]), text(r["Kind"]) ?? "", text(r["Holds plugs? (Yes/No)"]) === "Yes", text(r["Note"]),
+    ]);
+  }
+  report.push(`Master lists: ${plantId.size} plant names and spellings, ${customerId.size} customer names, ${supplierId.size} supplier names.`);
+
+  // ----- orders (Liner Sales 2027) -----
+  const ls = await openBook(file("Liner Sales 2027.xlsm"));
+
+  const shipmentId = new Map<string, number>();
+  async function shipment(custId: number, target: string) {
+    const k = `${custId}|${target}`;
+    if (!shipmentId.has(k)) {
+      const { rows } = await client.query("INSERT INTO shipments (customer_id, target_date) VALUES ($1,$2) RETURNING id", [custId, target]);
+      shipmentId.set(k, rows[0].id);
+    }
+    return shipmentId.get(k)!;
+  }
+
+  let lines = 0;
+  const skipped: string[] = [];
+  for (const r of rowsOf(sheet(ls, "Plug Orders List"))) {
+    const cust = text(r["Customer"]);
+    if (!cust || cust.toLowerCase() === "test") continue;
+    const custId = findCustomer(cust);
+    const ship = date(r["Ship Date"]);
+    const qty = num(r["Quantity"]);
+    if (!custId || !ship || qty === null) {
+      skipped.push(`row ${r._row}: ${cust} ${ship ?? "no ship date"} ${qty ?? "no qty"}`);
+      continue;
+    }
+    const variety = text(r["Variety"]);
+    const sup = findSupplier(text(r["Supplier"]));
+    await client.query(
+      `INSERT INTO order_lines (shipment_id, plant_id, plant_name_raw, size, prop_method, qty_plugs, status, production_notes, supplier_id, supplier_month, cancelled)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [await shipment(custId, ship), findPlant(variety), variety, text(r["Size"]) ?? "", text(r["Seed or Cuttings"]), Math.round(qty),
+        text(r["Status"]), text(r["Notes"]), sup.id, sup.month, !!text(r["Cancellation Type"])],
+    );
+    lines++;
+  }
+  report.push(`Orders: ${lines} order lines in ${shipmentId.size} shipments.`);
+  if (skipped.length) report.push(`Orders skipped (missing customer, ship date or quantity): ${skipped.length}\n  ` + skipped.join("\n  "));
+
+  // ----- Millgrove's own plug needs (Millgrove 2027 sheet) -----
+  // Data starts on row 6. Month blocks of Qty / Status / #allocated: Feb F:H ... Additional U:W (= Jul 1).
+  const mg = sheet(ls, "Millgrove 2027");
+  const millgrove = findCustomer("Millgrove")!;
+  const blocks: [string, number][] = [["2027-02-01", 5], ["2027-03-01", 8], ["2027-04-01", 11], ["2027-05-01", 14], ["2027-06-01", 17], ["2027-07-01", 20]];
+  let mgLines = 0;
+  for (const cells of mg.slice(5)) {
+    const variety = text(cells[0]);
+    if (!variety) continue;
+    for (const [month, col] of blocks) {
+      const qty = num(cells[col]);
+      if (!qty) continue;
+      await client.query(
+        `INSERT INTO order_lines (shipment_id, plant_id, plant_name_raw, size, prop_method, qty_plugs, status, production_notes)
+         VALUES ($1,$2,$3,'FLEX',$4,$5,$6,$7)`,
+        [await shipment(millgrove, month), findPlant(variety), variety, text(cells[2]), Math.round(qty), text(cells[col + 1]), text(cells[23])],
+      );
+      mgLines++;
+    }
+  }
+  report.push(`Millgrove: ${mgLines} internal order lines.`);
+
+  // ----- lots (Master Records, Prop Data) -----
+  const mr = await openBook(file("2026-27 Plug Program Master Records .xlsm"));
+  let lotNo = 0, allocs = 0, toCheck = 0;
+  for (const r of rowsOf(sheet(mr, "Prop Data"))) {
+    const variety = text(r["Plant Name"]);
+    if (!variety || !date(r["Date Started"])) continue;
+    lotNo++;
+    const method = (text(r["Propagation Method"]) ?? "").toLowerCase();
+    const sup = findSupplier(text(r["Source"]));
+    const saleable = date(r["Saleable Date"]);
+    const remaining = num(r["# Trays Remaining"]);
+    const needsCheck = !!saleable && (remaining === null || remaining === 0);
+    if (needsCheck) toCheck++;
+    const { rows } = await client.query(
+      `INSERT INTO lots (lot_code, plant_id, plant_name_raw, started_on, method, supplier_id, supplier_month, seed_received, initial_size, flats, per_cell,
+                         upsize_on, upsize_size, upsize_flats, saleable_on, trays_remaining, status, needs_check, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+      [`L-${String(lotNo).padStart(4, "0")}`, findPlant(variety), variety, date(r["Date Started"]),
+        ["seed", "cuttings", "split"].includes(method) ? method : null, sup.id, sup.month, text(r["Seed Received (mmm-yyyy)"]),
+        text(r["Initial Plug Size"]), num(r["# of Flats"]), num(r["#/Cell"]), date(r["Upsize date (yyyy-mm-dd)"]),
+        text(r["Upsize Plug Size"]), num(r["#Flats Upsized"]), saleable, remaining, saleable ? "saleable" : "growing", needsCheck, text(r["Notes"])],
+    );
+    // "Intended customer(s)" can list several names separated by commas.
+    for (const c of (text(r["Intended customer(s)"]) ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+      const cid = findCustomer(c);
+      if (!cid) { skipped.push(`lot L-${lotNo}: customer "${c}" not in list`); continue; }
+      await client.query("INSERT INTO allocations (lot_id, customer_id, notes) VALUES ($1,$2,'Imported from Master Records: intended customer')", [rows[0].id, cid]);
+      allocs++;
+    }
+  }
+  report.push(`Lots: ${lotNo} lots, ${allocs} customer allocations. ${toCheck} lots are saleable with no trays left recorded, so they're flagged to confirm whether they're gone.`);
+
+  await client.query("COMMIT");
+} catch (e) {
+  await client.query("ROLLBACK");
+  throw e;
+} finally {
+  client.release();
+  await pool.end();
+}
+
+if (unmatched.size) {
+  report.push(`Plant names not in the master list (${unmatched.size}):\n  ` +
+    [...unmatched].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} (${c})`).join("\n  "));
+}
+console.log(report.join("\n"));

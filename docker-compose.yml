@@ -1,0 +1,38 @@
+# Runs the whole app on one machine: the company server today, a cloud host later.
+#   docker compose up -d
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: erp
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      DATABASE_URL: postgres://erp:${DB_PASSWORD}@db:5432/erp
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+  # Nightly copy of the whole database into the backups folder. Point BACKUP_DIR
+  # at a folder that syncs to SharePoint/OneDrive for an off-site copy.
+  # Copies older than 30 days are cleared out so the folder doesn't fill up.
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+
+volumes:
+  dbdata:

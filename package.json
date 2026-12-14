@@ -1,0 +1,27 @@
+{
+  "name": "greenhouse-erp",
+  "version": "1.0.0",
+  "description": "Plugs and greenhouse operations app",
+  "scripts": {
+    "migrate": "tsx scripts/migrate.ts",
+    "import": "tsx scripts/import/run.ts",
+    "dev": "tsx watch server/src/index.ts",
+    "start": "tsx server/src/index.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.9",
+    "pg": "^8.23.1",
+    "read-excel-file": "^9.3.28"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  },
+  "type": "module"
+}

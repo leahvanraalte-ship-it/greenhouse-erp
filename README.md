@@ -1,0 +1,40 @@
+# Greenhouse ERP
+
+The plugs and greenhouse operations app. It replaces the double entry into
+*Liner Sales 2027* and *Plug Program Master Records* with one system where
+every lot is entered once, linked to the orders it's grown for, and closed
+when it leaves the floor.
+
+## What's in here
+
+| Folder | What it is |
+| --- | --- |
+| `db/migrations/` | The database design, in plain SQL. Each file runs once, in order. |
+| `server/` | The app server (TypeScript). |
+| `scripts/import/` | One-time import of the current spreadsheets. |
+| `scripts/backup.sh` | Nightly database copy, kept 30 days. |
+| `docker-compose.yml` | Runs the database, the app and the backups together. |
+
+## Running it on the company server
+
+1. Install Docker.
+2. Copy `.env.example` to `.env` and set a strong `DB_PASSWORD`. Point
+   `BACKUP_DIR` at a folder that syncs to SharePoint or OneDrive.
+3. `docker compose up -d`
+4. Open `http://<server>:3000`.
+
+## Moving it later
+
+Everything runs from `docker-compose.yml` and one PostgreSQL database, so
+moving to a cloud host is: restore the latest backup there and start the same
+containers.
+
+## Importing the spreadsheets
+
+```
+npm run migrate
+npm run import -- "<folder with the spreadsheets>"
+```
+
+Columns are found by header text, so moved columns still import. The import
+never changes the spreadsheets.
