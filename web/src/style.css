@@ -35,6 +35,7 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
 .chip.none { background: #eceff1; color: #434a52; }
 .chip.grow { background: #e2ecfa; color: #1d4a86; }
 .chip.warn { background: #fff1c2; color: #6b5000; }
+.chip.bad { background: #fde8e8; color: #8a1f1f; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
 .banner.err { background: #fde8e8; color: #8a1f1f; }

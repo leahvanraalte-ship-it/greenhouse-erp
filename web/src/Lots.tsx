@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
+import { spareTrays } from "./Allocate.tsx";
 
 const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "closed"];
 const CLOSED = ["shipped", "dumped", "potted up", "closed"];
@@ -12,6 +13,7 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
   const [lots, setLots] = useState<Lot[] | null>(null);
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [error, setError] = useState("");
+  const lineSize = useMemo(() => new Map(lines.map((x) => [x.id, x.size])), [lines]);
   const [search, setSearch] = useState(openCode);
   const [savedStatus, setSavedStatus] = usePref("lots", "status", "open");
   const [status, setStatusNow] = useState(openCode ? "" : savedStatus);
@@ -95,6 +97,7 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
                   <td>{l.location}</td>
                   <td>
                     <span className={`chip ${statusChip(l.status)}`}>{l.status}</span>
+                    {(spareTrays(l, lineSize) ?? 0) < -0.005 && <> <span className="chip bad" title="More trays allotted to orders than this lot has">over-allotted</span></>}
                     {l.needs_check && <> <span className="chip warn" title={l.check_reason ?? ""}>check</span>{l.check_reason && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>{l.check_reason}</div>}</>}
                   </td>
                   <td>{l.allocations.map((a) => `${a.label}${a.trays ? ` (${fmtNum(a.trays)})` : ""}`).join(", ") || <span className="muted">Not allotted yet{l.intended_customer ? ` (Master Records: ${l.intended_customer})` : ""}</span>}</td>

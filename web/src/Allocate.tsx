@@ -9,7 +9,7 @@ const ACTIVE = ["growing", "saleable"];
 const cellsOf = (size: string | null | undefined) => (size && /^\d+$/.test(size) ? Number(size) : null);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-type PlantSummary = { name: string; lines: OrderLine[]; lots: Lot[]; short: number; checks: number; spare: number };
+type PlantSummary = { name: string; lines: OrderLine[]; lots: Lot[]; short: number; checks: number; spare: number; over: number };
 
 /** Trays of a lot not yet given to anything, in the lot's own tray size. null = whole lot kept for a customer. */
 export function spareTrays(lot: Lot, lineSize: Map<number, string>): number | null {
@@ -39,7 +39,7 @@ export function Allocate({ lists }: { lists: Lists }) {
 
   const plants = useMemo(() => {
     const m = new Map<string, PlantSummary>();
-    const get = (name: string) => m.get(name) ?? (m.set(name, { name, lines: [], lots: [], short: 0, checks: 0, spare: 0 }), m.get(name)!);
+    const get = (name: string) => m.get(name) ?? (m.set(name, { name, lines: [], lots: [], short: 0, checks: 0, spare: 0, over: 0 }), m.get(name)!);
     for (const l of lines ?? []) if (l.plant && !l.cancelled && l.customer_kind !== "internal") get(l.plant).lines.push(l);
     const lineIds = new Set((lines ?? []).map((l) => l.id));
     for (const t of lots) {
@@ -54,13 +54,14 @@ export function Allocate({ lists }: { lists: Lists }) {
       }
       p.short = r2(p.short);
       p.checks = p.lots.filter((t) => t.needs_check).length;
+      p.over = p.lots.filter((t) => (spareTrays(t, lineSize) ?? 0) < -0.005).length;
       p.spare = r2(p.lots.filter((t) => ACTIVE.includes(t.status)).reduce((s, t) => s + Math.max(0, spareTrays(t, lineSize) ?? 0), 0));
     }
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [lines, lots, lineSize]);
 
   // Worth a look: lots to check, or spare trays on the floor while an order is still short.
-  const attention = (p: PlantSummary) => p.checks > 0 || (p.spare > 0 && p.short > 0);
+  const attention = (p: PlantSummary) => p.over > 0 || p.checks > 0 || (p.spare > 0 && p.short > 0);
   const listed = plants.filter((p) =>
     (show === "all" || (show === "attention" ? attention(p) : show === "short" ? p.short > 0 : p.checks > 0)) &&
     (!search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase())));
@@ -90,6 +91,7 @@ export function Allocate({ lists }: { lists: Lists }) {
                 <button key={p.name} className={`pitem ${p.name === plant ? "on" : ""}`} onClick={() => setPlant(p.name)}>
                   <span>{p.name}</span>
                   <span className="badges">
+                    {p.over > 0 && <span className="chip bad">over-allotted</span>}
                     {p.checks > 0 && <span className="chip warn">{p.checks} to check</span>}
                     {p.short > 0 && <span className="chip short">short {fmtNum(p.short)}</span>}
                     {p.spare > 0 && <span className="chip grow">{fmtNum(p.spare)} spare</span>}
@@ -188,6 +190,12 @@ function PlantTable({ p, lists, lineSize, onChanged }: { p: PlantSummary; lists:
         "Spare" is what's left of each lot, in the lot's own size. Every change goes into the history.
       </p>
       {error && <div className="banner err">{error}</div>}
+      {lots.map((t) => ({ t, s: spareTrays(t, lineSize) })).filter((x) => (x.s ?? 0) < -0.005).map(({ t, s }) => (
+        <div key={t.id} className="banner err">
+          ⚠ {t.lot_code} has {fmtNum(-(s ?? 0))} more trays allotted than it has ({fmtNum(lotTrays(t))} × {t.upsize_size ?? t.initial_size}).
+          Lower one of its numbers, or if the lot really has more trays, fix its count on the Lots screen.
+        </div>
+      ))}
       {!p.lots.length && <div className="banner info">No lots of this plant are on the floor yet. Add one with + New lot.</div>}
       <div className="pp-wrap">
         <table className="pp at">
