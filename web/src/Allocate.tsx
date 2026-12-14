@@ -69,7 +69,7 @@ export function Allocate({ lists }: { lists: Lists }) {
   return (
     <>
       <h1>Allocate</h1>
-      <p className="sub">Pick a plant to see every lot against every order for it, earliest orders on the left. Type in a box to change how many trays go where, or use "Fill earliest orders" on a lot.</p>
+      <p className="sub">Pick a plant to see every lot against every order for it, earliest orders on the left. Click any cell and type the trays from that lot for that order (clear it to remove), or use "Fill earliest orders" on a lot.</p>
       {error && <div className="banner err">{error}</div>}
       {!lines && !error && <p>Loading…</p>}
       {lines && (
@@ -214,7 +214,7 @@ function PlantTable({ p, lists, lineSize, onChanged }: { p: PlantSummary; lists:
                     const v = cellValue(t, c);
                     return (
                       <td key={c.key} className={`cellin ${c.kind === "keep" ? "keep" : ""}`}>
-                        <input defaultValue={v} placeholder="·" key={v}
+                        <input defaultValue={v} key={v} inputMode="decimal" aria-label={`Trays of ${t.lot_code} for ${c.title} ${c.sub}`}
                           onBlur={(e) => setCell(t, c, e.target.value, v)}
                           onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                       </td>

@@ -90,7 +90,9 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
 .at .stick { min-width: 260px; white-space: normal; }
 .at th.keep, .at td.keep { background: #f6f3fb; }
 .at td.cellin { padding: 3px 4px; }
-.at td.cellin input { width: 70px; text-align: right; border: 1px solid #d8ddd9; border-radius: 5px; padding: 5px 6px; background: #fff; }
+.at td.cellin input { width: 70px; text-align: right; border: 1px solid transparent; border-radius: 4px; padding: 5px 6px; background: transparent; font-weight: 600; }
+.at td.cellin input:hover { border-color: #c9d3cc; background: #fff; cursor: text; }
+.at td.cellin:hover { background: #f3f7f4; }
 .at td.cellin input:focus { outline: 2px solid var(--green); border-color: var(--green); }
 .at td.tot.spare { background: #e2ecfa; color: #1d4a86; }
 .at td.tot.over { background: #fde8e8; color: #8a1f1f; }
