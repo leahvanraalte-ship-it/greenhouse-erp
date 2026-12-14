@@ -3,16 +3,17 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
+import { usePref } from "./prefs.ts";
 
 export function PlugProgram({ lists }: { lists: Lists }) {
   const [lines, setLines] = useState<OrderLine[] | null>(null);
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [fromMonth, setFromMonth] = useState("");
-  const [toMonth, setToMonth] = useState("");
-  const [millgrove, setMillgrove] = useState(false);
-  const [onlyToStart, setOnlyToStart] = useState(false);
+  const [fromMonth, setFromMonth] = usePref("plugprogram", "from", "");
+  const [toMonth, setToMonth] = usePref("plugprogram", "to", "");
+  const [millgrove, setMillgrove] = usePref("plugprogram", "millgrove", false);
+  const [onlyToStart, setOnlyToStart] = usePref("plugprogram", "onlyToStart", false);
   const [editing, setEditing] = useState<OrderLine | null>(null);
 
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
@@ -38,7 +39,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
     <>
       <h1>Plug Program</h1>
       <p className="sub">
-        Every variety and size against every shipment. Click a number to change it. Trays on the floor counts lots of the same plant and tray size that are growing or saleable.{" "}
+        Every variety and size against every shipment. Click a number to change it. Trays on the floor counts growing or saleable lots linked to these orders, plus unlinked lots of the same plant and tray size.{" "}
         {lines && `${grid.plugs.toLocaleString("en-US")} plugs, ${fmtNum(grid.traysNeeded)} trays needed, ${fmtNum(grid.traysOnFloor)} on the floor, ${fmtNum(grid.traysToStart)} still to start.`}
       </p>
       {error && <div className="banner err">{error}</div>}

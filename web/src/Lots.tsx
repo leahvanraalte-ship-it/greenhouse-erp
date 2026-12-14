@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
+import { usePref } from "./prefs.ts";
 
 const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "closed"];
 const CLOSED = ["shipped", "dumped", "potted up", "closed"];
@@ -12,9 +13,11 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState(openCode);
-  const [status, setStatus] = useState(openCode ? "" : "open");
+  const [savedStatus, setSavedStatus] = usePref("lots", "status", "open");
+  const [status, setStatusNow] = useState(openCode ? "" : savedStatus);
+  const setStatus = (v: string) => { setStatusNow(v); setSavedStatus(v); };
   const [checkOnly, setCheckOnly] = useState(false);
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = usePref("lots", "location", "");
   const [updating, setUpdating] = useState<Lot | null>(null);
   const [moving, setMoving] = useState<Lot | null>(null);
   const [hist, setHist] = useState<Lot | null>(null);
@@ -47,8 +50,8 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
       {error && <div className="banner err">{error}</div>}
       {toCheck > 0 && (
         <div className="banner info">
-          {toCheck} imported lots are marked saleable with no trays left recorded. Please confirm whether they're still on the floor.{" "}
-          <button className="btn small" onClick={() => { setCheckOnly(true); setStatus(""); }}>Show them</button>
+          {toCheck} imported lots need a quick check, for example no trays left recorded, or a different tray size from the order they were linked to. The reason is under each "check" tag.{" "}
+          <button className="btn small" onClick={() => { setCheckOnly(true); setStatusNow(""); }}>Show them</button>
         </div>
       )}
       <div className="bar">
@@ -92,7 +95,7 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
                   <td>{l.location}</td>
                   <td>
                     <span className={`chip ${statusChip(l.status)}`}>{l.status}</span>
-                    {l.needs_check && <> <span className="chip warn">check</span></>}
+                    {l.needs_check && <> <span className="chip warn" title={l.check_reason ?? ""}>check</span>{l.check_reason && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>{l.check_reason}</div>}</>}
                   </td>
                   <td>{l.allocations.map((a) => `${a.label}${a.trays ? ` (${fmtNum(a.trays)})` : ""}`).join(", ") || <span className="muted">Extras</span>}</td>
                   <td>
@@ -137,7 +140,7 @@ function UpdateLot({ lot, lists, onClose, onSaved }: { lot: Lot; lists: Lists; o
   return (
     <Modal title={`${lot.lot_code}: ${lot.plant}`} onClose={onClose}>
       {error && <div className="banner err">{error}</div>}
-      {lot.needs_check && <div className="banner info">Saving this confirms the lot's state and clears the "check" flag.</div>}
+      {lot.needs_check && <div className="banner info">{lot.check_reason ? `To check: ${lot.check_reason}. ` : ""}Saving this confirms the lot's state and clears the "check" flag.</div>}
       <div className="grid">
         <label className="field">Status
           <select value={status} onChange={(e) => setStatus(e.target.value)}>

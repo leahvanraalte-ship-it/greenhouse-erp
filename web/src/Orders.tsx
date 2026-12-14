@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, Modal } from "./parts.tsx";
+import { usePref } from "./prefs.ts";
 
 function coverage(l: OrderLine) {
   const need = num(l.trays_needed);
@@ -19,11 +20,11 @@ export function Orders({ lists }: { lists: Lists }) {
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [customer, setCustomer] = useState("");
-  const [month, setMonth] = useState("");
-  const [cover, setCover] = useState("");
-  const [showMillgrove, setShowMillgrove] = useState(true);
-  const [showCancelled, setShowCancelled] = useState(false);
+  const [customer, setCustomer] = usePref("orders", "customer", "");
+  const [month, setMonth] = usePref("orders", "month", "");
+  const [cover, setCover] = usePref("orders", "cover", "");
+  const [showMillgrove, setShowMillgrove] = usePref("orders", "millgrove", true);
+  const [showCancelled, setShowCancelled] = usePref("orders", "cancelled", false);
   const [editing, setEditing] = useState<OrderLine | null>(null);
   const [editShip, setEditShip] = useState<OrderLine | null>(null);
   const [hist, setHist] = useState<OrderLine | null>(null);
@@ -104,7 +105,7 @@ export function Orders({ lists }: { lists: Lists }) {
             </thead>
             {groups.map((g) => {
               const s = g[0];
-              const loose = unmatched.get(s.customer) ?? 0;
+              const loose = s.customer_kind === "internal" ? 0 : unmatched.get(s.customer) ?? 0;
               return (
                 <tbody key={s.shipment_id}>
                   <tr className="group">
@@ -113,7 +114,7 @@ export function Orders({ lists }: { lists: Lists }) {
                       <span className="muted">
                         {DATE_KINDS[s.date_kind]}{s.date_note ? ` (${s.date_note})` : ""} · {g.length} lines ·{" "}
                         {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
-                        {loose > 0 && ` · ${loose} lots grown for ${s.customer} not matched to a line yet`}
+                        {loose > 0 && ` · ${loose} lots for ${s.customer} with trays not linked to a line (extras or to check)`}
                       </span>{" "}
                       <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>
                     </td>

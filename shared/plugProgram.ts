@@ -51,17 +51,19 @@ export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions
     r.cells.set(l.shipment_id, [...(r.cells.get(l.shipment_id) ?? []), { line: l, need }]);
     r.plugs += l.qty_plugs;
     if (need !== null) r.traysNeeded = (r.traysNeeded ?? 0) + need;
+    r.traysOnFloor += n(l.trays_covered) ?? 0;
   }
 
-  // Trays on the floor: lots of the same plant and tray size. Millgrove (FLEX) rows
-  // count the lots grown for Millgrove instead, whatever their tray size.
+  // Trays on the floor: lots linked to the row's order lines (counted above), plus lots
+  // of the same plant and tray size not linked to an order. Millgrove (FLEX) rows count
+  // the lots grown for Millgrove instead, whatever their tray size.
   const floorBy = new Map<string, number>();
   for (const f of floor) {
     const key = `${f.plant ?? "(no plant)"}|${f.forMillgrove ? "FLEX" : f.size}`;
     floorBy.set(key, (floorBy.get(key) ?? 0) + f.trays);
   }
   for (const r of rows.values()) {
-    r.traysOnFloor = floorBy.get(r.key) ?? 0;
+    r.traysOnFloor += floorBy.get(r.key) ?? 0;
     if (r.traysNeeded !== null) r.traysToStart = Math.max(0, r.traysNeeded - r.traysOnFloor);
   }
 
@@ -88,11 +90,35 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export const shortDate = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 
 const ACTIVE = ["growing", "saleable"];
-/** Turns lots (as the app returns them) into floor counts. internal = names of Millgrove-type customers. */
-export function floorLots(lots: { plant: string | null; initial_size: string | null; status: string; flats: string | number | null; trays_remaining: string | number | null; allocations: { label: string }[] }[], internal: Set<string>): FloorLot[] {
-  return lots.filter((t) => ACTIVE.includes(t.status)).map((t) => ({
-    plant: t.plant, size: t.initial_size,
-    trays: n(t.trays_remaining) ?? n(t.flats) ?? 0,
-    forMillgrove: t.allocations.length > 0 && t.allocations.every((a) => internal.has(a.label)),
-  }));
+
+type LotIn = {
+  plant: string | null; initial_size: string | null; upsize_size: string | null; status: string;
+  flats: string | number | null; upsize_flats: string | number | null; trays_remaining: string | number | null;
+  allocations: { label: string; trays: string | number | null; order_line_id: number | null }[];
+};
+
+/** Trays a lot has now: the recorded count if there is one, else what was started (or upsized). */
+export function lotTrays(t: LotIn): number {
+  return n(t.trays_remaining) || (t.upsize_size ? n(t.upsize_flats) : null) || n(t.flats) || 0;
+}
+
+/**
+ * Lots on the floor that are NOT linked to an order line (those are counted through
+ * the line itself). internal = names of Millgrove-type customers.
+ */
+export function floorLots(lots: LotIn[], internal: Set<string>): FloorLot[] {
+  const out: FloorLot[] = [];
+  for (const t of lots) {
+    if (!ACTIVE.includes(t.status)) continue;
+    const size = t.upsize_size ?? t.initial_size;
+    const linked = t.allocations.filter((a) => a.order_line_id);
+    const loose = t.allocations.filter((a) => !a.order_line_id);
+    if (!t.allocations.length) { out.push({ plant: t.plant, size, trays: lotTrays(t), forMillgrove: false }); continue; }
+    for (const a of loose) {
+      // A loose link with no tray count holds whatever the linked lines don't.
+      const trays = n(a.trays) ?? (linked.length ? 0 : lotTrays(t) / loose.length);
+      out.push({ plant: t.plant, size, trays, forMillgrove: internal.has(a.label) });
+    }
+  }
+  return out;
 }

@@ -6,6 +6,7 @@ import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { NewLot } from "./NewLot.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
+import { loadPrefs } from "./prefs.ts";
 
 type Tab = "orders" | "grid" | "lots" | "new";
 
@@ -18,7 +19,11 @@ function App() {
   const [tab, setTab] = useState<Tab>(scanned ? "lots" : "orders");
   const [openLot, setOpenLot] = useState(scanned);
 
+  // Each person's saved filters load before the screens show, and again when someone else picks their name.
+  const [prefsFor, setPrefsFor] = useState<string | null>(null);
   useEffect(() => { api.lists().then(setLists).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { setPrefsFor(null); loadPrefs().finally(() => setPrefsFor(user)); }, [user]);
+  const ready = lists && prefsFor === user;
 
   function pickUser(name: string) {
     localStorage.setItem("user", name);
@@ -46,10 +51,10 @@ function App() {
       <main>
         {error && <div className="banner err">Can't reach the app server: {error}</div>}
         {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
-        {lists && tab === "orders" && <Orders lists={lists} />}
-        {lists && tab === "grid" && <PlugProgram lists={lists} />}
-        {lists && tab === "lots" && <Lots lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
-        {lists && tab === "new" && <NewLot lists={lists} onSaved={() => setTab("lots")} />}
+        {ready && tab === "orders" && <Orders key={user} lists={lists} />}
+        {ready && tab === "grid" && <PlugProgram key={user} lists={lists} />}
+        {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
+        {ready && tab === "new" && <NewLot key={user} lists={lists} onSaved={() => setTab("lots")} />}
       </main>
     </>
   );

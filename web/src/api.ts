@@ -21,8 +21,8 @@ export type Allocation = { id: number; trays: string | null; order_line_id: numb
 export type Lot = {
   id: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
   supplier: string | null; supplier_month: string | null; initial_size: string | null; upsize_size: string | null;
-  flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
-  location_id: number | null; location: string | null; status: string; needs_check: boolean; notes: string | null;
+  flats: string | null; upsize_flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
+  location_id: number | null; location: string | null; status: string; needs_check: boolean; check_reason: string | null; notes: string | null;
   allocations: Allocation[]; changes: string;
 };
 

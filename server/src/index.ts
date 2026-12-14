@@ -114,8 +114,8 @@ app.patch<{ Params: { id: string }; Body: { target_date?: string; date_kind?: st
 
 const LOTS_SQL = `
   SELECT lot.id, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
-         lot.initial_size, lot.upsize_size, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
-         lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.notes,
+         lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
+         lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.notes,
          COALESCE((SELECT json_agg(json_build_object(
                     'id', a.id, 'trays', a.trays, 'order_line_id', a.order_line_id,
                     'label', COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name)) ORDER BY a.id)
@@ -183,7 +183,7 @@ app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: numbe
         if (f in req.body || f === "saleable_on" || f === "needs_check") await logChange(db, by, "lot", id, f, old[f], next[f], req.body.reason);
       }
       await db.query(
-        "UPDATE lots SET status = $2, location_id = $3, trays_remaining = $4, saleable_on = $5, notes = $6, needs_check = $7 WHERE id = $1",
+        "UPDATE lots SET status = $2, location_id = $3, trays_remaining = $4, saleable_on = $5, notes = $6, needs_check = $7, check_reason = CASE WHEN $7 THEN check_reason END WHERE id = $1",
         [id, next.status, next.location_id, next.trays_remaining, next.saleable_on, next.notes, next.needs_check],
       );
       return (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [id])).rows[0];
@@ -204,8 +204,9 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
         const [from] = (await db.query("SELECT * FROM allocations WHERE id = $1 AND lot_id = $2 FOR UPDATE", [b.from_allocation_id, b.lot_id])).rows;
         if (!from) throw Object.assign(new Error("Original allocation not found"), { statusCode: 404 });
         const left = from.trays === null ? null : Number(from.trays) - b.trays;
-        if (left !== null && left <= 0) await db.query("DELETE FROM allocations WHERE id = $1", [from.id]);
-        else if (left !== null) await db.query("UPDATE allocations SET trays = $2 WHERE id = $1", [from.id, left]);
+        // No tray count on the original link means the whole lot moves.
+        if (left === null || left <= 0) await db.query("DELETE FROM allocations WHERE id = $1", [from.id]);
+        else await db.query("UPDATE allocations SET trays = $2 WHERE id = $1", [from.id, left]);
         if (from.order_line_id) await logChange(db, by, "order_line", from.order_line_id, "lot removed", `${lot.lot_code} (${b.trays} trays)`, null, b.reason);
       }
       await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6)", [
@@ -213,10 +214,32 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
       ]);
       if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${lot.lot_code} (${b.trays} trays)`, b.reason);
       await logChange(db, by, "lot", b.lot_id, "allocation", null, `${b.trays} trays moved`, b.reason);
+      // Choosing where the lot goes settles any order-matching question on it;
+      // only the "no trays left" check (if any) stays.
+      await db.query(
+        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Saleable date set%' THEN 'Saleable date set but no trays left recorded' END,
+                         needs_check = (check_reason LIKE 'Saleable date set%') IS TRUE
+          WHERE id = $1`, [b.lot_id]);
       return { ok: true };
     });
   },
 );
+
+// ---------- each person's saved settings ----------
+
+app.get("/api/prefs", async (req) => {
+  const rows = await query("SELECT screen, prefs FROM user_prefs WHERE user_name = $1", [who(req)]);
+  return Object.fromEntries(rows.map((r) => [r.screen, r.prefs]));
+});
+
+app.put<{ Params: { screen: string }; Body: Record<string, unknown> }>("/api/prefs/:screen", async (req) => {
+  await query(
+    `INSERT INTO user_prefs (user_name, screen, prefs) VALUES ($1, $2, $3)
+     ON CONFLICT (user_name, screen) DO UPDATE SET prefs = EXCLUDED.prefs, updated_at = now()`,
+    [who(req), req.params.screen, JSON.stringify(req.body ?? {})],
+  );
+  return { ok: true };
+});
 
 // ---------- history ----------
 
