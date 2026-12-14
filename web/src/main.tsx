@@ -6,9 +6,10 @@ import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { NewLot } from "./NewLot.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
+import { Allocate } from "./Allocate.tsx";
 import { loadPrefs } from "./prefs.ts";
 
-type Tab = "orders" | "grid" | "lots" | "new";
+type Tab = "orders" | "grid" | "allocate" | "lots" | "new";
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -37,6 +38,7 @@ function App() {
         <nav>
           <button className={`tab ${tab === "orders" ? "on" : ""}`} onClick={() => setTab("orders")}>Orders</button>
           <button className={`tab ${tab === "grid" ? "on" : ""}`} onClick={() => setTab("grid")}>Plug Program</button>
+          <button className={`tab ${tab === "allocate" ? "on" : ""}`} onClick={() => setTab("allocate")}>Allocate</button>
           <button className={`tab ${tab === "lots" ? "on" : ""}`} onClick={() => setTab("lots")}>Lots</button>
           <button className={`tab ${tab === "new" ? "on" : ""}`} onClick={() => setTab("new")}>+ New lot</button>
         </nav>
@@ -53,6 +55,7 @@ function App() {
         {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
         {ready && tab === "orders" && <Orders key={user} lists={lists} />}
         {ready && tab === "grid" && <PlugProgram key={user} lists={lists} />}
+        {ready && tab === "allocate" && <Allocate key={user} lists={lists} />}
         {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
         {ready && tab === "new" && <NewLot key={user} lists={lists} onSaved={() => setTab("lots")} />}
       </main>

@@ -117,7 +117,7 @@ const LOTS_SQL = `
          lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
          lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.notes,
          COALESCE((SELECT json_agg(json_build_object(
-                    'id', a.id, 'trays', a.trays, 'order_line_id', a.order_line_id,
+                    'id', a.id, 'trays', a.trays, 'order_line_id', a.order_line_id, 'customer_id', a.customer_id,
                     'label', COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name)) ORDER BY a.id)
                    FROM allocations a
                    LEFT JOIN customers c ON c.id = a.customer_id
@@ -216,6 +216,47 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
       await logChange(db, by, "lot", b.lot_id, "allocation", null, `${b.trays} trays moved`, b.reason);
       // Choosing where the lot goes settles any order-matching question on it;
       // only the "no trays left" check (if any) stays.
+      await db.query(
+        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Saleable date set%' THEN 'Saleable date set but no trays left recorded' END,
+                         needs_check = (check_reason LIKE 'Saleable date set%') IS TRUE
+          WHERE id = $1`, [b.lot_id]);
+      return { ok: true };
+    });
+  },
+);
+
+// Set exactly how many trays of a lot go to one order line (or are kept for a
+// customer / Stock / Orders). 0 removes the link. Used by the Allocate screen.
+app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: number | null; trays: number; reason?: string } }>(
+  "/api/allocations/set",
+  async (req) => {
+    const by = who(req);
+    const b = req.body;
+    const lineId = b.order_line_id || null;
+    const custId = lineId ? null : b.customer_id || null;
+    if (!b.lot_id || !(lineId || custId)) throw Object.assign(new Error("Lot and order (or customer) are required."), { statusCode: 400 });
+    const trays = Number(b.trays);
+    if (!(trays >= 0)) throw Object.assign(new Error("Trays must be 0 or more."), { statusCode: 400 });
+    return inTransaction(async (db) => {
+      const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1 FOR UPDATE", [b.lot_id])).rows;
+      if (!lot) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
+      const existing = (await db.query(
+        lineId ? "SELECT * FROM allocations WHERE lot_id = $1 AND order_line_id = $2" : "SELECT * FROM allocations WHERE lot_id = $1 AND customer_id = $2 AND order_line_id IS NULL",
+        [b.lot_id, lineId ?? custId],
+      )).rows;
+      const before = existing.some((x) => x.trays === null) ? "all" : existing.reduce((sum, x) => sum + Number(x.trays), 0);
+      if (existing.length) await db.query("DELETE FROM allocations WHERE id = ANY($1)", [existing.map((x) => x.id)]);
+      if (trays > 0) {
+        await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6)",
+          [b.lot_id, lineId, custId, trays, by, b.reason || null]);
+      }
+      if (String(before) === String(trays)) return { ok: true };
+      if (lineId) await logChange(db, by, "order_line", lineId, "trays from " + lot.lot_code, before, trays, b.reason);
+      const target = lineId
+        ? (await db.query("SELECT c.name || ' ' || to_char(s.target_date, 'Mon FMDD') AS label FROM order_lines l JOIN shipments s ON s.id = l.shipment_id JOIN customers c ON c.id = s.customer_id WHERE l.id = $1", [lineId])).rows[0]?.label
+        : (await db.query("SELECT name AS label FROM customers WHERE id = $1", [custId])).rows[0]?.label;
+      await logChange(db, by, "lot", b.lot_id, `trays for ${target}`, before, trays, b.reason);
+      // Deciding where the lot goes settles any order-matching question on it.
       await db.query(
         `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Saleable date set%' THEN 'Saleable date set but no trays left recorded' END,
                          needs_check = (check_reason LIKE 'Saleable date set%') IS TRUE

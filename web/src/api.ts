@@ -16,7 +16,7 @@ export type OrderLine = {
   cancelled: boolean; trays_needed: string | null; trays_covered: string; changes: string;
 };
 
-export type Allocation = { id: number; trays: string | null; order_line_id: number | null; label: string };
+export type Allocation = { id: number; trays: string | null; order_line_id: number | null; customer_id: number | null; label: string };
 
 export type Lot = {
   id: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
@@ -50,6 +50,7 @@ export const api = {
   createLot: (body: object) => call<Lot>("POST", "/api/lots", body),
   updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
   allocate: (body: object) => call("POST", "/api/allocations", body),
+  setAllocation: (body: object) => call("PUT", "/api/allocations/set", body),
   history: (entity: string, id: number) => call<HistoryRow[]>("GET", `/api/history?entity=${entity}&id=${id}`),
 };
 

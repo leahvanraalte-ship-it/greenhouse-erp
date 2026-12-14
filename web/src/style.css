@@ -73,3 +73,26 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
 .pp-wrap { max-height: calc(100vh - 230px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 10px; align-items: center; }
 .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid #d8ddd9; }
+
+/* Allocate */
+.alloc { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+.alloc aside { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px; position: sticky; top: 80px; }
+.alloc aside input, .alloc aside select { width: 100%; border: 1px solid #c9d3cc; border-radius: 6px; padding: 7px 8px; }
+.plist { max-height: calc(100vh - 320px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.pitem { text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 8px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.pitem:hover { background: var(--soft); }
+.pitem.on { background: #e1f0e5; }
+.pitem .badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.pitem .chip { font-size: 11px; padding: 1px 7px; }
+.empty { background: #fff; border: 1px dashed var(--line); border-radius: 10px; padding: 40px; text-align: center; color: var(--muted); }
+.at .stick { min-width: 260px; white-space: normal; }
+.at th.keep, .at td.keep { background: #f6f3fb; }
+.at td.cellin { padding: 3px 4px; }
+.at td.cellin input { width: 70px; text-align: right; border: 1px solid #d8ddd9; border-radius: 5px; padding: 5px 6px; background: #fff; }
+.at td.cellin input:focus { outline: 2px solid var(--green); border-color: var(--green); }
+.at td.tot.spare { background: #e2ecfa; color: #1d4a86; }
+.at td.tot.over { background: #fde8e8; color: #8a1f1f; }
+.at .checknote { color: #6b5000; font-size: 12px; margin-top: 3px; }
+.at tfoot td { position: static; }
+@media (max-width: 900px) { .alloc { grid-template-columns: 1fr; } .alloc aside { position: static; } }
+.alloc section { min-width: 0; }
