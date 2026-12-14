@@ -66,7 +66,7 @@ spreadsheets are only read, never changed.
 5. It prints how many plants, orders and lots it loaded. Refresh the app in
    your browser.
 
-Running it again replaces the orders and lots in the app with what is in the
+Running it again replaces the orders, lots and to-do lists in the app with what is in the
 spreadsheets, so only do it again before people start entering lots in the app.
 
 ## 6. Off-site backups

@@ -139,33 +139,141 @@ type NewLot = {
   order_line_id: number | null; customer_id: number | null;
 };
 
+/** Creates a lot with the next L-number, linked to an order line or customer if given. Returns its id. */
+async function createLot(db: Client, by: string, b: NewLot): Promise<number> {
+  // Next lot number: L-0001, L-0002 ... (lock the table briefly so two people can't get the same number).
+  await db.query("LOCK TABLE lots IN SHARE ROW EXCLUSIVE MODE");
+  const [{ n }] = (await db.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) + 1 AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'")).rows;
+  const code = `L-${String(n).padStart(4, "0")}`;
+  const [lot] = (await db.query(
+    `INSERT INTO lots (lot_code, plant_id, started_on, method, supplier_id, supplier_month, initial_size, flats, per_cell,
+                       trays_remaining, location_id, status, notes, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,'growing',$11,$12) RETURNING id`,
+    [code, b.plant_id, b.started_on, b.method, b.supplier_id, b.supplier_month, b.initial_size, b.flats, b.per_cell, b.location_id, b.notes, by],
+  )).rows;
+  await logChange(db, by, "lot", lot.id, null, null, null, `Lot ${code} started`);
+  if (b.order_line_id || b.customer_id) {
+    const [a] = (await db.query(
+      "INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
+      [lot.id, b.order_line_id, b.order_line_id ? null : b.customer_id, b.flats, by],
+    )).rows;
+    if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${code} (${b.flats} trays)`, null);
+    await logChange(db, by, "allocation", a.id, null, null, null, `${code} allocated`);
+  }
+  return lot.id;
+}
+
 app.post<{ Body: NewLot }>("/api/lots", async (req) => {
   const by = who(req);
   const b = req.body;
   if (!b.plant_id || !b.started_on || !b.flats) throw Object.assign(new Error("Plant, start date and trays are required."), { statusCode: 400 });
   return inTransaction(async (db) => {
-    // Next lot number: L-0001, L-0002 ... (lock the table briefly so two people can't get the same number).
-    await db.query("LOCK TABLE lots IN SHARE ROW EXCLUSIVE MODE");
-    const [{ n }] = (await db.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) + 1 AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'")).rows;
-    const code = `L-${String(n).padStart(4, "0")}`;
-    const [lot] = (await db.query(
-      `INSERT INTO lots (lot_code, plant_id, started_on, method, supplier_id, supplier_month, initial_size, flats, per_cell,
-                         trays_remaining, location_id, status, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,'growing',$11,$12) RETURNING id`,
-      [code, b.plant_id, b.started_on, b.method, b.supplier_id, b.supplier_month, b.initial_size, b.flats, b.per_cell, b.location_id, b.notes, by],
-    )).rows;
-    await logChange(db, by, "lot", lot.id, null, null, null, `Lot ${code} started`);
-    if (b.order_line_id || b.customer_id) {
-      const [a] = (await db.query(
-        "INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-        [lot.id, b.order_line_id, b.order_line_id ? null : b.customer_id, b.flats, by],
-      )).rows;
-      if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${code} (${b.flats} trays)`, null);
-      await logChange(db, by, "allocation", a.id, null, null, null, `${code} allocated`);
-    }
-    return (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [lot.id])).rows[0];
+    const id = await createLot(db, by, b);
+    return (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [id])).rows[0];
   });
 });
+
+// ---------- to-do lists (seeding, cuttings, splitting, transplanting) ----------
+
+const TASKS_SQL = `
+  SELECT t.id, t.kind, t.status, t.plant_id, p.name AS plant, t.size, t.trays, t.per_cell, t.planned_for,
+         t.supplier_id, sup.code AS supplier, t.supplier_month, t.order_line_id, t.customer_id, t.source_lot_id,
+         src.lot_code AS source_lot, COALESCE(src.upsize_size, src.initial_size) AS source_size, t.lot_id, made.lot_code AS lot_code, t.notes,
+         COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name) AS for_label,
+         t.created_by, t.done_at, t.done_by
+  FROM tasks t
+  JOIN plants p ON p.id = t.plant_id
+  LEFT JOIN suppliers sup ON sup.id = t.supplier_id
+  LEFT JOIN customers c ON c.id = t.customer_id
+  LEFT JOIN order_lines l2 ON l2.id = t.order_line_id
+  LEFT JOIN shipments s2 ON s2.id = l2.shipment_id
+  LEFT JOIN customers c2 ON c2.id = s2.customer_id
+  LEFT JOIN lots src ON src.id = t.source_lot_id
+  LEFT JOIN lots made ON made.id = t.lot_id`;
+
+app.get("/api/tasks", async () => query(`${TASKS_SQL} ORDER BY t.planned_for NULLS LAST, p.name, t.id`));
+
+const TASK_FIELDS = ["kind", "plant_id", "size", "trays", "per_cell", "planned_for", "supplier_id", "supplier_month", "order_line_id", "customer_id", "source_lot_id", "notes"] as const;
+type TaskBody = Partial<Record<(typeof TASK_FIELDS)[number], any>> & { status?: string; reason?: string };
+const blank = (v: unknown) => (v === "" || v === undefined ? null : v);
+
+app.post<{ Body: TaskBody }>("/api/tasks", async (req) => {
+  const by = who(req);
+  const b = req.body;
+  if (!b.kind || !b.plant_id) throw Object.assign(new Error("Pick a list and a plant."), { statusCode: 400 });
+  if (b.kind === "transplanting" && !b.source_lot_id) throw Object.assign(new Error("Pick the lot to transplant."), { statusCode: 400 });
+  return inTransaction(async (db) => {
+    // Transplanting always follows the plant of the lot being moved up.
+    if (b.kind === "transplanting") b.plant_id = (await db.query("SELECT plant_id FROM lots WHERE id = $1", [b.source_lot_id])).rows[0]?.plant_id ?? b.plant_id;
+    const [t] = (await db.query(
+      `INSERT INTO tasks (${TASK_FIELDS.join(", ")}, created_by) VALUES (${TASK_FIELDS.map((_, i) => `$${i + 1}`).join(",")}, $${TASK_FIELDS.length + 1}) RETURNING id`,
+      [...TASK_FIELDS.map((f) => blank(b[f])), by],
+    )).rows;
+    await logChange(db, by, "task", t.id, null, null, null, `Added to the ${b.kind} list`);
+    return (await db.query(`${TASKS_SQL} WHERE t.id = $1`, [t.id])).rows[0];
+  });
+});
+
+app.patch<{ Params: { id: string }; Body: TaskBody }>("/api/tasks/:id", async (req) => {
+  const by = who(req);
+  const id = Number(req.params.id);
+  return inTransaction(async (db) => {
+    const [old] = (await db.query("SELECT * FROM tasks WHERE id = $1 FOR UPDATE", [id])).rows;
+    if (!old) throw Object.assign(new Error("Job not found"), { statusCode: 404 });
+    if (old.status === "done") throw Object.assign(new Error("This job is done already. Change the lot instead."), { statusCode: 400 });
+    const next = { ...old };
+    for (const f of [...TASK_FIELDS, "status"] as const) {
+      if (!(f in req.body)) continue;
+      const v = blank((req.body as Record<string, unknown>)[f]);
+      if (f === "status" && !["planned", "cancelled"].includes(String(v))) continue;
+      await logChange(db, by, "task", id, f, old[f], v, req.body.reason);
+      next[f] = v;
+    }
+    await db.query(
+      `UPDATE tasks SET ${TASK_FIELDS.map((f, i) => `${f} = $${i + 2}`).join(", ")}, status = $${TASK_FIELDS.length + 2} WHERE id = $1`,
+      [id, ...TASK_FIELDS.map((f) => next[f]), next.status],
+    );
+    return (await db.query(`${TASKS_SQL} WHERE t.id = $1`, [id])).rows[0];
+  });
+});
+
+// Mark a job done: seeding / cuttings / splitting create the lot (linked to the
+// job's order); transplanting records the upsize on the existing lot.
+app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?: string; location_id?: number | null; notes?: string | null } }>(
+  "/api/tasks/:id/done",
+  async (req) => {
+    const by = who(req);
+    const id = Number(req.params.id);
+    const b = req.body;
+    if (!b.done_on || !(Number(b.trays) > 0)) throw Object.assign(new Error("Date and trays are required."), { statusCode: 400 });
+    return inTransaction(async (db) => {
+      const [t] = (await db.query("SELECT * FROM tasks WHERE id = $1 FOR UPDATE", [id])).rows;
+      if (!t) throw Object.assign(new Error("Job not found"), { statusCode: 404 });
+      if (t.status !== "planned") throw Object.assign(new Error(`This job is ${t.status} already.`), { statusCode: 400 });
+      const size = b.size || t.size;
+      let lotId: number;
+      if (t.kind === "transplanting") {
+        const [lot] = (await db.query("SELECT * FROM lots WHERE id = $1 FOR UPDATE", [t.source_lot_id])).rows;
+        lotId = lot.id;
+        const changes: [string, unknown][] = [["upsize_on", b.done_on], ["upsize_size", size], ["upsize_flats", b.trays], ["trays_remaining", b.trays]];
+        if (b.location_id) changes.push(["location_id", b.location_id]);
+        for (const [f, v] of changes) await logChange(db, by, "lot", lot.id, f, lot[f], v, "Transplanting job done");
+        await db.query("UPDATE lots SET upsize_on = $2, upsize_size = $3, upsize_flats = $4, trays_remaining = $4, location_id = COALESCE($5, location_id) WHERE id = $1",
+          [lot.id, b.done_on, size, b.trays, b.location_id || null]);
+      } else {
+        const method = t.kind === "seeding" ? "seed" : t.kind === "cuttings" ? "cuttings" : "split";
+        lotId = await createLot(db, by, {
+          plant_id: t.plant_id, started_on: b.done_on, method, supplier_id: t.supplier_id, supplier_month: t.supplier_month,
+          initial_size: size, flats: Number(b.trays), per_cell: t.per_cell, location_id: b.location_id || null,
+          notes: [t.notes, b.notes].filter(Boolean).join(" · ") || null, order_line_id: t.order_line_id, customer_id: t.customer_id,
+        });
+      }
+      await db.query("UPDATE tasks SET status = 'done', lot_id = $2, done_at = now(), done_by = $3, trays = $4, size = $5 WHERE id = $1", [id, lotId, by, b.trays, size]);
+      await logChange(db, by, "task", id, "status", "planned", "done", null);
+      return (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [lotId])).rows[0];
+    });
+  },
+);
 
 app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: number | null; trays_remaining?: number | null; saleable_on?: string | null; notes?: string | null; needs_check?: boolean; reason?: string } }>(
   "/api/lots/:id",

@@ -26,6 +26,15 @@ export type Lot = {
   allocations: Allocation[]; changes: string;
 };
 
+export type TaskKind = "seeding" | "cuttings" | "splitting" | "transplanting";
+export type Task = {
+  id: number; kind: TaskKind; status: "planned" | "done" | "cancelled"; plant_id: number; plant: string; size: string | null;
+  trays: string | null; per_cell: string | null; planned_for: string | null; supplier_id: number | null; supplier: string | null;
+  supplier_month: string | null; order_line_id: number | null; customer_id: number | null; source_lot_id: number | null;
+  source_lot: string | null; source_size: string | null; lot_id: number | null; lot_code: string | null; notes: string | null;
+  for_label: string | null; created_by: string | null; done_at: string | null; done_by: string | null;
+};
+
 export type HistoryRow = { changed_at: string; changed_by: string; field: string | null; old_value: string | null; new_value: string | null; reason: string | null };
 
 export const currentUser = () => localStorage.getItem("user") ?? "";
@@ -51,6 +60,10 @@ export const api = {
   updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
   allocate: (body: object) => call("POST", "/api/allocations", body),
   setAllocation: (body: object) => call("PUT", "/api/allocations/set", body),
+  tasks: () => call<Task[]>("GET", "/api/tasks"),
+  createTask: (body: object) => call<Task>("POST", "/api/tasks", body),
+  updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),
+  taskDone: (id: number, body: object) => call<Lot>("POST", `/api/tasks/${id}/done`, body),
   history: (entity: string, id: number) => call<HistoryRow[]>("GET", `/api/history?entity=${entity}&id=${id}`),
 };
 

@@ -53,6 +53,8 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
   .print-area, .print-area * { visibility: visible; }
   .print-area { position: absolute; left: 0; top: 0; }
   .tag { border: 1px solid #000; }
+  .print-area .noprint { display: none; }
+  .print-area .scroll { border: 0; overflow: visible; }
 }
 
 /* Plug Program grid */
@@ -96,3 +98,5 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
 .at tfoot td { position: static; }
 @media (max-width: 900px) { .alloc { grid-template-columns: 1fr; } .alloc aside { position: static; } }
 .alloc section { min-width: 0; }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }

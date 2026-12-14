@@ -22,7 +22,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 const FIELD_NAMES: Record<string, string> = {
   qty_plugs: "Plugs", status: "Status", production_notes: "Notes", target_date: "Ship target", date_kind: "Date type",
   date_note: "Date note", location_id: "Location", trays_remaining: "Trays left", saleable_on: "Saleable on",
-  needs_check: "Needs check", notes: "Notes", allocation: "Grown for", "lot added": "Lot added", "lot removed": "Lot removed",
+  needs_check: "Needs check", planned_for: "Week of", trays: "Trays", size: "Size", kind: "List", plant_id: "Plant", order_line_id: "Order", customer_id: "Customer", upsize_on: "Upsized on", upsize_size: "Upsized to", upsize_flats: "Trays after upsize", notes: "Notes", allocation: "Grown for", "lot added": "Lot added", "lot removed": "Lot removed",
 };
 
 export function History({ entity, id, onClose, title }: { entity: string; id: number; title: string; onClose: () => void }) {

@@ -84,7 +84,7 @@ const client = await pool.connect();
 try {
   await client.query("BEGIN");
   await client.query(
-    "TRUNCATE change_log, allocations, lots, order_lines, shipments, plant_aliases, plants, customers, suppliers, locations RESTART IDENTITY CASCADE",
+    "TRUNCATE change_log, tasks, allocations, lots, order_lines, shipments, plant_aliases, plants, customers, suppliers, locations RESTART IDENTITY CASCADE",
   );
 
   // ----- master lists -----

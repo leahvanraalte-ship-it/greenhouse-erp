@@ -72,7 +72,7 @@ section).
 
 3. It prints how many plants, orders and lots it loaded. Refresh the browser.
 
-Running it again replaces the orders and lots with what's in the spreadsheets,
+Running it again replaces the orders, lots and to-do lists with what's in the spreadsheets,
 so don't run it again after you've started entering lots in the app.
 
 ## Updating to a new version
