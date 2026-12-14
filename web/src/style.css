@@ -103,3 +103,57 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
 .alloc section { min-width: 0; }
 
 .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+
+/* Lots: keyboard-first entry row, dense table, side panel */
+kbd { display: inline-block; border: 1px solid #c9d3cc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 11px; font-family: inherit; background: #fff; color: #3b4541; }
+.keys { font-size: 12px; }
+.combo { position: relative; }
+.combo input { width: 100%; }
+.combo input.invalid { border-color: #c0392b; }
+.combo-list { position: absolute; left: 0; top: calc(100% + 2px); min-width: 100%; width: max-content; max-width: 460px; max-height: 280px; overflow-y: auto; background: #fff; border: 1px solid #c9d3cc; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); z-index: 30; padding: 4px 0; }
+.combo-opt { padding: 6px 10px; cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 400; color: var(--ink); }
+.combo-opt.on { background: #e1f0e5; }
+.combo-opt.picked { font-weight: 600; }
+.combo-group { padding: 6px 10px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+.date-hint { position: absolute; top: calc(100% + 2px); left: 0; font-size: 11px; background: #1f4a36; color: #fff; padding: 2px 6px; border-radius: 4px; white-space: nowrap; z-index: 30; font-weight: 400; }
+.nl { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.nl:focus-within { box-shadow: 0 0 0 3px #e1f0e5; }
+.nl-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.nl-row { display: flex; gap: 6px; align-items: end; flex-wrap: wrap; }
+.nl-cell { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 600; color: #4a5450; }
+.nl-cell input { min-height: 34px; padding: 6px 8px; border-radius: 6px; width: 100%; }
+.nl-save { min-height: 34px; }
+.nl-tip { margin-top: 4px; }
+.nl-msg { margin: 8px 0 0; }
+.lots-scroll { max-height: calc(100vh - 330px); overflow: auto; }
+.t.dense td { padding: 5px 8px; font-size: 13px; }
+.t.dense th { padding: 7px 8px; z-index: 2; }
+.t th.sortable { cursor: pointer; user-select: none; }
+.t tr.sel td { background: #e1f0e5 !important; }
+.t tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--green); }
+.t tr:hover td { background: #f6f9f6; }
+.t tr.closed td { color: #8a9490; }
+.t td.code { font-weight: 600; white-space: nowrap; }
+.t td.plant { min-width: 200px; }
+.t td.nw { white-space: nowrap; }
+.t td.for { min-width: 140px; font-size: 12px; }
+.t td.notes { max-width: 220px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.with-panel { margin-right: 450px; }
+.lot-panel { position: fixed; right: 0; top: 64px; bottom: 0; width: 440px; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 18px rgba(0,0,0,.06); padding: 14px 16px; overflow-y: auto; z-index: 10; }
+.lp-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+.lp-code { font-size: 20px; font-weight: 700; }
+.lp-plant { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.lot-panel h3 { font-size: 14px; margin: 16px 0 6px; }
+.facts { display: grid; grid-template-columns: 88px 1fr; gap: 5px 10px; margin: 0; font-size: 13px; }
+.facts dt { color: var(--muted); font-weight: 600; font-size: 12px; }
+.facts dd { margin: 0; }
+.timeline { list-style: none; padding: 0; margin: 0; font-size: 13px; border-left: 2px solid var(--line); }
+.timeline li { padding: 4px 0 4px 12px; position: relative; }
+.timeline li::before { content: ""; position: absolute; left: -5px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #9aa8a0; }
+.timeline li.step::before { background: var(--green); }
+.timeline li.ev.dumped::before { background: #c0392b; }
+.timeline li.ev.shipped::before { background: #1d4a86; }
+.timeline .when { display: inline-block; width: 52px; color: var(--muted); font-size: 12px; }
+.timeline .x { border: 0; background: none; color: #a33; cursor: pointer; font-size: 15px; padding: 0 4px; }
+.linkish { border: 0; background: none; padding: 0; color: var(--green); font-weight: 600; text-decoration: underline; cursor: pointer; }
+@media (max-width: 1100px) { .with-panel { margin-right: 0; } .lot-panel { width: min(440px, 100%); } }

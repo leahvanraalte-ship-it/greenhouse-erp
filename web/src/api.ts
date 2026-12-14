@@ -27,6 +27,19 @@ export type Lot = {
   flats: string | null; upsize_flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
   location_id: number | null; location: string | null; status: string; needs_check: boolean; check_reason: string | null; intended_customer: string | null; take_pct: string; notes: string | null;
   allocations: Allocation[]; changes: string;
+  // From the transplant steps and the tray log (server/src/lots.ts).
+  current_size: string | null; current_trays: string; current_per_cell: string | null; transplanted: boolean; stage: number;
+  start_per_cell: string | null; parent_lot_id: number | null; parent_lot: string | null; source_ref: string | null; created_by: string | null;
+  steps: LotStep[]; events: LotEvent[];
+};
+
+export type LotStep = {
+  id: number; step_no: number; done_on: string; from_size: string | null; to_size: string; trays_used: number | null; trays: number;
+  per_cell: number | null; location: string | null; notes: string | null; by: string | null;
+};
+export type LotEvent = {
+  id: number; happened_on: string; kind: string; stage: number; trays: number | null; trays_change: number; location: string | null;
+  related_lot: string | null; notes: string | null; by: string | null; for: string | null;
 };
 
 export type TaskKind = "seeding" | "cuttings" | "splitting" | "transplanting";
@@ -45,7 +58,7 @@ export const currentUser = () => localStorage.getItem("user") ?? "";
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
-    headers: { "Content-Type": "application/json", "X-User": currentUser() },
+    headers: body === undefined ? { "X-User": currentUser() } : { "Content-Type": "application/json", "X-User": currentUser() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -61,6 +74,12 @@ export const api = {
   lots: () => call<Lot[]>("GET", "/api/lots"),
   createLot: (body: object) => call<Lot>("POST", "/api/lots", body),
   updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
+  addStep: (id: number, body: object) => call<{ lot: Lot; transplanted: Lot }>("POST", `/api/lots/${id}/steps`, body),
+  undoStep: (id: number) => call<Lot>("DELETE", `/api/lots/${id}/steps/last`),
+  addEvent: (id: number, body: object) => call<Lot>("POST", `/api/lots/${id}/events`, body),
+  removeEvent: (id: number, eventId: number) => call<Lot>("DELETE", `/api/lots/${id}/events/${eventId}`),
+  similarLots: (plantId: number, startedOn: string, size: string) =>
+    call<Lot[]>("GET", `/api/lots/similar?plant_id=${plantId}&started_on=${startedOn}&size=${encodeURIComponent(size)}`),
   allocate: (body: object) => call("POST", "/api/allocations", body),
   saveSettings: (body: object) => call("PUT", "/api/settings", body),
   updatePlant: (id: number, body: object) => call("PATCH", `/api/plants/${id}`, body),

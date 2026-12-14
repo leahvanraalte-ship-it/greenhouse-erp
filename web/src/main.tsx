@@ -4,13 +4,12 @@ import "./style.css";
 import { api, currentUser, type Lists } from "./api.ts";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
-import { NewLot } from "./NewLot.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
 import { Allocate } from "./Allocate.tsx";
 import { ToDo } from "./ToDo.tsx";
 import { loadPrefs } from "./prefs.ts";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "new";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots";
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -20,6 +19,7 @@ function App() {
   const scanned = location.pathname.match(/^\/lot\/(L-\d+)$/)?.[1] ?? "";
   const [tab, setTab] = useState<Tab>(scanned ? "lots" : "orders");
   const [openLot, setOpenLot] = useState(scanned);
+  const [newLot, setNewLot] = useState(0); // "+ New lot" opens Lots with the new-lot row ready
 
   // Each person's saved filters load before the screens show, and again when someone else picks their name.
   const [prefsFor, setPrefsFor] = useState<string | null>(null);
@@ -42,7 +42,7 @@ function App() {
           <button className={`tab ${tab === "todo" ? "on" : ""}`} onClick={() => setTab("todo")}>To do</button>
           <button className={`tab ${tab === "allocate" ? "on" : ""}`} onClick={() => setTab("allocate")}>Allocate</button>
           <button className={`tab ${tab === "lots" ? "on" : ""}`} onClick={() => setTab("lots")}>Lots</button>
-          <button className={`tab ${tab === "new" ? "on" : ""}`} onClick={() => setTab("new")}>+ New lot</button>
+          <button className="tab" onClick={() => { setTab("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
         </nav>
         <label className="who">
           Who's working?
@@ -59,8 +59,7 @@ function App() {
         {ready && tab === "grid" && <PlugProgram key={user} lists={lists} />}
         {ready && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && tab === "allocate" && <Allocate key={user} lists={lists} />}
-        {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
-        {ready && tab === "new" && <NewLot key={user} lists={lists} onSaved={() => setTab("lots")} />}
+        {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
       </main>
     </>
   );
