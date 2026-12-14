@@ -6,6 +6,7 @@ import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, 
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
+import { spareTrays } from "./Allocate.tsx";
 
 const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
   { kind: "seeding", label: "Seeding", verb: "Seeded" },
@@ -16,8 +17,10 @@ const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Which list an order line's propagation code belongs on. */
-const kindForProp = (p: string | null): TaskKind => (p === "s" ? "seeding" : p === "sp" || p === "b" ? "splitting" : "cuttings");
+/** Which lists an order line's propagation code can go on. b = both (seed or cuttings). */
+const kindsForProp = (p: string | null): TaskKind[] =>
+  p === "s" ? ["seeding"] : p === "c" ? ["cuttings"] : p === "sp" ? ["splitting"] : p === "b" ? ["seeding", "cuttings"] : ["seeding", "cuttings", "splitting"];
+const PROP_NAMES: Record<string, string> = { s: "seed", c: "cuttings", sp: "split", b: "both (seed or cuttings)" };
 
 const addDays = (d: string, days: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + days); return x.toLocaleDateString("en-CA"); };
 /** Monday of the week a date falls in. */
@@ -64,7 +67,7 @@ export function ToDo({ lists }: { lists: Lists }) {
     for (const t of tasks ?? []) if (t.status === "planned" && t.order_line_id) planned.set(t.order_line_id, (planned.get(t.order_line_id) ?? 0) + (num(t.trays) ?? 0));
     return lines
       .filter((l) => !l.cancelled && l.customer_kind !== "internal" && l.shipment_status !== "shipped" && l.target_date <= cutoff)
-      .filter((l) => allMethods || kindForProp(l.prop_method) === kind)
+      .filter((l) => allMethods || kindsForProp(l.prop_method).includes(kind))
       .map((l) => {
         const need = num(l.trays_needed) ?? 0;
         const onList = planned.get(l.id) ?? 0;
@@ -73,6 +76,18 @@ export function ToDo({ lists }: { lists: Lists }) {
       .filter((x) => x.short > 0)
       .sort((a, b) => a.line.target_date.localeCompare(b.line.target_date) || (a.line.plant ?? "").localeCompare(b.line.plant ?? ""));
   }, [lines, tasks, kind, weeks, allMethods]);
+
+  // Spare trays already on the floor per plant: allocate those before starting more.
+  const sparePerPlant = useMemo(() => {
+    const lineSize = new Map(lines.map((l) => [l.id, l.size]));
+    const m = new Map<number, number>();
+    for (const t of lots) {
+      if (!t.plant_id || !["growing", "saleable"].includes(t.status)) continue;
+      const s = spareTrays(t, lineSize);
+      if (s && s > 0.005) m.set(t.plant_id, (m.get(t.plant_id) ?? 0) + s);
+    }
+    return m;
+  }, [lines, lots]);
 
   const shown = (tasks ?? []).filter((t) => t.kind === kind && (statusFilter === "all" || t.status === statusFilter));
   const K = KINDS.find((k) => k.kind === kind)!;
@@ -84,7 +99,7 @@ export function ToDo({ lists }: { lists: Lists }) {
   function addFromOrder(x: { line: OrderLine; short: number }) {
     const l = x.line;
     setEditing({
-      kind: allMethods ? kindForProp(l.prop_method) : kind, plant_id: l.plant_id ?? undefined, plant: l.plant ?? "",
+      kind: kindsForProp(l.prop_method).includes(kind) ? kind : kindsForProp(l.prop_method)[0], plant_id: l.plant_id ?? undefined, plant: l.plant ?? "",
       size: /^\d+$/.test(l.size) ? l.size : "72", trays: String(x.short), order_line_id: l.id,
       planned_for: weekOf(today()), for_label: `${l.customer} ${fmtDate(l.target_date)}`,
     });
@@ -93,7 +108,7 @@ export function ToDo({ lists }: { lists: Lists }) {
   return (
     <>
       <h1>To do</h1>
-      <p className="sub">Build each list yourself. Below, the app shows orders that ship within your window and haven't been started or put on a list yet.</p>
+      <p className="sub">Build each list yourself. Below, the app shows orders that ship within your window and still need trays: not allotted from a lot and not on a list. If spare trays of that plant are already on the floor, allocate those first.</p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
         {KINDS.map((k) => (
@@ -113,7 +128,7 @@ export function ToDo({ lists }: { lists: Lists }) {
           {notStarted.length === 0 ? <p className="muted">Nothing waiting. Every order shipping in the next {weeks} weeks has lots or is on a list.</p> : (
             <div className="scroll" style={{ maxHeight: 340, overflowY: "auto" }}>
               <table className="t">
-                <thead><tr><th>Ships</th><th>Customer</th><th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Trays needed</th><th className="num">Lots</th><th className="num">On a list</th><th className="num">Still to start</th><th></th></tr></thead>
+                <thead><tr><th>Ships</th><th>Customer</th><th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Trays needed</th><th className="num">Allotted</th><th className="num">On a list</th><th className="num">Still to start</th><th title="Lots of this plant with trays not allotted to any order">Spare on the floor</th><th></th></tr></thead>
                 <tbody>
                   {notStarted.map((x) => (
                     <tr key={x.line.id}>
@@ -121,12 +136,13 @@ export function ToDo({ lists }: { lists: Lists }) {
                       <td>{x.line.customer}</td>
                       <td>{x.line.plant}</td>
                       <td className="num">{x.line.size}</td>
-                      <td>{x.line.prop_method}</td>
+                      <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>
                       <td className="num">{fmtNum(x.need)}</td>
                       <td className="num">{fmtNum(x.covered) || "0"}</td>
                       <td className="num">{fmtNum(x.onList) || "0"}</td>
                       <td className="num"><span className="chip short">{fmtNum(x.short)}</span></td>
-                      <td><button className="btn small" onClick={() => addFromOrder(x)}>Add to {allMethods ? "a" : "the"} list</button></td>
+                      <td>{x.line.plant_id && sparePerPlant.get(x.line.plant_id) ? <span className="chip grow" title="Allocate these first on the Allocate screen">{fmtNum(sparePerPlant.get(x.line.plant_id))} trays: allocate first</span> : ""}</td>
+                      <td style={{ whiteSpace: "nowrap" }}><button className="btn small" onClick={() => addFromOrder(x)}>Add to list</button></td>
                     </tr>
                   ))}
                 </tbody>

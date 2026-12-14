@@ -12,7 +12,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 type PlantSummary = { name: string; lines: OrderLine[]; lots: Lot[]; short: number; checks: number; spare: number };
 
 /** Trays of a lot not yet given to anything, in the lot's own tray size. null = whole lot kept for a customer. */
-function spareTrays(lot: Lot, lineSize: Map<number, string>): number | null {
+export function spareTrays(lot: Lot, lineSize: Map<number, string>): number | null {
   const lotCells = cellsOf(lot.upsize_size ?? lot.initial_size);
   let used = 0;
   for (const a of lot.allocations) {
@@ -59,7 +59,8 @@ export function Allocate({ lists }: { lists: Lists }) {
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [lines, lots, lineSize]);
 
-  const attention = (p: PlantSummary) => p.checks > 0 || (p.short > 0 && p.lots.length > 0) || (p.spare > 0 && p.short > 0);
+  // Worth a look: lots to check, or spare trays on the floor while an order is still short.
+  const attention = (p: PlantSummary) => p.checks > 0 || (p.spare > 0 && p.short > 0);
   const listed = plants.filter((p) =>
     (show === "all" || (show === "attention" ? attention(p) : show === "short" ? p.short > 0 : p.checks > 0)) &&
     (!search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase())));
@@ -68,7 +69,7 @@ export function Allocate({ lists }: { lists: Lists }) {
   return (
     <>
       <h1>Allocate</h1>
-      <p className="sub">Pick a plant to see every lot against every order for it. Type in a box to change how many trays go where.</p>
+      <p className="sub">Pick a plant to see every lot against every order for it, earliest orders on the left. Type in a box to change how many trays go where, or use "Fill earliest orders" on a lot.</p>
       {error && <div className="banner err">{error}</div>}
       {!lines && !error && <p>Loading…</p>}
       {lines && (
@@ -143,6 +144,38 @@ function PlantTable({ p, lists, lineSize, onChanged }: { p: PlantSummary; lists:
     } catch (e) { setError((e as Error).message); }
   }
 
+  // "Fill earliest orders": the lot's spare trays go to the earliest short orders it
+  // can fill (same tray size, or a bigger-cell size it will be upsized to).
+  function fillPlan(t: Lot, spare: number) {
+    const lotCells = cellsOf(t.upsize_size ?? t.initial_size);
+    if (!lotCells) return [];
+    let plugs = spare * lotCells;
+    const plan: { col: Extract<Col, { kind: "line" }>; add: number; current: number }[] = [];
+    for (const c of lineCols) {
+      if (c.kind !== "line" || !c.cells || c.cells > lotCells || plugs <= 0.5) continue;
+      const need = num(c.line.trays_needed);
+      if (need === null) continue;
+      const short = r2(need - allotted(c));
+      if (short <= 0) continue;
+      const add = r2(Math.min(short, plugs / c.cells));
+      if (add <= 0) continue;
+      const current = t.allocations.filter((a) => a.order_line_id === c.line.id).reduce((s, a) => s + (num(a.trays) ?? 0), 0);
+      plan.push({ col: c, add, current });
+      plugs -= add * c.cells;
+    }
+    return plan;
+  }
+
+  async function fillEarliest(t: Lot, spare: number) {
+    try {
+      setError("");
+      for (const x of fillPlan(t, spare)) {
+        await api.setAllocation({ lot_id: t.id, order_line_id: x.col.line.id, trays: r2(x.current + x.add), reason: "Fill earliest orders" });
+      }
+      onChanged();
+    } catch (e) { setError((e as Error).message); }
+  }
+
   // Totals per order column, in that order's tray size.
   const allotted = (c: Col) => p.lots.reduce((s, t) => s + t.allocations.filter((a) => (c.kind === "line" ? a.order_line_id === c.line.id : !a.order_line_id && a.customer_id === c.customerId)).reduce((x, a) => x + (num(a.trays) ?? 0), 0), 0);
   const addable = lists.customers.filter((c) => !keepIds.includes(c.id));
@@ -173,6 +206,7 @@ function PlantTable({ p, lists, lineSize, onChanged }: { p: PlantSummary; lists:
                 <tr key={t.id}>
                   <td className="stick">
                     <b>{t.lot_code}</b> <span className="muted">{t.status}{t.started_on ? `, started ${shortDate(t.started_on)}` : ""}</span>
+                    {t.intended_customer && <div className="muted">Master Records note: {t.intended_customer}</div>}
                     {t.needs_check && <div className="checknote">⚠ {t.check_reason ?? "Check this lot"}</div>}
                   </td>
                   <td style={{ textAlign: "right" }}>{fmtNum(lotTrays(t))} × {t.upsize_size ?? t.initial_size}</td>
@@ -188,6 +222,9 @@ function PlantTable({ p, lists, lineSize, onChanged }: { p: PlantSummary; lists:
                   })}
                   <td className={`tot ${spare !== null && spare > 0.005 ? "spare" : ""} ${spare !== null && spare < -0.005 ? "over" : ""}`}>
                     {spare === null ? <span className="muted">kept whole</span> : spare < -0.005 ? `${fmtNum(-spare)} too many` : fmtNum(Math.max(0, spare)) || "0"}
+                    {spare !== null && spare > 0.005 && ACTIVE.includes(t.status) && fillPlan(t, spare).length > 0 && (
+                      <div><button className="btn small" style={{ marginTop: 4 }} title={fillPlan(t, spare).map((x) => `${x.col.title} ${x.col.sub}: +${fmtNum(x.add)}`).join("\n")} onClick={() => fillEarliest(t, spare)}>Fill earliest orders</button></div>
+                    )}
                   </td>
                 </tr>
               );

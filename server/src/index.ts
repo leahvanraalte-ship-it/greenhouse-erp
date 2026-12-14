@@ -115,7 +115,7 @@ app.patch<{ Params: { id: string }; Body: { target_date?: string; date_kind?: st
 const LOTS_SQL = `
   SELECT lot.id, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
          lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
-         lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.notes,
+         lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.intended_customer, lot.notes,
          COALESCE((SELECT json_agg(json_build_object(
                     'id', a.id, 'trays', a.trays, 'order_line_id', a.order_line_id, 'customer_id', a.customer_id,
                     'label', COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name)) ORDER BY a.id)
@@ -325,8 +325,8 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
       // Choosing where the lot goes settles any order-matching question on it;
       // only the "no trays left" check (if any) stays.
       await db.query(
-        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Saleable date set%' THEN 'Saleable date set but no trays left recorded' END,
-                         needs_check = (check_reason LIKE 'Saleable date set%') IS TRUE
+        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Ready to sell%' THEN check_reason END,
+                         needs_check = (check_reason LIKE 'Ready to sell%') IS TRUE
           WHERE id = $1`, [b.lot_id]);
       return { ok: true };
     });
@@ -366,8 +366,8 @@ app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: n
       await logChange(db, by, "lot", b.lot_id, `trays for ${target}`, before, trays, b.reason);
       // Deciding where the lot goes settles any order-matching question on it.
       await db.query(
-        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Saleable date set%' THEN 'Saleable date set but no trays left recorded' END,
-                         needs_check = (check_reason LIKE 'Saleable date set%') IS TRUE
+        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Ready to sell%' THEN check_reason END,
+                         needs_check = (check_reason LIKE 'Ready to sell%') IS TRUE
           WHERE id = $1`, [b.lot_id]);
       return { ok: true };
     });

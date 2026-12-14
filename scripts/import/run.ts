@@ -12,7 +12,6 @@ import readExcelFile from "read-excel-file/node";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { pool } from "../../server/src/db.ts";
-import { matchLots } from "./match.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("Give the folder that holds the spreadsheets.");
@@ -207,7 +206,7 @@ try {
 
   // ----- lots (Master Records, Prop Data) -----
   const mr = await openBook(file("2026-27 Plug Program Master Records .xlsm"));
-  let lotNo = 0, allocs = 0, toCheck = 0;
+  let lotNo = 0, toCheck = 0;
   for (const r of rowsOf(sheet(mr, "Prop Data"))) {
     const variety = text(r["Plant Name"]);
     if (!variety || !date(r["Date Started"])) continue;
@@ -218,27 +217,21 @@ try {
     const remaining = num(r["# Trays Remaining"]);
     const needsCheck = !!saleable && (remaining === null || remaining === 0);
     if (needsCheck) toCheck++;
-    const { rows } = await client.query(
+    await client.query(
       `INSERT INTO lots (lot_code, plant_id, plant_name_raw, started_on, method, supplier_id, supplier_month, seed_received, initial_size, flats, per_cell,
-                         upsize_on, upsize_size, upsize_flats, saleable_on, trays_remaining, status, needs_check, notes, check_reason)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+                         upsize_on, upsize_size, upsize_flats, saleable_on, trays_remaining, status, needs_check, notes, check_reason, intended_customer)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
       [`L-${String(lotNo).padStart(4, "0")}`, findPlant(variety), variety, date(r["Date Started"]),
         ["seed", "cuttings", "split"].includes(method) ? method : null, sup.id, sup.month, text(r["Seed Received (mmm-yyyy)"]),
         text(r["Initial Plug Size"]), num(r["# of Flats"]), num(r["#/Cell"]), date(r["Upsize date (yyyy-mm-dd)"]),
         text(r["Upsize Plug Size"]), num(r["#Flats Upsized"]), saleable, remaining, saleable ? "saleable" : "growing", needsCheck, text(r["Notes"]),
-        needsCheck ? "Saleable date set but no trays left recorded" : null],
+        needsCheck ? "Ready to sell in Master Records, but trays left is 0 there: still on the floor, or all gone?" : null,
+        text(r["Intended customer(s)"])],
     );
-    // "Intended customer(s)" can list several names separated by commas.
-    for (const c of (text(r["Intended customer(s)"]) ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
-      const cid = findCustomer(c);
-      if (!cid) { skipped.push(`lot L-${lotNo}: customer "${c}" not in list`); continue; }
-      await client.query("INSERT INTO allocations (lot_id, customer_id, notes) VALUES ($1,$2,'Imported from Master Records: intended customer')", [rows[0].id, cid]);
-      allocs++;
-    }
+    // "Intended customer(s)" is kept as a note only: allocations are decided by people
+    // in the app (Allocate screen), earliest orders first.
   }
-  report.push(`Lots: ${lotNo} lots, ${allocs} customer allocations. ${toCheck} lots are saleable with no trays left recorded, so they're flagged to confirm whether they're gone.`);
-
-  report.push(await matchLots(client));
+  report.push(`Lots: ${lotNo} lots, none allotted yet (Master Records' intended customer is kept as a note). ${toCheck} lots are ready to sell but show 0 trays left, so they're flagged to confirm whether they're gone.`);
 
   await client.query("COMMIT");
 } catch (e) {

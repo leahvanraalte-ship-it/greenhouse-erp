@@ -50,7 +50,7 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
       {error && <div className="banner err">{error}</div>}
       {toCheck > 0 && (
         <div className="banner info">
-          {toCheck} imported lots need a quick check, for example no trays left recorded, or a different tray size from the order they were linked to. The reason is under each "check" tag.{" "}
+          {toCheck} lots need a quick check. The reason is under each "check" tag.{" "}
           <button className="btn small" onClick={() => { setCheckOnly(true); setStatusNow(""); }}>Show them</button>
         </div>
       )}
@@ -97,7 +97,7 @@ export function Lots({ lists, openCode, onOpened }: { lists: Lists; openCode: st
                     <span className={`chip ${statusChip(l.status)}`}>{l.status}</span>
                     {l.needs_check && <> <span className="chip warn" title={l.check_reason ?? ""}>check</span>{l.check_reason && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>{l.check_reason}</div>}</>}
                   </td>
-                  <td>{l.allocations.map((a) => `${a.label}${a.trays ? ` (${fmtNum(a.trays)})` : ""}`).join(", ") || <span className="muted">Extras</span>}</td>
+                  <td>{l.allocations.map((a) => `${a.label}${a.trays ? ` (${fmtNum(a.trays)})` : ""}`).join(", ") || <span className="muted">Not allotted yet{l.intended_customer ? ` (Master Records: ${l.intended_customer})` : ""}</span>}</td>
                   <td>
                     <div className="actions">
                       <button className="btn small" onClick={() => setUpdating(l)}>Update</button>
