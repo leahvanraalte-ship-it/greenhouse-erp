@@ -17,6 +17,8 @@ when it leaves the floor.
 
 ## Running it on the company server
 
+To try it on one Windows PC first: [docs/INSTALL-WINDOWS-PC.md](docs/INSTALL-WINDOWS-PC.md).
+
 Step-by-step for the Synology: [docs/INSTALL-SYNOLOGY.md](docs/INSTALL-SYNOLOGY.md). In short:
 
 1. Install Docker.
