@@ -50,10 +50,12 @@ This copies your current orders, Millgrove needs and lots into the app. Your
 spreadsheets are only read, never changed.
 
 1. In File Station, make a folder `docker/greenhouse-erp/import`.
-2. Upload these three files into it (names must match exactly):
+2. Upload these files into it (names must match exactly):
    - `Master lists v2.xlsx`
    - `Liner Sales 2027.xlsm`
    - `2026-27 Plug Program Master Records .xlsm`
+   - `Lead Time Database.xlsm` (optional: your lead time history for start-by
+     dates; re-running the import updates it and keeps records you left out)
 3. In Container Manager, open **Container**, select the one whose name ends in
    `app`, click **Action > Open terminal** (or **Details > Terminal > Create**),
    and choose **bash**.

@@ -1,8 +1,10 @@
 // "What needs starting": one row per plant, for orders shipping within the chosen window.
 // The person decides how to start it; the app shows a few ways (1 x 128 at 2 per,
 // 2 x 128 at 1 per, 1 x 288 at 1 per, saved ones) and what each would make.
-import { Fragment, useMemo, useState } from "react";
-import { api, fmtDate, fmtNum, num, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { api, fmtDate, fmtNum, num, today, type LineStartBy, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
+import { StartByChips } from "./StartBy.tsx";
+import { usePref } from "./prefs.ts";
 import { cellsOf, fmtInt, perPlug, sparePlants } from "./plants.ts";
 
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
@@ -31,8 +33,11 @@ export function taskPlants(lists: Lists, t: Pick<Task, "kind" | "plant_id" | "si
   return (num(t.trays) ?? 0) * cells * (num(t.per_cell) || 1) * (takePct(lists, t.plant_id, t.kind) / 100);
 }
 
+const LEAD_METHOD: Record<TaskKind, string> = { seeding: "Seed", cuttings: "Cuttings", splitting: "Split", transplanting: "" };
+
 type Row = {
-  plantId: number; plant: string; lines: { line: OrderLine; short: number; per: number }[];
+  plantId: number; plant: string; lines: { line: OrderLine; short: number; per: number; startBy: LineStartBy | null }[];
+  startBy: LineStartBy | null; // earliest start-by among its orders, for this list's method
   plantsNeeded: number; spare: number; planned: number; toStart: number;
 };
 
@@ -43,20 +48,28 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
   const [onlyToStart, setOnlyToStart] = useState(true);
   const [open, setOpen] = useState<number | null>(null);
   const method = kind === "seeding" ? "seed" : "cuttings";
+  const [startBy, setStartBy] = useState<Record<number, LineStartBy[]> | null>(null);
+  const [byStart, setByStart] = usePref("todo", "includeByStart", true);
+  useEffect(() => { api.startBy().then(setStartBy).catch(() => setStartBy({})); }, []);
 
   const rows = useMemo(() => {
     const cutoff = addDays(today(), weeks * 7);
     const lineMap = new Map(lines.map((l) => [l.id, l]));
     const by = new Map<number, Row>();
+    const lineStart = (l: OrderLine) => (startBy?.[l.id] ?? []).find((x) => x.method === LEAD_METHOD[kind] && x.lastStart) ?? null;
     for (const l of lines) {
-      if (l.cancelled || l.customer_kind === "internal" || l.shipment_status === "shipped" || l.target_date > cutoff || !l.plant_id) continue;
+      if (l.cancelled || l.customer_kind === "internal" || l.shipment_status === "shipped" || !l.plant_id) continue;
+      const sb = lineStart(l);
+      // Ships inside the window, or (when ticked) ships later but has to be started inside it.
+      if (l.target_date > cutoff && !(byStart && sb?.lastStart && sb.lastStart <= cutoff)) continue;
       if (!allMethods && !kindsForProp(l.prop_method).includes(kind)) continue;
       const short = l.qty_plugs - Number(l.plugs_covered);
       if (short <= 0) continue;
       let r = by.get(l.plant_id);
-      if (!r) by.set(l.plant_id, (r = { plantId: l.plant_id, plant: l.plant ?? "?", lines: [], plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 }));
+      if (!r) by.set(l.plant_id, (r = { plantId: l.plant_id, plant: l.plant ?? "?", lines: [], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 }));
       const per = perPlug(l, method);
-      r.lines.push({ line: l, short, per });
+      r.lines.push({ line: l, short, per, startBy: sb });
+      if (sb && (!r.startBy || sb.lastStart! < r.startBy.lastStart!)) r.startBy = sb;
       r.plantsNeeded += short * per;
     }
     for (const t of lots) {
@@ -73,8 +86,10 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
       r.lines.sort((a, b) => a.line.target_date.localeCompare(b.line.target_date));
       r.toStart = Math.max(0, Math.round(r.plantsNeeded - r.spare - r.planned));
     }
-    return [...by.values()].sort((a, b) => a.lines[0].line.target_date.localeCompare(b.lines[0].line.target_date) || a.plant.localeCompare(b.plant));
-  }, [lines, lots, tasks, weeks, allMethods, kind, lists, method]);
+    // Soonest start-by first; plants with no start-by (not enough history) go by ship date after them.
+    const firstDate = (r: Row) => r.startBy?.lastStart ?? r.lines[0].line.target_date;
+    return [...by.values()].sort((a, b) => firstDate(a).localeCompare(firstDate(b)) || a.plant.localeCompare(b.plant));
+  }, [lines, lots, tasks, weeks, allMethods, kind, lists, method, startBy, byStart]);
 
   const shown = onlyToStart ? rows.filter((r) => r.toStart > 0) : rows;
 
@@ -83,18 +98,20 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
       <div className="bar" style={{ marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 260px" }}>What needs starting <span className="muted">({shown.length} plants)</span></h2>
         <label>Ships within (weeks)<input type="number" min={1} max={60} value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 16)} style={{ width: 90 }} /></label>
+        <label className="check" title="Uses the start-by dates from the lead time history"><input type="checkbox" checked={byStart} onChange={(e) => setByStart(e.target.checked)} /> Also later orders that must start within this time</label>
         <label className="check"><input type="checkbox" checked={onlyToStart} onChange={(e) => setOnlyToStart(e.target.checked)} /> Only plants still to start</label>
         <label className="check"><input type="checkbox" checked={allMethods} onChange={(e) => setAllMethods(e.target.checked)} /> All prop codes</label>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
         Plants needed = plugs still needed × #/ from Plant List Reference. Spare plants on the floor and jobs already on a list are taken off.
+        Start by = the last possible start date from your lead time history (grade A to E shows how much history it's based on); the list is sorted by it.
         Click a plant to see the orders and ways to start it.
       </p>
       {shown.length === 0 ? <p className="muted">Nothing to start for orders shipping in the next {weeks} weeks.</p> : (
         <div className="scroll" style={{ maxHeight: 560, overflowY: "auto" }}>
           <table className="t">
             <thead><tr>
-              <th>Plant</th><th>First ship</th><th>Plugs still needed</th><th className="num">Plants needed</th>
+              <th>Plant</th><th title="Last possible start date for the earliest order, from the lead time history">Start by</th><th>First ship</th><th>Plugs still needed</th><th className="num">Plants needed</th>
               <th className="num">Spare on floor</th><th className="num">On a list</th><th className="num">Still to start</th><th></th>
             </tr></thead>
             <tbody>
@@ -102,6 +119,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
                 <Fragment key={r.plantId}>
                   <tr style={{ cursor: "pointer" }} onClick={() => setOpen(open === r.plantId ? null : r.plantId)}>
                     <td><b>{r.plant}</b></td>
+                    <td>{startBy ? <StartByChips list={r.startBy ? [r.startBy] : []} quiet={r.toStart <= 0} /> : "…"}</td>
                     <td style={{ whiteSpace: "nowrap" }}>{fmtDate(r.lines[0].line.target_date)}</td>
                     <td>{summarizeSizes(r)}</td>
                     <td className="num">{fmtInt(r.plantsNeeded)}</td>
@@ -111,7 +129,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
                     <td><button className="btn small">{open === r.plantId ? "Close" : "Ways to start"}</button></td>
                   </tr>
                   {open === r.plantId && (
-                    <tr><td colSpan={8} style={{ background: "#fafbf9" }}>
+                    <tr><td colSpan={9} style={{ background: "#fafbf9" }}>
                       <StartOptions r={r} kind={kind} lists={lists} onAdded={() => { setOpen(null); onAdded(); }} reloadLists={reloadLists} />
                     </td></tr>
                   )}
@@ -141,7 +159,8 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
   const [busy, setBusy] = useState(false);
   const take = takePct(lists, r.plantId, kind);
   const [takeEdit, setTakeEdit] = useState(String(take));
-  const [week, setWeek] = useState(weekOf(today()));
+  const sbDate = r.startBy?.lastStart ?? null;
+  const [week, setWeek] = useState(sbDate && sbDate > today() ? weekOf(sbDate) : weekOf(today()));
   const [cSize, setCSize] = useState(kind === "seeding" ? "288" : "72");
   const [cPer, setCPer] = useState("1");
   const [cTrays, setCTrays] = useState("");
@@ -199,6 +218,7 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
       {error && <div className="banner err">{error}</div>}
       <div className="bar" style={{ alignItems: "end" }}>
         <label>Week of<input type="date" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
+        {sbDate && <div className="muted" style={{ alignSelf: "center" }}>Start by <b>{fmtDate(sbDate)}</b> at the latest ({r.startBy!.working} day lead time, grade {r.startBy!.grade})</div>}
         <label>Expected {seed ? "germination" : "rooting"} for this plant (%)
           <span style={{ display: "flex", gap: 6 }}>
             <input type="number" min={1} max={100} value={takeEdit} onChange={(e) => setTakeEdit(e.target.value)} style={{ width: 80 }} />
@@ -244,11 +264,12 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
       </table>
       <div className="muted" style={{ marginBottom: 4 }}>Orders this covers, earliest first</div>
       <table className="t">
-        <thead><tr><th>Ships</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs still needed</th><th className="num">#/ per plug</th><th className="num">Plants</th></tr></thead>
+        <thead><tr><th>Ships</th><th>Start by</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs still needed</th><th className="num">#/ per plug</th><th className="num">Plants</th></tr></thead>
         <tbody>
           {r.lines.map((x) => (
             <tr key={x.line.id}>
               <td style={{ whiteSpace: "nowrap" }}>{fmtDate(x.line.target_date)}</td>
+              <td><StartByChips list={x.startBy ? [x.startBy] : []} line={x.line} /></td>
               <td>{x.line.customer}</td>
               <td className="num">{x.line.size}</td>
               <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>

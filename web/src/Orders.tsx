@@ -1,6 +1,7 @@
 // Orders: every shipment and its lines, with how many trays of lots cover each line.
 import { useEffect, useMemo, useState } from "react";
-import { api, fmtDate, fmtNum, num, supplierLabel, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
 import { History, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 
@@ -28,7 +29,12 @@ export function Orders({ lists }: { lists: Lists }) {
   const [editShip, setEditShip] = useState<OrderLine | null>(null);
   const [hist, setHist] = useState<OrderLine | null>(null);
 
-  const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
+  const [startBy, setStartBy] = useState<Record<number, LineStartBy[]>>({});
+  const [startFilter, setStartFilter] = usePref("orders", "startBy", "");
+  const load = () => {
+    api.startBy().then(setStartBy).catch(() => setStartBy({}));
+    return Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
+  };
   useEffect(() => { load(); }, []);
 
   // Lots grown for a customer but not yet matched to one of its order lines.
@@ -51,8 +57,9 @@ export function Orders({ lists }: { lists: Lists }) {
       (!customer || l.customer === customer) &&
       (!month || l.target_date.startsWith(month)) &&
       (!cover || coverage(l).key === cover) &&
+      (!startFilter || (coverage(l).key !== "covered" && !l.cancelled && matchesStartByFilter(startFilter, firstStartBy(startBy[l.id])?.lastStart))) &&
       (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
-  }, [lines, search, customer, month, cover, showMillgrove, showCancelled]);
+  }, [lines, search, customer, month, cover, showMillgrove, showCancelled, startFilter, startBy]);
 
   const groups = useMemo(() => {
     const g = new Map<number, OrderLine[]>();
@@ -89,6 +96,12 @@ export function Orders({ lists }: { lists: Lists }) {
             <option value="covered">Covered</option>
           </select>
         </label>
+        <label>Start by
+          <select value={startFilter} onChange={(e) => setStartFilter(e.target.value)} title="Only lines not yet covered by lots">
+            <option value="">All</option>
+            {Object.entries(START_BY_FILTERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
         <label className="check"><input type="checkbox" checked={showMillgrove} onChange={(e) => setShowMillgrove(e.target.checked)} /> Show Millgrove</label>
         <label className="check"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show cancelled</label>
       </div>
@@ -98,7 +111,7 @@ export function Orders({ lists }: { lists: Lists }) {
           <table className="t">
             <thead>
               <tr>
-                <th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Supplier</th>
+                <th>Plant</th><th className="num">Size</th><th>Prop</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th className="num">Plugs</th><th>Supplier</th>
                 <th>Status</th><th>Allotted from lots</th><th>Notes</th><th></th>
               </tr>
             </thead>
@@ -108,7 +121,7 @@ export function Orders({ lists }: { lists: Lists }) {
               return (
                 <tbody key={s.shipment_id}>
                   <tr className="group">
-                    <td colSpan={9}>
+                    <td colSpan={10}>
                       {s.customer} · {fmtDate(s.target_date)}{" "}
                       <span className="muted">
                         {DATE_KINDS[s.date_kind]}{s.date_note ? ` (${s.date_note})` : ""} · {g.length} lines ·{" "}
@@ -125,6 +138,7 @@ export function Orders({ lists }: { lists: Lists }) {
                         <td>{l.plant}</td>
                         <td className="num">{l.size}</td>
                         <td>{l.prop_method}</td>
+                        <td>{l.cancelled ? null : <StartByChips list={startBy[l.id]} quiet={c.key === "covered"} line={l} />}</td>
                         <td className="num">{l.qty_plugs.toLocaleString("en-US")}</td>
                         <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
                         <td>{l.status}</td>

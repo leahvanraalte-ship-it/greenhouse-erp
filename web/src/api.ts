@@ -40,6 +40,30 @@ export type Task = {
 
 export type HistoryRow = { changed_at: string; changed_by: string; field: string | null; old_value: string | null; new_value: string | null; reason: string | null };
 
+// ---------- lead times ----------
+
+export type LineStartBy = { method: string; lastStart: string | null; working: number | null; grade: string; calc: string; month: number | null };
+export type LeadRecordRow = {
+  ref: string; source: "history" | "lot"; plant: string; plantId: number | null; lotCode?: string; genus: string; species: string; cultivar: string;
+  method: string; size: string; initialSize: string | null; startedOn: string; saleableOn: string | null; leadDays: number; excluded: boolean; leaveOutReason: string | null;
+};
+export type LeadResultRow = {
+  target: { genus: string; species: string; cultivar: string; method: string; size: string; month: number };
+  exactCount: number; contributingCount: number; effectiveWeighted: number; statisticalN: number; average: number; calcSD: number;
+  premium: number; finalSD: number; working: number; grade: string; method: string; status: string;
+  contributors: { record: LeadRecordRow; weight: number; exact: boolean }[];
+};
+export type LeadPlan = { ok: boolean; lastStart: string | null; needBy: string; projected: string | null; working: number | null; average: number | null; allowance: number | null; grade: string; method: string; month: number | null; guidance: string };
+export type LeadLookup = { parts: { genus: string; species: string; cultivar: string }; settings: Record<string, unknown>; focusMonth: number | null; plan: LeadPlan | null; monthly: LeadResultRow[]; detail: LeadResultRow | null };
+export type LeadRecords = { total: number; history: number; lots: number; leftOut: number; records: LeadRecordRow[] };
+
+/** The start-by to act on for a line: the earliest date among the methods its prop code allows. */
+export function firstStartBy(list: LineStartBy[] | undefined): LineStartBy | null {
+  const ok = (list ?? []).filter((x) => x.lastStart);
+  ok.sort((a, b) => a.lastStart!.localeCompare(b.lastStart!));
+  return ok[0] ?? null;
+}
+
 export const currentUser = () => localStorage.getItem("user") ?? "";
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -70,6 +94,11 @@ export const api = {
   createTask: (body: object) => call<Task>("POST", "/api/tasks", body),
   updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),
   taskDone: (id: number, body: object) => call<Lot>("POST", `/api/tasks/${id}/done`, body),
+  startBy: () => call<Record<number, LineStartBy[]>>("GET", "/api/start-by"),
+  leadLookup: (q: { plant: string; method: string; size: string; need_by?: string; month?: number }) =>
+    call<LeadLookup>("GET", `/api/lead-times/lookup?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`),
+  leadRecords: (genus?: string) => call<LeadRecords>("GET", `/api/lead-times/records${genus ? `?genus=${encodeURIComponent(genus)}` : ""}`),
+  leaveOut: (body: { ref: string; leave_out: boolean; reason?: string }) => call("PUT", "/api/lead-times/leave-out", body),
   history: (entity: string, id: number) => call<HistoryRow[]>("GET", `/api/history?entity=${entity}&id=${id}`),
 };
 
