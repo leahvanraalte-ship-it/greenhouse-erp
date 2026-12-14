@@ -45,7 +45,10 @@ app.get("/api/health", async () => ({ ok: true }));
 
 app.get("/api/lists", async () => ({
   users: await query("SELECT name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
-  plants: await query("SELECT id, name, is_native FROM plants WHERE active ORDER BY name"),
+  plants: await query("SELECT id, name, is_native, category, take_seed_pct, take_cutting_pct FROM plants WHERE active ORDER BY name"),
+  plantSizes: await query("SELECT plant_id, size, prop, per_seed, per_cutting FROM plant_sizes"),
+  plantMethods: await query("SELECT id, plant_id, kind, tray_size, seeds_per_cell FROM plant_methods ORDER BY tray_size, seeds_per_cell"),
+  settings: Object.fromEntries((await query("SELECT key, value FROM app_settings")).map((r) => [r.key, r.value])),
   customers: await query("SELECT id, name, kind FROM customers WHERE active ORDER BY kind <> 'customer', name"),
   suppliers: await query("SELECT id, code, full_name FROM suppliers WHERE active ORDER BY code"),
   locations: await query("SELECT id, code, kind, holds_plugs FROM locations WHERE active ORDER BY holds_plugs DESC, id"),
@@ -61,12 +64,15 @@ const ORDER_LINES_SQL = `
          sup.code AS supplier, l.supplier_month, l.cancelled,
          CASE WHEN l.size ~ '^[0-9]+$' THEN ROUND(l.qty_plugs::numeric / l.size::int, 2) END AS trays_needed,
          COALESCE((SELECT SUM(a.trays) FROM allocations a WHERE a.order_line_id = l.id), 0) AS trays_covered,
+         COALESCE((SELECT SUM(a.plugs) FROM allocations a WHERE a.order_line_id = l.id), 0) AS plugs_covered,
+         ps.per_seed, ps.per_cutting,
          (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'order_line' AND h.entity_id = l.id) AS changes
   FROM order_lines l
   JOIN shipments s ON s.id = l.shipment_id
   JOIN customers c ON c.id = s.customer_id
   LEFT JOIN plants p ON p.id = l.plant_id
-  LEFT JOIN suppliers sup ON sup.id = l.supplier_id`;
+  LEFT JOIN suppliers sup ON sup.id = l.supplier_id
+  LEFT JOIN plant_sizes ps ON ps.plant_id = l.plant_id AND ps.size = l.size`;
 
 app.get("/api/order-lines", async () => query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`));
 
@@ -116,8 +122,12 @@ const LOTS_SQL = `
   SELECT lot.id, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
          lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
          lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.intended_customer, lot.notes,
+         -- Expected take: once transplanted the plants are counted, so 100%.
+         CASE WHEN lot.upsize_size IS NOT NULL THEN 100
+              WHEN lot.method = 'seed' THEN COALESCE(p.take_seed_pct, (SELECT value::numeric FROM app_settings WHERE key = 'take_seed_pct'), 100)
+              ELSE COALESCE(p.take_cutting_pct, (SELECT value::numeric FROM app_settings WHERE key = 'take_cutting_pct'), 100) END AS take_pct,
          COALESCE((SELECT json_agg(json_build_object(
-                    'id', a.id, 'trays', a.trays, 'order_line_id', a.order_line_id, 'customer_id', a.customer_id,
+                    'id', a.id, 'trays', a.trays, 'plugs', a.plugs, 'plants', a.plants, 'order_line_id', a.order_line_id, 'customer_id', a.customer_id,
                     'label', COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name)) ORDER BY a.id)
                    FROM allocations a
                    LEFT JOIN customers c ON c.id = a.customer_id
@@ -153,12 +163,16 @@ async function createLot(db: Client, by: string, b: NewLot): Promise<number> {
   )).rows;
   await logChange(db, by, "lot", lot.id, null, null, null, `Lot ${code} started`);
   if (b.order_line_id || b.customer_id) {
-    const [a] = (await db.query(
-      "INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-      [lot.id, b.order_line_id, b.order_line_id ? null : b.customer_id, b.flats, by],
-    )).rows;
-    if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${code} (${b.flats} trays)`, null);
-    await logChange(db, by, "allocation", a.id, null, null, null, `${code} allocated`);
+    if (b.order_line_id) {
+      // The order's remaining plugs; adjust on the Allocate screen if the lot covers less.
+      const [l] = (await db.query(
+        "SELECT l.qty_plugs - COALESCE((SELECT SUM(plugs) FROM allocations WHERE order_line_id = l.id), 0) AS open FROM order_lines l WHERE l.id = $1",
+        [b.order_line_id])).rows;
+      await setAllocation(db, by, lot.id, b.order_line_id, null, Math.max(0, Number(l?.open ?? 0)), "New lot");
+    } else {
+      await setAllocation(db, by, lot.id, null, b.customer_id, 0, null);
+      await db.query("INSERT INTO allocations (lot_id, customer_id, created_by, notes) VALUES ($1,$2,$3,'Whole lot')", [lot.id, b.customer_id, by]);
+    }
   }
   return lot.id;
 }
@@ -179,7 +193,7 @@ const TASKS_SQL = `
   SELECT t.id, t.kind, t.status, t.plant_id, p.name AS plant, t.size, t.trays, t.per_cell, t.planned_for,
          t.supplier_id, sup.code AS supplier, t.supplier_month, t.order_line_id, t.customer_id, t.source_lot_id,
          src.lot_code AS source_lot, COALESCE(src.upsize_size, src.initial_size) AS source_size, t.lot_id, made.lot_code AS lot_code, t.notes,
-         COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name) AS for_label,
+         COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name) AS for_label, t.covers,
          t.created_by, t.done_at, t.done_by
   FROM tasks t
   JOIN plants p ON p.id = t.plant_id
@@ -193,7 +207,7 @@ const TASKS_SQL = `
 
 app.get("/api/tasks", async () => query(`${TASKS_SQL} ORDER BY t.planned_for NULLS LAST, p.name, t.id`));
 
-const TASK_FIELDS = ["kind", "plant_id", "size", "trays", "per_cell", "planned_for", "supplier_id", "supplier_month", "order_line_id", "customer_id", "source_lot_id", "notes"] as const;
+const TASK_FIELDS = ["kind", "plant_id", "size", "trays", "per_cell", "planned_for", "supplier_id", "supplier_month", "order_line_id", "customer_id", "source_lot_id", "notes", "covers"] as const;
 type TaskBody = Partial<Record<(typeof TASK_FIELDS)[number], any>> & { status?: string; reason?: string };
 const blank = (v: unknown) => (v === "" || v === undefined ? null : v);
 
@@ -239,7 +253,7 @@ app.patch<{ Params: { id: string }; Body: TaskBody }>("/api/tasks/:id", async (r
 
 // Mark a job done: seeding / cuttings / splitting create the lot (linked to the
 // job's order); transplanting records the upsize on the existing lot.
-app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?: string; location_id?: number | null; notes?: string | null } }>(
+app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?: string; per_cell?: number | null; location_id?: number | null; notes?: string | null; fills?: { order_line_id: number; plugs: number }[] } }>(
   "/api/tasks/:id/done",
   async (req) => {
     const by = who(req);
@@ -258,15 +272,19 @@ app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?
         const changes: [string, unknown][] = [["upsize_on", b.done_on], ["upsize_size", size], ["upsize_flats", b.trays], ["trays_remaining", b.trays]];
         if (b.location_id) changes.push(["location_id", b.location_id]);
         for (const [f, v] of changes) await logChange(db, by, "lot", lot.id, f, lot[f], v, "Transplanting job done");
-        await db.query("UPDATE lots SET upsize_on = $2, upsize_size = $3, upsize_flats = $4, trays_remaining = $4, location_id = COALESCE($5, location_id) WHERE id = $1",
-          [lot.id, b.done_on, size, b.trays, b.location_id || null]);
+        if (b.per_cell) await logChange(db, by, "lot", lot.id, "per_cell", lot.per_cell, b.per_cell, "Transplanting job done");
+        await db.query("UPDATE lots SET upsize_on = $2, upsize_size = $3, upsize_flats = $4, trays_remaining = $4, location_id = COALESCE($5, location_id), per_cell = COALESCE($6, per_cell) WHERE id = $1",
+          [lot.id, b.done_on, size, b.trays, b.location_id || null, b.per_cell || null]);
       } else {
         const method = t.kind === "seeding" ? "seed" : t.kind === "cuttings" ? "cuttings" : "split";
         lotId = await createLot(db, by, {
           plant_id: t.plant_id, started_on: b.done_on, method, supplier_id: t.supplier_id, supplier_month: t.supplier_month,
-          initial_size: size, flats: Number(b.trays), per_cell: t.per_cell, location_id: b.location_id || null,
-          notes: [t.notes, b.notes].filter(Boolean).join(" · ") || null, order_line_id: t.order_line_id, customer_id: t.customer_id,
+          initial_size: size, flats: Number(b.trays), per_cell: b.per_cell ?? t.per_cell, location_id: b.location_id || null,
+          notes: [t.notes, b.notes].filter(Boolean).join(" · ") || null,
+          order_line_id: b.fills ? null : t.order_line_id, customer_id: b.fills ? null : t.customer_id,
         });
+        // The orders this lot fills, as confirmed by the person (earliest first by default).
+        for (const f of b.fills ?? []) if (Number(f.plugs) > 0) await setAllocation(db, by, lotId, f.order_line_id, null, Number(f.plugs), "Seeded from the to-do list");
       }
       await db.query("UPDATE tasks SET status = 'done', lot_id = $2, done_at = now(), done_by = $3, trays = $4, size = $5 WHERE id = $1", [id, lotId, by, b.trays, size]);
       await logChange(db, by, "task", id, "status", "planned", "done", null);
@@ -322,6 +340,7 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
       ]);
       if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${lot.lot_code} (${b.trays} trays)`, b.reason);
       await logChange(db, by, "lot", b.lot_id, "allocation", null, `${b.trays} trays moved`, b.reason);
+      await syncPlugs(db, b.lot_id);
       // Choosing where the lot goes settles any order-matching question on it;
       // only the "no trays left" check (if any) stays.
       await db.query(
@@ -333,9 +352,46 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
   },
 );
 
-// Set exactly how many trays of a lot go to one order line (or are kept for a
-// customer / Stock / Orders). 0 removes the link. Used by the Allocate screen.
-app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: number | null; trays: number; reason?: string } }>(
+/** Tray-based links to an order line also carry the plug count (trays x tray size). */
+async function syncPlugs(db: Client, lotId: number) {
+  await db.query(
+    `UPDATE allocations a SET plugs = a.trays * l.size::int FROM order_lines l
+      WHERE a.lot_id = $1 AND l.id = a.order_line_id AND l.size ~ '^[0-9]+$' AND a.trays IS NOT NULL`, [lotId]);
+}
+
+// Set exactly how much of a lot goes to one order line (in that order's plugs) or is
+// set aside for a customer / Stock / Orders (in plants). 0 removes the link.
+// Used by the Allocate screen and the "seeded" step of the to-do lists.
+async function setAllocation(db: Client, by: string, lotId: number, lineId: number | null, custId: number | null, amount: number, reason?: string | null) {
+  const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1 FOR UPDATE", [lotId])).rows;
+  if (!lot) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
+  const [line] = lineId ? (await db.query("SELECT size FROM order_lines WHERE id = $1", [lineId])).rows : [null];
+  const existing = (await db.query(
+    lineId ? "SELECT * FROM allocations WHERE lot_id = $1 AND order_line_id = $2" : "SELECT * FROM allocations WHERE lot_id = $1 AND customer_id = $2 AND order_line_id IS NULL",
+    [lotId, lineId ?? custId],
+  )).rows;
+  const unit = lineId ? "plugs" : "plants";
+  const before = existing.some((x) => x[unit] === null) ? "all" : existing.reduce((sum, x) => sum + Number(x[unit]), 0);
+  if (existing.length) await db.query("DELETE FROM allocations WHERE id = ANY($1)", [existing.map((x) => x.id)]);
+  if (amount > 0) {
+    const trays = line && /^\d+$/.test(line.size) ? Math.round((amount / Number(line.size)) * 100) / 100 : null;
+    await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, plugs, plants, trays, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [lotId, lineId, custId, lineId ? amount : null, lineId ? null : amount, trays, by, reason || null]);
+  }
+  if (String(before) === String(amount)) return;
+  if (lineId) await logChange(db, by, "order_line", lineId, "plugs from " + lot.lot_code, before, amount, reason);
+  const target = lineId
+    ? (await db.query("SELECT c.name || ' ' || to_char(s.target_date, 'Mon FMDD') AS label FROM order_lines l JOIN shipments s ON s.id = l.shipment_id JOIN customers c ON c.id = s.customer_id WHERE l.id = $1", [lineId])).rows[0]?.label
+    : (await db.query("SELECT name AS label FROM customers WHERE id = $1", [custId])).rows[0]?.label;
+  await logChange(db, by, "lot", lotId, `${unit} for ${target}`, before, amount, reason);
+  // Deciding where the lot goes settles any order-matching question on it.
+  await db.query(
+    `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Ready to sell%' THEN check_reason END,
+                     needs_check = (check_reason LIKE 'Ready to sell%') IS TRUE
+      WHERE id = $1`, [lotId]);
+}
+
+app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: number | null; amount: number; reason?: string } }>(
   "/api/allocations/set",
   async (req) => {
     const by = who(req);
@@ -343,36 +399,54 @@ app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: n
     const lineId = b.order_line_id || null;
     const custId = lineId ? null : b.customer_id || null;
     if (!b.lot_id || !(lineId || custId)) throw Object.assign(new Error("Lot and order (or customer) are required."), { statusCode: 400 });
-    const trays = Number(b.trays);
-    if (!(trays >= 0)) throw Object.assign(new Error("Trays must be 0 or more."), { statusCode: 400 });
-    return inTransaction(async (db) => {
-      const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1 FOR UPDATE", [b.lot_id])).rows;
-      if (!lot) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
-      const existing = (await db.query(
-        lineId ? "SELECT * FROM allocations WHERE lot_id = $1 AND order_line_id = $2" : "SELECT * FROM allocations WHERE lot_id = $1 AND customer_id = $2 AND order_line_id IS NULL",
-        [b.lot_id, lineId ?? custId],
-      )).rows;
-      const before = existing.some((x) => x.trays === null) ? "all" : existing.reduce((sum, x) => sum + Number(x.trays), 0);
-      if (existing.length) await db.query("DELETE FROM allocations WHERE id = ANY($1)", [existing.map((x) => x.id)]);
-      if (trays > 0) {
-        await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6)",
-          [b.lot_id, lineId, custId, trays, by, b.reason || null]);
-      }
-      if (String(before) === String(trays)) return { ok: true };
-      if (lineId) await logChange(db, by, "order_line", lineId, "trays from " + lot.lot_code, before, trays, b.reason);
-      const target = lineId
-        ? (await db.query("SELECT c.name || ' ' || to_char(s.target_date, 'Mon FMDD') AS label FROM order_lines l JOIN shipments s ON s.id = l.shipment_id JOIN customers c ON c.id = s.customer_id WHERE l.id = $1", [lineId])).rows[0]?.label
-        : (await db.query("SELECT name AS label FROM customers WHERE id = $1", [custId])).rows[0]?.label;
-      await logChange(db, by, "lot", b.lot_id, `trays for ${target}`, before, trays, b.reason);
-      // Deciding where the lot goes settles any order-matching question on it.
-      await db.query(
-        `UPDATE lots SET check_reason = CASE WHEN check_reason LIKE 'Ready to sell%' THEN check_reason END,
-                         needs_check = (check_reason LIKE 'Ready to sell%') IS TRUE
-          WHERE id = $1`, [b.lot_id]);
-      return { ok: true };
-    });
+    const amount = Number(b.amount);
+    if (!(amount >= 0)) throw Object.assign(new Error("Type 0 or more."), { statusCode: 400 });
+    await inTransaction((db) => setAllocation(db, by, b.lot_id, lineId, custId, amount, b.reason));
+    return { ok: true };
   },
 );
+
+// ---------- germination / rooting and saved methods ----------
+
+app.put<{ Body: Record<string, string> }>("/api/settings", async (req) => {
+  const by = who(req);
+  await inTransaction(async (db) => {
+    for (const [k, v] of Object.entries(req.body)) {
+      if (!["take_seed_pct", "take_cutting_pct"].includes(k)) continue;
+      const [old] = (await db.query("SELECT value FROM app_settings WHERE key = $1", [k])).rows;
+      await db.query("INSERT INTO app_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, String(v)]);
+      await logChange(db, by, "setting", 0, k, old?.value, v, null);
+    }
+  });
+  return { ok: true };
+});
+
+app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null } }>("/api/plants/:id", async (req) => {
+  const by = who(req);
+  const id = Number(req.params.id);
+  await inTransaction(async (db) => {
+    const [old] = (await db.query("SELECT * FROM plants WHERE id = $1 FOR UPDATE", [id])).rows;
+    if (!old) throw Object.assign(new Error("Plant not found"), { statusCode: 404 });
+    for (const f of ["take_seed_pct", "take_cutting_pct"] as const) {
+      if (!(f in req.body)) continue;
+      const v = req.body[f] === null || (req.body[f] as unknown) === "" ? null : Number(req.body[f]);
+      await logChange(db, by, "plant", id, f, old[f], v, null);
+      await db.query(`UPDATE plants SET ${f} = $2 WHERE id = $1`, [id, v]);
+    }
+  });
+  return { ok: true };
+});
+
+app.post<{ Body: { plant_id: number; kind?: string; tray_size: string; seeds_per_cell: number } }>("/api/plant-methods", async (req) => {
+  const by = who(req);
+  const b = req.body;
+  await query(
+    `INSERT INTO plant_methods (plant_id, kind, tray_size, seeds_per_cell, created_by) VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (plant_id, kind, tray_size, seeds_per_cell) DO NOTHING`,
+    [b.plant_id, b.kind ?? "seeding", b.tray_size, b.seeds_per_cell, by],
+  );
+  return { ok: true };
+});
 
 // ---------- each person's saved settings ----------
 

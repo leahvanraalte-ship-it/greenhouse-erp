@@ -1,0 +1,264 @@
+// "What needs starting": one row per plant, for orders shipping within the chosen window.
+// The person decides how to start it; the app shows a few ways (1 x 128 at 2 per,
+// 2 x 128 at 1 per, 1 x 288 at 1 per, saved ones) and what each would make.
+import { Fragment, useMemo, useState } from "react";
+import { api, fmtDate, fmtNum, num, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
+import { cellsOf, fmtInt, perPlug, sparePlants } from "./plants.ts";
+
+const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
+const ACTIVE = ["growing", "saleable"];
+
+/** Which lists an order line's propagation code can go on. b = both (seed or cuttings). */
+export const kindsForProp = (p: string | null): TaskKind[] =>
+  p === "s" ? ["seeding"] : p === "c" ? ["cuttings"] : p === "sp" ? ["splitting"] : p === "b" ? ["seeding", "cuttings"] : ["seeding", "cuttings", "splitting"];
+export const PROP_NAMES: Record<string, string> = { s: "seed", c: "cuttings", sp: "split", b: "both (seed or cuttings)" };
+
+export const addDays = (d: string, days: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + days); return x.toLocaleDateString("en-CA"); };
+/** Monday of the week a date falls in. */
+export const weekOf = (d: string) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString("en-CA"); };
+
+/** Expected take % for a plant: its own figure, else the default for seed or cuttings. */
+export function takePct(lists: Lists, plantId: number, kind: TaskKind): number {
+  const p = lists.plants.find((x) => x.id === plantId);
+  const seed = kind === "seeding";
+  const own = num(seed ? p?.take_seed_pct : p?.take_cutting_pct);
+  return own ?? (Number(lists.settings[seed ? "take_seed_pct" : "take_cutting_pct"]) || 100);
+}
+
+/** Plants a planned job should give. */
+export function taskPlants(lists: Lists, t: Pick<Task, "kind" | "plant_id" | "size" | "trays" | "per_cell">): number {
+  const cells = cellsOf(t.size) ?? 0;
+  return (num(t.trays) ?? 0) * cells * (num(t.per_cell) || 1) * (takePct(lists, t.plant_id, t.kind) / 100);
+}
+
+type Row = {
+  plantId: number; plant: string; lines: { line: OrderLine; short: number; per: number }[];
+  plantsNeeded: number; spare: number; planned: number; toStart: number;
+};
+
+export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks, allMethods, setAllMethods, onAdded, reloadLists }: {
+  kind: TaskKind; lists: Lists; lines: OrderLine[]; lots: Lot[]; tasks: Task[]; weeks: number; setWeeks: (n: number) => void;
+  allMethods: boolean; setAllMethods: (b: boolean) => void; onAdded: () => void; reloadLists: () => void;
+}) {
+  const [onlyToStart, setOnlyToStart] = useState(true);
+  const [open, setOpen] = useState<number | null>(null);
+  const method = kind === "seeding" ? "seed" : "cuttings";
+
+  const rows = useMemo(() => {
+    const cutoff = addDays(today(), weeks * 7);
+    const lineMap = new Map(lines.map((l) => [l.id, l]));
+    const by = new Map<number, Row>();
+    for (const l of lines) {
+      if (l.cancelled || l.customer_kind === "internal" || l.shipment_status === "shipped" || l.target_date > cutoff || !l.plant_id) continue;
+      if (!allMethods && !kindsForProp(l.prop_method).includes(kind)) continue;
+      const short = l.qty_plugs - Number(l.plugs_covered);
+      if (short <= 0) continue;
+      let r = by.get(l.plant_id);
+      if (!r) by.set(l.plant_id, (r = { plantId: l.plant_id, plant: l.plant ?? "?", lines: [], plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 }));
+      const per = perPlug(l, method);
+      r.lines.push({ line: l, short, per });
+      r.plantsNeeded += short * per;
+    }
+    for (const t of lots) {
+      const r = t.plant_id ? by.get(t.plant_id) : undefined;
+      if (!r || !ACTIVE.includes(t.status)) continue;
+      r.spare += Math.max(0, sparePlants(t, lineMap) ?? 0);
+    }
+    for (const t of tasks) {
+      const r = by.get(t.plant_id);
+      if (!r || t.status !== "planned" || t.kind === "transplanting") continue;
+      r.planned += taskPlants(lists, t);
+    }
+    for (const r of by.values()) {
+      r.lines.sort((a, b) => a.line.target_date.localeCompare(b.line.target_date));
+      r.toStart = Math.max(0, Math.round(r.plantsNeeded - r.spare - r.planned));
+    }
+    return [...by.values()].sort((a, b) => a.lines[0].line.target_date.localeCompare(b.lines[0].line.target_date) || a.plant.localeCompare(b.plant));
+  }, [lines, lots, tasks, weeks, allMethods, kind, lists, method]);
+
+  const shown = onlyToStart ? rows.filter((r) => r.toStart > 0) : rows;
+
+  return (
+    <section className="card">
+      <div className="bar" style={{ marginBottom: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 260px" }}>What needs starting <span className="muted">({shown.length} plants)</span></h2>
+        <label>Ships within (weeks)<input type="number" min={1} max={60} value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 16)} style={{ width: 90 }} /></label>
+        <label className="check"><input type="checkbox" checked={onlyToStart} onChange={(e) => setOnlyToStart(e.target.checked)} /> Only plants still to start</label>
+        <label className="check"><input type="checkbox" checked={allMethods} onChange={(e) => setAllMethods(e.target.checked)} /> All prop codes</label>
+      </div>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Plants needed = plugs still needed × #/ from Plant List Reference. Spare plants on the floor and jobs already on a list are taken off.
+        Click a plant to see the orders and ways to start it.
+      </p>
+      {shown.length === 0 ? <p className="muted">Nothing to start for orders shipping in the next {weeks} weeks.</p> : (
+        <div className="scroll" style={{ maxHeight: 560, overflowY: "auto" }}>
+          <table className="t">
+            <thead><tr>
+              <th>Plant</th><th>First ship</th><th>Plugs still needed</th><th className="num">Plants needed</th>
+              <th className="num">Spare on floor</th><th className="num">On a list</th><th className="num">Still to start</th><th></th>
+            </tr></thead>
+            <tbody>
+              {shown.map((r) => (
+                <Fragment key={r.plantId}>
+                  <tr style={{ cursor: "pointer" }} onClick={() => setOpen(open === r.plantId ? null : r.plantId)}>
+                    <td><b>{r.plant}</b></td>
+                    <td style={{ whiteSpace: "nowrap" }}>{fmtDate(r.lines[0].line.target_date)}</td>
+                    <td>{summarizeSizes(r)}</td>
+                    <td className="num">{fmtInt(r.plantsNeeded)}</td>
+                    <td className="num">{r.spare >= 1 ? <span className="chip grow" title="Allocate these first on the Allocate screen">{fmtInt(r.spare)}</span> : "0"}</td>
+                    <td className="num">{fmtInt(r.planned) || "0"}</td>
+                    <td className="num">{r.toStart > 0 ? <span className="chip short">{fmtInt(r.toStart)}</span> : <span className="chip ok">covered</span>}</td>
+                    <td><button className="btn small">{open === r.plantId ? "Close" : "Ways to start"}</button></td>
+                  </tr>
+                  {open === r.plantId && (
+                    <tr><td colSpan={8} style={{ background: "#fafbf9" }}>
+                      <StartOptions r={r} kind={kind} lists={lists} onAdded={() => { setOpen(null); onAdded(); }} reloadLists={reloadLists} />
+                    </td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function summarizeSizes(r: Row) {
+  const m = new Map<string, { plugs: number; per: number }>();
+  for (const x of r.lines) {
+    const k = `${x.line.size}|${x.per}`;
+    const v = m.get(k) ?? { plugs: 0, per: x.per };
+    v.plugs += x.short;
+    m.set(k, v);
+  }
+  return [...m.entries()].map(([k, v]) => `${fmtInt(v.plugs)} × ${k.split("|")[0]}s (${fmtNum(v.per)}/plug)`).join(", ");
+}
+
+function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const take = takePct(lists, r.plantId, kind);
+  const [takeEdit, setTakeEdit] = useState(String(take));
+  const [week, setWeek] = useState(weekOf(today()));
+  const [cSize, setCSize] = useState(kind === "seeding" ? "288" : "72");
+  const [cPer, setCPer] = useState("1");
+  const [cTrays, setCTrays] = useState("");
+  const [remember, setRemember] = useState(true);
+  const seed = kind === "seeding";
+  const need = Math.max(r.toStart, 0);
+  const roundTrays = (t: number) => (seed ? Math.max(1, Math.ceil(t - 1e-9)) : Math.max(0.5, Math.ceil(t * 2 - 1e-9) / 2));
+  const makes = (size: string, per: number, trays: number) => trays * (cellsOf(size) ?? 0) * per * (take / 100);
+
+  // A few ways to start it, plus any saved for this plant.
+  const options = useMemo(() => {
+    const out: { size: string; per: number; saved?: boolean }[] = [];
+    const maxPer = Math.max(...r.lines.map((x) => x.per));
+    if (seed) {
+      out.push({ size: "128", per: Math.ceil(maxPer) });
+      out.push({ size: "128", per: maxPer > 1 ? 1 : 2 });
+      out.push({ size: "288", per: 1 });
+    } else {
+      for (const x of r.lines) if (cellsOf(x.line.size)) out.push({ size: x.line.size, per: x.per });
+    }
+    for (const m of lists.plantMethods.filter((m) => m.plant_id === r.plantId && m.kind === kind)) out.push({ size: m.tray_size, per: Number(m.seeds_per_cell), saved: true });
+    const seen = new Set<string>();
+    return out.filter((o) => { const k = `${o.size}|${o.per}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  }, [r, lists, kind, seed]);
+
+  const traysFor = (size: string, per: number) => roundTrays(need / ((cellsOf(size) ?? 1) * per * (take / 100)) || 0);
+
+  async function add(size: string, per: number, trays: number, saveIt = false) {
+    setBusy(true); setError("");
+    try {
+      if (saveIt) await api.saveMethod({ plant_id: r.plantId, kind, tray_size: size, seeds_per_cell: per });
+      const plugs = r.lines.reduce((s, x) => s + x.short, 0);
+      await api.createTask({
+        kind, plant_id: r.plantId, size, trays, per_cell: per, planned_for: week || null,
+        covers: `${r.lines.length} order${r.lines.length === 1 ? "" : "s"}, ${fmtInt(plugs)} plugs, first ${fmtDate(r.lines[0].line.target_date)}`,
+      });
+      if (saveIt) reloadLists();
+      onAdded();
+    } catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+
+  async function saveTake() {
+    const v = Number(takeEdit);
+    if (!(v > 0 && v <= 100)) return setError("Take % must be between 1 and 100.");
+    try {
+      await api.updatePlant(r.plantId, seed ? { take_seed_pct: v } : { take_cutting_pct: v });
+      reloadLists();
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  const customTrays = cTrays ? Number(cTrays) : traysFor(cSize, Number(cPer) || 1);
+
+  return (
+    <div style={{ padding: "6px 4px" }}>
+      {error && <div className="banner err">{error}</div>}
+      <div className="bar" style={{ alignItems: "end" }}>
+        <label>Week of<input type="date" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
+        <label>Expected {seed ? "germination" : "rooting"} for this plant (%)
+          <span style={{ display: "flex", gap: 6 }}>
+            <input type="number" min={1} max={100} value={takeEdit} onChange={(e) => setTakeEdit(e.target.value)} style={{ width: 80 }} />
+            {Number(takeEdit) !== take && <button className="btn small" onClick={saveTake}>Save</button>}
+          </span>
+        </label>
+        <div className="muted" style={{ alignSelf: "center" }}>Still to start: <b>{fmtInt(need)} plants</b></div>
+      </div>
+      <table className="t" style={{ marginBottom: 12 }}>
+        <thead><tr><th>Way to start</th><th className="num">Trays</th><th className="num">Makes about</th><th className="num">Extra</th><th></th></tr></thead>
+        <tbody>
+          {options.map((o) => {
+            const trays = traysFor(o.size, o.per);
+            const m = makes(o.size, o.per, trays);
+            return (
+              <tr key={`${o.size}|${o.per}`}>
+                <td>{fmtNum(trays)} × {o.size}, {fmtNum(o.per)} per cell {o.saved && <span className="chip none">saved</span>}</td>
+                <td className="num">{fmtNum(trays)}</td>
+                <td className="num">{fmtInt(m)} plants</td>
+                <td className="num">{fmtInt(m - need)}</td>
+                <td><button className="btn small primary" disabled={busy} onClick={() => add(o.size, o.per, trays)}>Add to {kind} list</button></td>
+              </tr>
+            );
+          })}
+          <tr>
+            <td>
+              <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                Your own:
+                <input type="number" min={0.25} step={seed ? 1 : 0.25} value={cTrays} placeholder={fmtNum(customTrays)} onChange={(e) => setCTrays(e.target.value)} style={{ width: 70 }} /> ×
+                <select value={cSize} onChange={(e) => setCSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>,
+                <input type="number" min={0.5} step={0.5} value={cPer} onChange={(e) => setCPer(e.target.value)} style={{ width: 60 }} /> per cell
+              </span>
+            </td>
+            <td className="num">{fmtNum(customTrays)}</td>
+            <td className="num">{fmtInt(makes(cSize, Number(cPer) || 1, customTrays))} plants</td>
+            <td className="num">{fmtInt(makes(cSize, Number(cPer) || 1, customTrays) - need)}</td>
+            <td>
+              <label className="check" style={{ fontSize: 12 }}><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember for this plant</label>
+              <button className="btn small primary" disabled={busy || !(customTrays > 0)} onClick={() => add(cSize, Number(cPer) || 1, customTrays, remember)}>Add to {kind} list</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="muted" style={{ marginBottom: 4 }}>Orders this covers, earliest first</div>
+      <table className="t">
+        <thead><tr><th>Ships</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs still needed</th><th className="num">#/ per plug</th><th className="num">Plants</th></tr></thead>
+        <tbody>
+          {r.lines.map((x) => (
+            <tr key={x.line.id}>
+              <td style={{ whiteSpace: "nowrap" }}>{fmtDate(x.line.target_date)}</td>
+              <td>{x.line.customer}</td>
+              <td className="num">{x.line.size}</td>
+              <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>
+              <td className="num">{fmtInt(x.short)}</td>
+              <td className="num">{fmtNum(x.per)}{x.line.per_seed === null && x.line.per_cutting === null ? <span className="muted" title="Not in Plant List Reference; counted as 1"> ?</span> : ""}</td>
+              <td className="num">{fmtInt(x.short * x.per)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

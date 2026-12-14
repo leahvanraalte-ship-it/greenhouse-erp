@@ -57,7 +57,7 @@ function App() {
         {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
         {ready && tab === "orders" && <Orders key={user} lists={lists} />}
         {ready && tab === "grid" && <PlugProgram key={user} lists={lists} />}
-        {ready && tab === "todo" && <ToDo key={user} lists={lists} />}
+        {ready && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && tab === "allocate" && <Allocate key={user} lists={lists} />}
         {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
         {ready && tab === "new" && <NewLot key={user} lists={lists} onSaved={() => setTab("lots")} />}

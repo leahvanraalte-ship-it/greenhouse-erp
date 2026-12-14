@@ -5,12 +5,11 @@ import { History, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 
 function coverage(l: OrderLine) {
-  const need = num(l.trays_needed);
-  const have = num(l.trays_covered) ?? 0;
-  if (need === null) return { cls: have > 0 ? "ok" : "none", text: have > 0 ? `${fmtNum(have)} trays` : "No lots yet", key: have > 0 ? "covered" : "none" };
-  if (have >= need) return { cls: "ok", text: `Covered: ${fmtNum(have)} of ${fmtNum(need)}`, key: "covered" };
-  if (have > 0) return { cls: "short", text: `Short: ${fmtNum(have)} of ${fmtNum(need)}`, key: "short" };
-  return { cls: "none", text: `Not started: 0 of ${fmtNum(need)}`, key: "none" };
+  const need = l.qty_plugs;
+  const have = num(l.plugs_covered) ?? 0;
+  if (have >= need && need > 0) return { cls: "ok", text: `Covered: ${fmtNum(have)} of ${fmtNum(need)} plugs`, key: "covered" };
+  if (have > 0) return { cls: "short", text: `Short: ${fmtNum(have)} of ${fmtNum(need)} plugs`, key: "short" };
+  return { cls: "none", text: `Not allotted: 0 of ${fmtNum(need)} plugs`, key: "none" };
 }
 
 const DATE_KINDS: Record<string, string> = { fixed: "Fixed date", window: "Window", "after frost": "After last frost", "not set": "Date type not set" };
@@ -100,7 +99,7 @@ export function Orders({ lists }: { lists: Lists }) {
             <thead>
               <tr>
                 <th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Supplier</th>
-                <th>Status</th><th>Trays covered</th><th>Notes</th><th></th>
+                <th>Status</th><th>Allotted from lots</th><th>Notes</th><th></th>
               </tr>
             </thead>
             {groups.map((g) => {

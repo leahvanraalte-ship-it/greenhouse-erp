@@ -66,7 +66,7 @@ export async function buildWorkbook(lines: Row[], lots: Row[], internal: Set<str
     { header: "Prop", key: "prop_method", width: 6 },
     { header: "Plugs", key: "qty_plugs", width: 9 },
     { header: "Trays needed", key: "trays_needed", width: 12 },
-    { header: "Trays covered", key: "trays_covered", width: 13 },
+    { header: "Plugs allotted", key: "plugs_covered", width: 13 },
     { header: "Status", key: "status", width: 10 },
     { header: "Supplier", key: "supplier", width: 18 },
     { header: "Notes", key: "production_notes", width: 40 },
@@ -75,7 +75,7 @@ export async function buildWorkbook(lines: Row[], lots: Row[], internal: Set<str
   for (const l of lines) {
     if (!millgrove && l.customer_kind === "internal") continue;
     wo.addRow({
-      ...l, target_date: xlDate(l.target_date), trays_needed: numOrNull(l.trays_needed), trays_covered: numOrNull(l.trays_covered),
+      ...l, target_date: xlDate(l.target_date), trays_needed: numOrNull(l.trays_needed), plugs_covered: numOrNull(l.plugs_covered),
       supplier: supplier(l.supplier, l.supplier_month), cancelled: l.cancelled ? "Yes" : "",
     });
   }
@@ -104,7 +104,7 @@ export async function buildWorkbook(lines: Row[], lots: Row[], internal: Set<str
     wl.addRow({
       ...t, started_on: xlDate(t.started_on), saleable_on: xlDate(t.saleable_on), supplier: supplier(t.supplier, t.supplier_month),
       flats: numOrNull(t.flats), trays_remaining: numOrNull(t.trays_remaining), needs_check: t.needs_check ? "Yes" : "",
-      grown_for: (t.allocations as Row[]).map((a) => (a.trays ? `${a.label} (${Number(a.trays)})` : a.label)).join("; "),
+      grown_for: (t.allocations as Row[]).map((a) => (a.plugs ? `${a.label} (${Number(a.plugs)} plugs)` : a.plants ? `${a.label} (${Number(a.plants)} plants)` : a.trays ? `${a.label} (${Number(a.trays)} trays)` : a.label)).join("; "),
     });
   }
   wl.getRow(1).font = { bold: true };

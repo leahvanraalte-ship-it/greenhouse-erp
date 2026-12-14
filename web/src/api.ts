@@ -2,7 +2,10 @@
 
 export type Lists = {
   users: { name: string; role: string; pesticide_licence: boolean }[];
-  plants: { id: number; name: string; is_native: boolean }[];
+  plants: { id: number; name: string; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null }[];
+  plantSizes: { plant_id: number; size: string; prop: string | null; per_seed: string | null; per_cutting: string | null }[];
+  plantMethods: { id: number; plant_id: number; kind: string; tray_size: string; seeds_per_cell: string }[];
+  settings: Record<string, string>;
   customers: { id: number; name: string; kind: "customer" | "internal" | "marker" }[];
   suppliers: { id: number; code: string; full_name: string }[];
   locations: { id: number; code: string; kind: string; holds_plugs: boolean }[];
@@ -13,16 +16,16 @@ export type OrderLine = {
   target_date: string; date_kind: string; date_note: string | null; shipment_status: string;
   plant_id: number | null; plant: string | null; size: string; prop_method: string | null; qty_plugs: number;
   status: string | null; production_notes: string | null; supplier: string | null; supplier_month: string | null;
-  cancelled: boolean; trays_needed: string | null; trays_covered: string; changes: string;
+  cancelled: boolean; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
 };
 
-export type Allocation = { id: number; trays: string | null; order_line_id: number | null; customer_id: number | null; label: string };
+export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; order_line_id: number | null; customer_id: number | null; label: string };
 
 export type Lot = {
   id: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
   supplier: string | null; supplier_month: string | null; initial_size: string | null; upsize_size: string | null;
   flats: string | null; upsize_flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
-  location_id: number | null; location: string | null; status: string; needs_check: boolean; check_reason: string | null; intended_customer: string | null; notes: string | null;
+  location_id: number | null; location: string | null; status: string; needs_check: boolean; check_reason: string | null; intended_customer: string | null; take_pct: string; notes: string | null;
   allocations: Allocation[]; changes: string;
 };
 
@@ -31,7 +34,7 @@ export type Task = {
   id: number; kind: TaskKind; status: "planned" | "done" | "cancelled"; plant_id: number; plant: string; size: string | null;
   trays: string | null; per_cell: string | null; planned_for: string | null; supplier_id: number | null; supplier: string | null;
   supplier_month: string | null; order_line_id: number | null; customer_id: number | null; source_lot_id: number | null;
-  source_lot: string | null; source_size: string | null; lot_id: number | null; lot_code: string | null; notes: string | null;
+  source_lot: string | null; source_size: string | null; lot_id: number | null; lot_code: string | null; notes: string | null; covers: string | null;
   for_label: string | null; created_by: string | null; done_at: string | null; done_by: string | null;
 };
 
@@ -59,6 +62,9 @@ export const api = {
   createLot: (body: object) => call<Lot>("POST", "/api/lots", body),
   updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
   allocate: (body: object) => call("POST", "/api/allocations", body),
+  saveSettings: (body: object) => call("PUT", "/api/settings", body),
+  updatePlant: (id: number, body: object) => call("PATCH", `/api/plants/${id}`, body),
+  saveMethod: (body: object) => call("POST", "/api/plant-methods", body),
   setAllocation: (body: object) => call("PUT", "/api/allocations/set", body),
   tasks: () => call<Task[]>("GET", "/api/tasks"),
   createTask: (body: object) => call<Task>("POST", "/api/tasks", body),

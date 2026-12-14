@@ -6,7 +6,8 @@ import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, 
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
-import { spareTrays } from "./Allocate.tsx";
+import { StartSummary, kindsForProp, takePct, weekOf } from "./StartSummary.tsx";
+import { cellsOf, fmtInt, perPlug, plugsFromPlants } from "./plants.ts";
 
 const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
   { kind: "seeding", label: "Seeding", verb: "Seeded" },
@@ -17,16 +18,7 @@ const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Which lists an order line's propagation code can go on. b = both (seed or cuttings). */
-const kindsForProp = (p: string | null): TaskKind[] =>
-  p === "s" ? ["seeding"] : p === "c" ? ["cuttings"] : p === "sp" ? ["splitting"] : p === "b" ? ["seeding", "cuttings"] : ["seeding", "cuttings", "splitting"];
-const PROP_NAMES: Record<string, string> = { s: "seed", c: "cuttings", sp: "split", b: "both (seed or cuttings)" };
-
-const addDays = (d: string, days: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + days); return x.toLocaleDateString("en-CA"); };
-/** Monday of the week a date falls in. */
-const weekOf = (d: string) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString("en-CA"); };
-
-export function ToDo({ lists }: { lists: Lists }) {
+export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => void }) {
   const [kind, setKind] = usePref<TaskKind>("todo", "kind", "seeding");
   const [weeks, setWeeks] = usePref("todo", "weeks", 16);
   const [statusFilter, setStatusFilter] = usePref("todo", "status", "planned");
@@ -59,36 +51,6 @@ export function ToDo({ lists }: { lists: Lists }) {
     return c;
   }, [tasks]);
 
-  // Orders not started: ship within the window, trays still needed after lots and planned jobs.
-  const notStarted = useMemo(() => {
-    if (kind === "transplanting") return [];
-    const cutoff = addDays(today(), Number(weeks) * 7);
-    const planned = new Map<number, number>();
-    for (const t of tasks ?? []) if (t.status === "planned" && t.order_line_id) planned.set(t.order_line_id, (planned.get(t.order_line_id) ?? 0) + (num(t.trays) ?? 0));
-    return lines
-      .filter((l) => !l.cancelled && l.customer_kind !== "internal" && l.shipment_status !== "shipped" && l.target_date <= cutoff)
-      .filter((l) => allMethods || kindsForProp(l.prop_method).includes(kind))
-      .map((l) => {
-        const need = num(l.trays_needed) ?? 0;
-        const onList = planned.get(l.id) ?? 0;
-        return { line: l, need, covered: Number(l.trays_covered), onList, short: Math.round((need - Number(l.trays_covered) - onList) * 100) / 100 };
-      })
-      .filter((x) => x.short > 0)
-      .sort((a, b) => a.line.target_date.localeCompare(b.line.target_date) || (a.line.plant ?? "").localeCompare(b.line.plant ?? ""));
-  }, [lines, tasks, kind, weeks, allMethods]);
-
-  // Spare trays already on the floor per plant: allocate those before starting more.
-  const sparePerPlant = useMemo(() => {
-    const lineSize = new Map(lines.map((l) => [l.id, l.size]));
-    const m = new Map<number, number>();
-    for (const t of lots) {
-      if (!t.plant_id || !["growing", "saleable"].includes(t.status)) continue;
-      const s = spareTrays(t, lineSize);
-      if (s && s > 0.005) m.set(t.plant_id, (m.get(t.plant_id) ?? 0) + s);
-    }
-    return m;
-  }, [lines, lots]);
-
   const shown = (tasks ?? []).filter((t) => t.kind === kind && (statusFilter === "all" || t.status === statusFilter));
   const K = KINDS.find((k) => k.kind === kind)!;
 
@@ -96,19 +58,10 @@ export function ToDo({ lists }: { lists: Lists }) {
     try { await api.updateTask(t.id, { status: "cancelled" }); load(); } catch (e) { setError((e as Error).message); }
   }
 
-  function addFromOrder(x: { line: OrderLine; short: number }) {
-    const l = x.line;
-    setEditing({
-      kind: kindsForProp(l.prop_method).includes(kind) ? kind : kindsForProp(l.prop_method)[0], plant_id: l.plant_id ?? undefined, plant: l.plant ?? "",
-      size: /^\d+$/.test(l.size) ? l.size : "72", trays: String(x.short), order_line_id: l.id,
-      planned_for: weekOf(today()), for_label: `${l.customer} ${fmtDate(l.target_date)}`,
-    });
-  }
-
   return (
     <>
       <h1>To do</h1>
-      <p className="sub">Build each list yourself. Below, the app shows orders that ship within your window and still need trays: not allotted from a lot and not on a list. If spare trays of that plant are already on the floor, allocate those first.</p>
+      <p className="sub">Build each list yourself. "What needs starting" shows plants with orders shipping within your window that still need plugs, after spare plants on the floor and jobs already on a list.</p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
         {KINDS.map((k) => (
@@ -118,38 +71,9 @@ export function ToDo({ lists }: { lists: Lists }) {
         ))}
       </div>
 
-      {kind !== "transplanting" && (
-        <section className="card">
-          <div className="bar" style={{ marginBottom: 8 }}>
-            <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 260px" }}>Not started yet <span className="muted">({notStarted.length} order lines)</span></h2>
-            <label>Ships within (weeks)<input type="number" min={1} max={60} value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 16)} style={{ width: 90 }} /></label>
-            <label className="check"><input type="checkbox" checked={allMethods} onChange={(e) => setAllMethods(e.target.checked)} /> All methods, not only {K.label.toLowerCase()}</label>
-          </div>
-          {notStarted.length === 0 ? <p className="muted">Nothing waiting. Every order shipping in the next {weeks} weeks has lots or is on a list.</p> : (
-            <div className="scroll" style={{ maxHeight: 340, overflowY: "auto" }}>
-              <table className="t">
-                <thead><tr><th>Ships</th><th>Customer</th><th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Trays needed</th><th className="num">Allotted</th><th className="num">On a list</th><th className="num">Still to start</th><th title="Lots of this plant with trays not allotted to any order">Spare on the floor</th><th></th></tr></thead>
-                <tbody>
-                  {notStarted.map((x) => (
-                    <tr key={x.line.id}>
-                      <td style={{ whiteSpace: "nowrap" }}>{fmtDate(x.line.target_date)}</td>
-                      <td>{x.line.customer}</td>
-                      <td>{x.line.plant}</td>
-                      <td className="num">{x.line.size}</td>
-                      <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>
-                      <td className="num">{fmtNum(x.need)}</td>
-                      <td className="num">{fmtNum(x.covered) || "0"}</td>
-                      <td className="num">{fmtNum(x.onList) || "0"}</td>
-                      <td className="num"><span className="chip short">{fmtNum(x.short)}</span></td>
-                      <td>{x.line.plant_id && sparePerPlant.get(x.line.plant_id) ? <span className="chip grow" title="Allocate these first on the Allocate screen">{fmtNum(sparePerPlant.get(x.line.plant_id))} trays: allocate first</span> : ""}</td>
-                      <td style={{ whiteSpace: "nowrap" }}><button className="btn small" onClick={() => addFromOrder(x)}>Add to list</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      {kind !== "transplanting" && tasks && (
+        <StartSummary kind={kind} lists={lists} lines={lines} lots={lots} tasks={tasks} weeks={Number(weeks)} setWeeks={setWeeks}
+          allMethods={allMethods} setAllMethods={setAllMethods} onAdded={load} reloadLists={reloadLists} />
       )}
 
       <section className={`card ${printing ? "print-area" : ""}`} style={{ marginTop: 16 }}>
@@ -178,9 +102,9 @@ export function ToDo({ lists }: { lists: Lists }) {
                     <td style={{ whiteSpace: "nowrap" }}>{t.planned_for ? fmtDate(t.planned_for) : <span className="muted">not set</span>}</td>
                     <td>{t.plant}</td>
                     {kind === "transplanting" && <td>{t.source_lot} <span className="muted">({t.source_size}s)</span></td>}
-                    <td className="num">{kind === "transplanting" ? `→ ${t.size ?? ""}` : t.size}</td>
+                    <td className="num" style={{ whiteSpace: "nowrap" }}>{kind === "transplanting" ? `→ ${t.size ?? ""}` : t.size}{num(t.per_cell) ? `, ${fmtNum(t.per_cell)} per` : ""}</td>
                     <td className="num">{fmtNum(t.trays)}</td>
-                    <td>{t.for_label ?? <span className="muted">Extras</span>}</td>
+                    <td>{t.for_label ?? t.covers ?? <span className="muted">Extras</span>}</td>
                     {kind === "cuttings" && <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(t.supplier, t.supplier_month)}</td>}
                     <td>{t.notes}</td>
                     <td>
@@ -206,7 +130,7 @@ export function ToDo({ lists }: { lists: Lists }) {
       </section>
 
       {editing && <EditTask task={editing} lists={lists} lines={lines} lots={lots} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
-      {finishing && <FinishTask task={finishing} lists={lists} onClose={() => setFinishing(null)} onDone={(lot) => { setFinishing(null); load(); if (finishing.kind !== "transplanting") setTag(lot); }} />}
+      {finishing && <FinishTask task={finishing} lists={lists} lines={lines} onClose={() => setFinishing(null)} onDone={(lot) => { setFinishing(null); load(); if (finishing.kind !== "transplanting") setTag(lot); }} />}
       {hist && <History entity="task" id={hist.id} title={`${hist.plant} (${hist.kind})`} onClose={() => setHist(null)} />}
       {tag && <LotTag lot={tag} onClose={() => setTag(null)} />}
     </>
@@ -320,24 +244,52 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
   );
 }
 
-function FinishTask({ task, lists, onClose, onDone }: { task: Task; lists: Lists; onClose: () => void; onDone: (lot: Lot) => void }) {
+function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists: Lists; lines: OrderLine[]; onClose: () => void; onDone: (lot: Lot) => void }) {
+  const transplant = task.kind === "transplanting";
   const [date, setDate] = useState(today());
   const [trays, setTrays] = useState(task.trays ? String(Number(task.trays)) : "");
   const [size, setSize] = useState(task.size ?? "72");
+  const [perCell, setPerCell] = useState(task.per_cell ? String(Number(task.per_cell)) : "1");
   const [loc, setLoc] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const method = task.kind === "seeding" ? "seed" : "cuttings";
+  const take = takePct(lists, task.plant_id, task.kind);
+  const expected = (Number(trays) || 0) * (cellsOf(size) ?? 0) * (Number(perCell) || 1) * (take / 100);
+
+  // Orders for this plant still short of plugs, earliest first.
+  const open = useMemo(() => lines
+    .filter((l) => l.plant_id === task.plant_id && !l.cancelled && l.customer_kind !== "internal" && l.qty_plugs - Number(l.plugs_covered) > 0)
+    .sort((a, b) => a.target_date.localeCompare(b.target_date)), [lines, task.plant_id]);
+  const earliestFirst = () => {
+    let plants = expected;
+    const out: Record<number, string> = {};
+    // A job made for one order goes to that order first.
+    const ordered = task.order_line_id ? [...open.filter((l) => l.id === task.order_line_id), ...open.filter((l) => l.id !== task.order_line_id)] : open;
+    for (const l of ordered) {
+      const give = Math.max(0, Math.min(l.qty_plugs - Number(l.plugs_covered), plugsFromPlants(plants, l, method)));
+      out[l.id] = give ? String(give) : "";
+      plants -= give * perPlug(l, method);
+    }
+    return out;
+  };
+  const [fills, setFills] = useState<Record<number, string>>(() => earliestFirst());
+  const usedPlants = open.reduce((s, l) => s + (Number(fills[l.id]) || 0) * perPlug(l, method), 0);
+
   async function save() {
     try {
-      const lot = await api.taskDone(task.id, { done_on: date, trays: Number(trays), size, location_id: loc ? Number(loc) : null, notes: notes || null });
+      const lot = await api.taskDone(task.id, {
+        done_on: date, trays: Number(trays), size, per_cell: Number(perCell) || null, location_id: loc ? Number(loc) : null, notes: notes || null,
+        fills: transplant ? undefined : open.filter((l) => Number(fills[l.id]) > 0).map((l) => ({ order_line_id: l.id, plugs: Number(fills[l.id]) })),
+      });
       onDone(lot);
     } catch (e) { setError((e as Error).message); }
   }
-  const transplant = task.kind === "transplanting";
+
   return (
     <Modal title={`Done: ${task.plant}`} onClose={onClose}>
       <p className="muted" style={{ marginTop: 0 }}>
-        {transplant ? `This records the upsize on ${task.source_lot}.` : `This creates the lot${task.for_label ? `, grown for ${task.for_label}` : ""}, and gives you its tag to print.`} Change the numbers if what you actually did was different.
+        {transplant ? `This records the upsize on ${task.source_lot}.` : "This creates the lot and gives you its tag to print."} Change the numbers if what you actually did was different.
       </p>
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
@@ -346,6 +298,9 @@ function FinishTask({ task, lists, onClose, onDone }: { task: Task; lists: Lists
         <label className="field">{transplant ? "Up to size" : "Tray size"}
           <select value={size} onChange={(e) => setSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
+        <label className="field">{transplant ? "Plants per plug" : task.kind === "seeding" ? "Seeds per cell" : "Cuttings per cell"}
+          <input type="number" min={0.5} step={0.5} value={perCell} onChange={(e) => setPerCell(e.target.value)} />
+        </label>
         <label className="field">Location
           <select value={loc} onChange={(e) => setLoc(e.target.value)}>
             <option value="">Not recorded</option>
@@ -353,7 +308,35 @@ function FinishTask({ task, lists, onClose, onDone }: { task: Task; lists: Lists
           </select>
         </label>
       </div>
-      {!transplant && <label className="field" style={{ marginTop: 14 }}>Notes for the lot<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>}
+      {!transplant && (
+        <>
+          <p style={{ marginBottom: 6 }}>
+            Expected: about <b>{fmtInt(expected)} plants</b>{take < 100 ? ` (${take}% ${task.kind === "seeding" ? "germination" : "rooting"})` : ""}.
+            {" "}Which orders should it fill? Earliest first is filled in; change any number.
+          </p>
+          {open.length === 0 ? <p className="muted">No orders for this plant are short. The lot will be spare until you allocate it.</p> : (
+            <table className="t">
+              <thead><tr><th>Ships</th><th>Customer</th><th className="num">Size</th><th className="num">Still needs</th><th className="num">Plugs from this lot</th></tr></thead>
+              <tbody>
+                {open.map((l) => (
+                  <tr key={l.id}>
+                    <td style={{ whiteSpace: "nowrap" }}>{fmtDate(l.target_date)}</td>
+                    <td>{l.customer}</td>
+                    <td className="num">{l.size} <span className="muted">({fmtNum(perPlug(l, method))}/plug)</span></td>
+                    <td className="num">{fmtInt(l.qty_plugs - Number(l.plugs_covered))}</td>
+                    <td className="num"><input type="number" min={0} value={fills[l.id] ?? ""} onChange={(e) => setFills({ ...fills, [l.id]: e.target.value })} style={{ width: 90, textAlign: "right" }} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className="row-end" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className={usedPlants > expected + 0.5 ? "chip bad" : "muted"}>Uses about {fmtInt(usedPlants)} of {fmtInt(expected)} plants{usedPlants > expected + 0.5 ? ": more than expected" : `, ${fmtInt(expected - usedPlants)} spare`}</span>
+            <button className="btn small" onClick={() => setFills(earliestFirst())}>Refill earliest first</button>
+          </div>
+          <label className="field" style={{ marginTop: 14 }}>Notes for the lot<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+        </>
+      )}
       <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>{transplant ? "Save" : "Create lot and make tag"}</button></div>
     </Modal>
   );

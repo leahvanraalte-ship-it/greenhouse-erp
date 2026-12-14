@@ -99,9 +99,8 @@ export function NewLot({ lists, onSaved }: { lists: Lists; onSaved: () => void }
               {openLines.length > 0 && (
                 <optgroup label="Order lines for this plant">
                   {openLines.map((l) => {
-                    const need = num(l.trays_needed);
-                    const left = need === null ? null : Math.max(need - (num(l.trays_covered) ?? 0), 0);
-                    return <option key={l.id} value={`line:${l.id}`}>{l.customer}, {fmtDate(l.target_date)}, {l.size}s{left !== null ? ` (needs ${fmtNum(left)} more trays)` : ""}</option>;
+                    const left = Math.max(l.qty_plugs - (num(l.plugs_covered) ?? 0), 0);
+                    return <option key={l.id} value={`line:${l.id}`}>{l.customer}, {fmtDate(l.target_date)}, {l.size}{/^\d+$/.test(l.size) ? "s" : ""} (needs {fmtNum(left)} more plugs)</option>;
                   })}
                 </optgroup>
               )}
