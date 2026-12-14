@@ -1,0 +1,56 @@
+:root { --green: #2f6b4f; --green-dark: #1f4a36; --line: #dde3dc; --soft: #f7f9f6; --muted: #5a6560; --ink: #1c2421; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #f4f6f3; font-size: 14px; }
+button, input, select, textarea { font: inherit; }
+header.top { background: var(--green); color: #fff; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; position: sticky; top: 0; z-index: 5; }
+header.top .brand { font-size: 18px; font-weight: 700; }
+header.top nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab { border-radius: 8px; padding: 9px 16px; min-height: 40px; font-weight: 600; cursor: pointer; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.45); }
+.tab.on { background: #fff; color: var(--green); border-color: #fff; }
+.who { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.who select { border-radius: 6px; border: 0; padding: 6px 8px; }
+main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+h1 { margin: 0; font-size: 22px; }
+.sub { margin: 4px 0 16px; color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
+.bar label, .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3b4541; }
+input, select, textarea { padding: 8px 10px; border: 1px solid #c9d3cc; border-radius: 8px; background: #fff; min-height: 38px; }
+.check { flex-direction: row !important; align-items: center; gap: 6px !important; min-height: 38px; }
+.check input { min-height: 0; }
+.btn { border-radius: 8px; padding: 9px 16px; min-height: 40px; font-weight: 600; cursor: pointer; border: 1px solid #c9d3cc; background: #fff; color: var(--green); }
+.btn.primary { background: var(--green); color: #fff; border-color: var(--green); }
+.btn.small { padding: 4px 10px; min-height: 30px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.scroll { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+table.t { width: 100%; border-collapse: separate; border-spacing: 0; }
+.t th { text-align: left; font-weight: 600; color: #4a5450; background: var(--soft); padding: 9px 10px; border-bottom: 1px solid var(--line); font-size: 12px; position: sticky; top: 0; white-space: nowrap; }
+.t td { padding: 8px 10px; border-bottom: 1px solid #eef1ed; vertical-align: top; }
+.t tr.group td { background: #eef4ef; font-weight: 600; border-top: 1px solid var(--line); }
+.t td.num, .t th.num { text-align: right; white-space: nowrap; }
+.t tr.cancelled td { color: #9aa3a0; text-decoration: line-through; }
+.muted { color: var(--muted); font-size: 12px; font-weight: 400; }
+.chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip.ok { background: #e1f0e5; color: #1e5e36; }
+.chip.short { background: #fce8d4; color: #7f420c; }
+.chip.none { background: #eceff1; color: #434a52; }
+.chip.grow { background: #e2ecfa; color: #1d4a86; }
+.chip.warn { background: #fff1c2; color: #6b5000; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+.banner.err { background: #fde8e8; color: #8a1f1f; }
+.banner.ok { background: #e1f0e5; color: #1e5e36; }
+.banner.info { background: #fff7e0; color: #5c4a10; }
+.modal-back { position: fixed; inset: 0; background: rgba(20,30,25,.45); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; z-index: 20; overflow-y: auto; }
+.modal { background: #fff; border-radius: 12px; padding: 20px; width: min(640px, 100%); }
+.modal h2 { margin: 0 0 12px; font-size: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.row-end { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+.hist { border-top: 1px solid #eef1ed; padding: 8px 0; display: flex; gap: 4px 14px; flex-wrap: wrap; }
+.tag { width: 360px; border: 2px dashed #9aa8a0; border-radius: 10px; padding: 14px; display: flex; gap: 14px; align-items: center; }
+.tag .code { font-size: 22px; font-weight: 700; }
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; }
+  .tag { border: 1px solid #000; }
+}

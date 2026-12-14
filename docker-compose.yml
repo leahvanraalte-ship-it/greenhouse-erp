@@ -20,6 +20,9 @@ services:
       DATABASE_URL: postgres://erp:${DB_PASSWORD}@db:5432/erp
     ports:
       - "${APP_PORT:-3000}:3000"
+    volumes:
+      # Drop the spreadsheets here for the first-time import (read only).
+      - ./import:/import:ro
 
   # Nightly copy of the whole database into the backups folder. Point BACKUP_DIR
   # at a folder that syncs to SharePoint/OneDrive for an off-site copy.

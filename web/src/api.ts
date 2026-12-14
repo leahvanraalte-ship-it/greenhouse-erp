@@ -1,0 +1,81 @@
+// Talks to the app server. Every change carries the name of the person making it.
+
+export type Lists = {
+  users: { name: string; role: string; pesticide_licence: boolean }[];
+  plants: { id: number; name: string; is_native: boolean }[];
+  customers: { id: number; name: string; kind: "customer" | "internal" | "marker" }[];
+  suppliers: { id: number; code: string; full_name: string }[];
+  locations: { id: number; code: string; kind: string; holds_plugs: boolean }[];
+};
+
+export type OrderLine = {
+  id: number; shipment_id: number; customer_id: number; customer: string; customer_kind: string;
+  target_date: string; date_kind: string; date_note: string | null; shipment_status: string;
+  plant_id: number | null; plant: string | null; size: string; prop_method: string | null; qty_plugs: number;
+  status: string | null; production_notes: string | null; supplier: string | null; supplier_month: string | null;
+  cancelled: boolean; trays_needed: string | null; trays_covered: string; changes: string;
+};
+
+export type Allocation = { id: number; trays: string | null; order_line_id: number | null; label: string };
+
+export type Lot = {
+  id: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
+  supplier: string | null; supplier_month: string | null; initial_size: string | null; upsize_size: string | null;
+  flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
+  location_id: number | null; location: string | null; status: string; needs_check: boolean; notes: string | null;
+  allocations: Allocation[]; changes: string;
+};
+
+export type HistoryRow = { changed_at: string; changed_by: string; field: string | null; old_value: string | null; new_value: string | null; reason: string | null };
+
+export const currentUser = () => localStorage.getItem("user") ?? "";
+
+async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json", "X-User": currentUser() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message ?? data.error ?? `Something went wrong (${res.status})`);
+  return data as T;
+}
+
+export const api = {
+  lists: () => call<Lists>("GET", "/api/lists"),
+  orderLines: () => call<OrderLine[]>("GET", "/api/order-lines"),
+  updateOrderLine: (id: number, body: object) => call<OrderLine>("PATCH", `/api/order-lines/${id}`, body),
+  updateShipment: (id: number, body: object) => call("PATCH", `/api/shipments/${id}`, body),
+  lots: () => call<Lot[]>("GET", "/api/lots"),
+  createLot: (body: object) => call<Lot>("POST", "/api/lots", body),
+  updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
+  allocate: (body: object) => call("POST", "/api/allocations", body),
+  history: (entity: string, id: number) => call<HistoryRow[]>("GET", `/api/history?entity=${entity}&id=${id}`),
+};
+
+// ---------- display helpers ----------
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2027-03-08" -> "Mar 8, 2027" */
+export function fmtDate(d: string | null | undefined): string {
+  if (!d) return "";
+  const [y, m, day] = d.slice(0, 10).split("-").map(Number);
+  return `${MONTHS[m - 1]} ${day}, ${y}`;
+}
+
+/** Supplier always with its arrival month when there is one: "Darwin · Jan 2027". */
+export function supplierLabel(code: string | null, month: string | null): string {
+  if (!code) return "";
+  if (!month) return code;
+  const [y, m] = month.split("-").map(Number);
+  return `${code} · ${MONTHS[m - 1]} ${y}`;
+}
+
+export const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
+export const fmtNum = (v: string | number | null | undefined) => {
+  const n = num(v);
+  return n === null ? "" : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+};
+
+export const today = () => new Date().toLocaleDateString("en-CA");

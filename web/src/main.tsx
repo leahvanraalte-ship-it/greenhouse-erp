@@ -1,0 +1,55 @@
+import { StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "./style.css";
+import { api, currentUser, type Lists } from "./api.ts";
+import { Orders } from "./Orders.tsx";
+import { Lots } from "./Lots.tsx";
+import { NewLot } from "./NewLot.tsx";
+
+type Tab = "orders" | "lots" | "new";
+
+function App() {
+  const [lists, setLists] = useState<Lists | null>(null);
+  const [error, setError] = useState("");
+  const [user, setUser] = useState(currentUser());
+  // A scanned tag opens /lot/L-0123: go straight to that lot.
+  const scanned = location.pathname.match(/^\/lot\/(L-\d+)$/)?.[1] ?? "";
+  const [tab, setTab] = useState<Tab>(scanned ? "lots" : "orders");
+  const [openLot, setOpenLot] = useState(scanned);
+
+  useEffect(() => { api.lists().then(setLists).catch((e) => setError(e.message)); }, []);
+
+  function pickUser(name: string) {
+    localStorage.setItem("user", name);
+    setUser(name);
+  }
+
+  return (
+    <>
+      <header className="top">
+        <div className="brand">Plugs</div>
+        <nav>
+          <button className={`tab ${tab === "orders" ? "on" : ""}`} onClick={() => setTab("orders")}>Orders</button>
+          <button className={`tab ${tab === "lots" ? "on" : ""}`} onClick={() => setTab("lots")}>Lots</button>
+          <button className={`tab ${tab === "new" ? "on" : ""}`} onClick={() => setTab("new")}>+ New lot</button>
+        </nav>
+        <label className="who">
+          Who's working?
+          <select value={user} onChange={(e) => pickUser(e.target.value)}>
+            <option value="">Pick your name</option>
+            {lists?.users.map((u) => <option key={u.name}>{u.name}</option>)}
+          </select>
+        </label>
+      </header>
+      <main>
+        {error && <div className="banner err">Can't reach the app server: {error}</div>}
+        {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
+        {lists && tab === "orders" && <Orders lists={lists} />}
+        {lists && tab === "lots" && <Lots lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
+        {lists && tab === "new" && <NewLot lists={lists} onSaved={() => setTab("lots")} />}
+      </main>
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

@@ -1,38 +1,241 @@
 // The app server: serves the screens and the data they need.
-import Fastify from "fastify";
-import { query } from "./db.ts";
+import Fastify, { type FastifyRequest } from "fastify";
+import fastifyStatic from "@fastify/static";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { pool, query } from "./db.ts";
 
 const app = Fastify({ logger: true });
 
+/** Who is making the change. Sent by the screens in the X-User header. */
+function who(req: FastifyRequest): string {
+  const name = String(req.headers["x-user"] ?? "").trim();
+  if (!name) throw Object.assign(new Error("Pick your name first (top right)."), { statusCode: 400 });
+  return name;
+}
+
+type Client = { query: typeof pool.query };
+async function logChange(db: Client, by: string, entity: string, id: number, field: string | null, oldV: unknown, newV: unknown, reason?: string | null) {
+  if (field && String(oldV ?? "") === String(newV ?? "")) return;
+  await db.query(
+    "INSERT INTO change_log (changed_by, entity, entity_id, field, old_value, new_value, reason) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    [by, entity, id, field, oldV === null || oldV === undefined ? null : String(oldV), newV === null || newV === undefined ? null : String(newV), reason || null],
+  );
+}
+
+async function inTransaction<T>(fn: (db: Client) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const out = await fn(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 app.get("/api/health", async () => ({ ok: true }));
 
-// Orders: one row per order line.
-app.get("/api/order-lines", async () =>
-  query(`
-    SELECT l.id, c.name AS customer, c.kind AS customer_kind, s.target_date, s.date_kind,
-           p.name AS plant, l.size, l.prop_method, l.qty_plugs, l.status, l.production_notes,
-           sup.code AS supplier, l.supplier_month, l.cancelled
-    FROM order_lines l
-    JOIN shipments s ON s.id = l.shipment_id
-    JOIN customers c ON c.id = s.customer_id
-    LEFT JOIN plants p ON p.id = l.plant_id
-    LEFT JOIN suppliers sup ON sup.id = l.supplier_id
-    ORDER BY s.target_date, c.name, p.name`),
+// ---------- lists for dropdowns ----------
+
+app.get("/api/lists", async () => ({
+  users: await query("SELECT name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
+  plants: await query("SELECT id, name, is_native FROM plants WHERE active ORDER BY name"),
+  customers: await query("SELECT id, name, kind FROM customers WHERE active ORDER BY kind <> 'customer', name"),
+  suppliers: await query("SELECT id, code, full_name FROM suppliers WHERE active ORDER BY code"),
+  locations: await query("SELECT id, code, kind, holds_plugs FROM locations WHERE active ORDER BY holds_plugs DESC, id"),
+}));
+
+// ---------- orders ----------
+
+// One row per order line, with trays needed and trays covered by lots.
+const ORDER_LINES_SQL = `
+  SELECT l.id, s.id AS shipment_id, c.id AS customer_id, c.name AS customer, c.kind AS customer_kind,
+         s.target_date, s.date_kind, s.date_note, s.status AS shipment_status,
+         l.plant_id, p.name AS plant, l.size, l.prop_method, l.qty_plugs, l.status, l.production_notes,
+         sup.code AS supplier, l.supplier_month, l.cancelled,
+         CASE WHEN l.size ~ '^[0-9]+$' THEN ROUND(l.qty_plugs::numeric / l.size::int, 2) END AS trays_needed,
+         COALESCE((SELECT SUM(a.trays) FROM allocations a WHERE a.order_line_id = l.id), 0) AS trays_covered,
+         (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'order_line' AND h.entity_id = l.id) AS changes
+  FROM order_lines l
+  JOIN shipments s ON s.id = l.shipment_id
+  JOIN customers c ON c.id = s.customer_id
+  LEFT JOIN plants p ON p.id = l.plant_id
+  LEFT JOIN suppliers sup ON sup.id = l.supplier_id`;
+
+app.get("/api/order-lines", async () => query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`));
+
+app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string | null; production_notes?: string | null; reason?: string } }>(
+  "/api/order-lines/:id",
+  async (req) => {
+    const by = who(req);
+    const id = Number(req.params.id);
+    return inTransaction(async (db) => {
+      const [old] = (await db.query("SELECT * FROM order_lines WHERE id = $1 FOR UPDATE", [id])).rows;
+      if (!old) throw Object.assign(new Error("Order line not found"), { statusCode: 404 });
+      const next = { ...old, ...req.body };
+      for (const f of ["qty_plugs", "status", "production_notes"] as const) {
+        if (f in req.body) await logChange(db, by, "order_line", id, f, old[f], next[f], req.body.reason);
+      }
+      await db.query("UPDATE order_lines SET qty_plugs = $2, status = $3, production_notes = $4 WHERE id = $1", [
+        id, next.qty_plugs, next.status || null, next.production_notes || null,
+      ]);
+      return (await db.query(`${ORDER_LINES_SQL} WHERE l.id = $1`, [id])).rows[0];
+    });
+  },
 );
 
-// Lots: one row per lot, with who it's grown for.
-app.get("/api/lots", async () =>
-  query(`
-    SELECT lot.id, lot.lot_code, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
-           lot.initial_size, lot.upsize_size, lot.flats, lot.trays_remaining, lot.saleable_on, loc.code AS location,
-           lot.status, lot.needs_check,
-           (SELECT string_agg(c.name, ', ') FROM allocations a JOIN customers c ON c.id = a.customer_id WHERE a.lot_id = lot.id) AS grown_for
-    FROM lots lot
-    LEFT JOIN plants p ON p.id = lot.plant_id
-    LEFT JOIN suppliers sup ON sup.id = lot.supplier_id
-    LEFT JOIN locations loc ON loc.id = lot.location_id
-    ORDER BY lot.started_on DESC, lot.lot_code`),
+app.patch<{ Params: { id: string }; Body: { target_date?: string; date_kind?: string; date_note?: string | null; reason?: string } }>(
+  "/api/shipments/:id",
+  async (req) => {
+    const by = who(req);
+    const id = Number(req.params.id);
+    return inTransaction(async (db) => {
+      const [old] = (await db.query("SELECT * FROM shipments WHERE id = $1 FOR UPDATE", [id])).rows;
+      if (!old) throw Object.assign(new Error("Shipment not found"), { statusCode: 404 });
+      const next = { ...old, ...req.body };
+      for (const f of ["target_date", "date_kind", "date_note"] as const) {
+        if (f in req.body) await logChange(db, by, "shipment", id, f, old[f], next[f], req.body.reason);
+      }
+      await db.query("UPDATE shipments SET target_date = $2, date_kind = $3, date_note = $4 WHERE id = $1", [
+        id, next.target_date, next.date_kind, next.date_note || null,
+      ]);
+      return { ok: true };
+    });
+  },
 );
+
+// ---------- lots ----------
+
+const LOTS_SQL = `
+  SELECT lot.id, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
+         lot.initial_size, lot.upsize_size, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
+         lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.notes,
+         COALESCE((SELECT json_agg(json_build_object(
+                    'id', a.id, 'trays', a.trays, 'order_line_id', a.order_line_id,
+                    'label', COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name)) ORDER BY a.id)
+                   FROM allocations a
+                   LEFT JOIN customers c ON c.id = a.customer_id
+                   LEFT JOIN order_lines l2 ON l2.id = a.order_line_id
+                   LEFT JOIN shipments s2 ON s2.id = l2.shipment_id
+                   LEFT JOIN customers c2 ON c2.id = s2.customer_id
+                   WHERE a.lot_id = lot.id), '[]') AS allocations,
+         (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'lot' AND h.entity_id = lot.id) AS changes
+  FROM lots lot
+  LEFT JOIN plants p ON p.id = lot.plant_id
+  LEFT JOIN suppliers sup ON sup.id = lot.supplier_id
+  LEFT JOIN locations loc ON loc.id = lot.location_id`;
+
+app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
+
+type NewLot = {
+  plant_id: number; started_on: string; method: string; supplier_id: number | null; supplier_month: string | null;
+  initial_size: string; flats: number; per_cell: number | null; location_id: number | null; notes: string | null;
+  order_line_id: number | null; customer_id: number | null;
+};
+
+app.post<{ Body: NewLot }>("/api/lots", async (req) => {
+  const by = who(req);
+  const b = req.body;
+  if (!b.plant_id || !b.started_on || !b.flats) throw Object.assign(new Error("Plant, start date and trays are required."), { statusCode: 400 });
+  return inTransaction(async (db) => {
+    // Next lot number: L-0001, L-0002 ... (lock the table briefly so two people can't get the same number).
+    await db.query("LOCK TABLE lots IN SHARE ROW EXCLUSIVE MODE");
+    const [{ n }] = (await db.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) + 1 AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'")).rows;
+    const code = `L-${String(n).padStart(4, "0")}`;
+    const [lot] = (await db.query(
+      `INSERT INTO lots (lot_code, plant_id, started_on, method, supplier_id, supplier_month, initial_size, flats, per_cell,
+                         trays_remaining, location_id, status, notes, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,'growing',$11,$12) RETURNING id`,
+      [code, b.plant_id, b.started_on, b.method, b.supplier_id, b.supplier_month, b.initial_size, b.flats, b.per_cell, b.location_id, b.notes, by],
+    )).rows;
+    await logChange(db, by, "lot", lot.id, null, null, null, `Lot ${code} started`);
+    if (b.order_line_id || b.customer_id) {
+      const [a] = (await db.query(
+        "INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
+        [lot.id, b.order_line_id, b.order_line_id ? null : b.customer_id, b.flats, by],
+      )).rows;
+      if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${code} (${b.flats} trays)`, null);
+      await logChange(db, by, "allocation", a.id, null, null, null, `${code} allocated`);
+    }
+    return (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [lot.id])).rows[0];
+  });
+});
+
+app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: number | null; trays_remaining?: number | null; saleable_on?: string | null; notes?: string | null; needs_check?: boolean; reason?: string } }>(
+  "/api/lots/:id",
+  async (req) => {
+    const by = who(req);
+    const id = Number(req.params.id);
+    return inTransaction(async (db) => {
+      const [old] = (await db.query("SELECT * FROM lots WHERE id = $1 FOR UPDATE", [id])).rows;
+      if (!old) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
+      const next = { ...old, ...req.body };
+      if (req.body.status === "saleable" && !next.saleable_on) next.saleable_on = new Date().toISOString().slice(0, 10);
+      // Any update by a person counts as checking the lot.
+      if (!("needs_check" in req.body)) next.needs_check = false;
+      for (const f of ["status", "location_id", "trays_remaining", "saleable_on", "notes", "needs_check"] as const) {
+        if (f in req.body || f === "saleable_on" || f === "needs_check") await logChange(db, by, "lot", id, f, old[f], next[f], req.body.reason);
+      }
+      await db.query(
+        "UPDATE lots SET status = $2, location_id = $3, trays_remaining = $4, saleable_on = $5, notes = $6, needs_check = $7 WHERE id = $1",
+        [id, next.status, next.location_id, next.trays_remaining, next.saleable_on, next.notes, next.needs_check],
+      );
+      return (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [id])).rows[0];
+    });
+  },
+);
+
+// Move or add trays of a lot to an order line (or a customer / marker).
+app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: number | null; trays: number; from_allocation_id?: number | null; reason?: string } }>(
+  "/api/allocations",
+  async (req) => {
+    const by = who(req);
+    const b = req.body;
+    if (!b.lot_id || !(b.order_line_id || b.customer_id) || !b.trays) throw Object.assign(new Error("Lot, destination and trays are required."), { statusCode: 400 });
+    return inTransaction(async (db) => {
+      const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1", [b.lot_id])).rows;
+      if (b.from_allocation_id) {
+        const [from] = (await db.query("SELECT * FROM allocations WHERE id = $1 AND lot_id = $2 FOR UPDATE", [b.from_allocation_id, b.lot_id])).rows;
+        if (!from) throw Object.assign(new Error("Original allocation not found"), { statusCode: 404 });
+        const left = from.trays === null ? null : Number(from.trays) - b.trays;
+        if (left !== null && left <= 0) await db.query("DELETE FROM allocations WHERE id = $1", [from.id]);
+        else if (left !== null) await db.query("UPDATE allocations SET trays = $2 WHERE id = $1", [from.id, left]);
+        if (from.order_line_id) await logChange(db, by, "order_line", from.order_line_id, "lot removed", `${lot.lot_code} (${b.trays} trays)`, null, b.reason);
+      }
+      await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, trays, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6)", [
+        b.lot_id, b.order_line_id, b.order_line_id ? null : b.customer_id, b.trays, by, b.reason || null,
+      ]);
+      if (b.order_line_id) await logChange(db, by, "order_line", b.order_line_id, "lot added", null, `${lot.lot_code} (${b.trays} trays)`, b.reason);
+      await logChange(db, by, "lot", b.lot_id, "allocation", null, `${b.trays} trays moved`, b.reason);
+      return { ok: true };
+    });
+  },
+);
+
+// ---------- history ----------
+
+app.get<{ Querystring: { entity: string; id: string } }>("/api/history", async (req) =>
+  query(
+    `SELECT h.changed_at, h.changed_by, h.field, h.old_value, h.new_value, h.reason
+     FROM change_log h WHERE h.entity = $1 AND h.entity_id = $2 ORDER BY h.changed_at DESC, h.id DESC`,
+    [req.query.entity, Number(req.query.id)],
+  ),
+);
+
+// ---------- screens ----------
+
+const dist = join(import.meta.dirname, "..", "..", "dist");
+if (existsSync(dist)) {
+  await app.register(fastifyStatic, { root: dist });
+  app.setNotFoundHandler((req, reply) =>
+    req.url.startsWith("/api/") ? reply.code(404).send({ error: "Not found" }) : reply.sendFile("index.html"),
+  );
+}
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });

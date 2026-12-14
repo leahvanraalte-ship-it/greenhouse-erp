@@ -1,0 +1,77 @@
+// Small pieces shared by the screens: pop-up box, change history, lot tag.
+import { useEffect, useState, type ReactNode } from "react";
+import QRCode from "qrcode";
+import { api, fmtDate, type HistoryRow, type Lot } from "./api.ts";
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  qty_plugs: "Plugs", status: "Status", production_notes: "Notes", target_date: "Ship target", date_kind: "Date type",
+  date_note: "Date note", location_id: "Location", trays_remaining: "Trays left", saleable_on: "Saleable on",
+  needs_check: "Needs check", notes: "Notes", allocation: "Grown for", "lot added": "Lot added", "lot removed": "Lot removed",
+};
+
+export function History({ entity, id, onClose, title }: { entity: string; id: number; title: string; onClose: () => void }) {
+  const [rows, setRows] = useState<HistoryRow[] | null>(null);
+  useEffect(() => { api.history(entity, id).then(setRows).catch(() => setRows([])); }, [entity, id]);
+  return (
+    <Modal title={`Change history: ${title}`} onClose={onClose}>
+      {rows === null && <p>Loading…</p>}
+      {rows?.length === 0 && <p className="muted">No changes recorded since the app started.</p>}
+      {rows?.map((h, i) => (
+        <div className="hist" key={i}>
+          <div style={{ width: 150 }} className="muted">{new Date(h.changed_at).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}</div>
+          <div style={{ width: 70, fontWeight: 600 }}>{h.changed_by}</div>
+          <div style={{ flex: "1 1 240px" }}>
+            {h.field ? <><b>{FIELD_NAMES[h.field] ?? h.field}</b>: {h.old_value ?? "—"} → {h.new_value ?? "—"}</> : h.reason}
+            {h.field && h.reason && <span className="muted"> ({h.reason})</span>}
+          </div>
+        </div>
+      ))}
+      <div className="row-end"><button className="btn" onClick={onClose}>Close</button></div>
+    </Modal>
+  );
+}
+
+/** Printable lot tag. The QR code opens this lot in the app when scanned. */
+export function LotTag({ lot, onClose }: { lot: Lot; onClose: () => void }) {
+  const [qr, setQr] = useState("");
+  useEffect(() => {
+    QRCode.toDataURL(`${location.origin}/lot/${lot.lot_code}`, { margin: 1, width: 240 }).then(setQr);
+  }, [lot.lot_code]);
+  const forText = lot.allocations.map((a) => a.label).join(", ") || "Extras";
+  return (
+    <Modal title={`Tag for ${lot.lot_code}`} onClose={onClose}>
+      <div className="print-area">
+        <div className="tag">
+          {qr && <img src={qr} width={96} height={96} alt={`QR code for ${lot.lot_code}`} />}
+          <div style={{ lineHeight: 1.4 }}>
+            <div className="code">{lot.lot_code}</div>
+            <div style={{ fontWeight: 600 }}>{lot.plant}</div>
+            <div>Started {fmtDate(lot.started_on)} · {lot.initial_size}s</div>
+            <div>For: {forText}</div>
+          </div>
+        </div>
+      </div>
+      <p className="muted">Scanning the code with a phone on the office network opens this lot.</p>
+      <div className="row-end">
+        <button className="btn" onClick={onClose}>Close</button>
+        <button className="btn primary" onClick={() => window.print()}>Print tag</button>
+      </div>
+    </Modal>
+  );
+}

@@ -46,8 +46,28 @@ on the Synology.
 
 ## 5. Load the spreadsheets (first time only)
 
-Ask Claude for the one-line command for this step when you get here. It reads
-the spreadsheets and fills the database.
+This copies your current orders, Millgrove needs and lots into the app. Your
+spreadsheets are only read, never changed.
+
+1. In File Station, make a folder `docker/greenhouse-erp/import`.
+2. Upload these three files into it (names must match exactly):
+   - `Master lists v2.xlsx`
+   - `Liner Sales 2027.xlsm`
+   - `2026-27 Plug Program Master Records .xlsm`
+3. In Container Manager, open **Container**, select the one whose name ends in
+   `app`, click **Action > Open terminal** (or **Details > Terminal > Create**),
+   and choose **bash**.
+4. Type this line and press Enter:
+
+   ```
+   npm run import -- /import
+   ```
+
+5. It prints how many plants, orders and lots it loaded. Refresh the app in
+   your browser.
+
+Running it again replaces the orders and lots in the app with what is in the
+spreadsheets, so only do it again before people start entering lots in the app.
 
 ## 6. Off-site backups
 

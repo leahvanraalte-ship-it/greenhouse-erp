@@ -1,0 +1,213 @@
+// Orders: every shipment and its lines, with how many trays of lots cover each line.
+import { useEffect, useMemo, useState } from "react";
+import { api, fmtDate, fmtNum, num, supplierLabel, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { History, Modal } from "./parts.tsx";
+
+function coverage(l: OrderLine) {
+  const need = num(l.trays_needed);
+  const have = num(l.trays_covered) ?? 0;
+  if (need === null) return { cls: have > 0 ? "ok" : "none", text: have > 0 ? `${fmtNum(have)} trays` : "No lots yet", key: have > 0 ? "covered" : "none" };
+  if (have >= need) return { cls: "ok", text: `Covered: ${fmtNum(have)} of ${fmtNum(need)}`, key: "covered" };
+  if (have > 0) return { cls: "short", text: `Short: ${fmtNum(have)} of ${fmtNum(need)}`, key: "short" };
+  return { cls: "none", text: `Not started: 0 of ${fmtNum(need)}`, key: "none" };
+}
+
+const DATE_KINDS: Record<string, string> = { fixed: "Fixed date", window: "Window", "after frost": "After last frost", "not set": "Date type not set" };
+
+export function Orders({ lists }: { lists: Lists }) {
+  const [lines, setLines] = useState<OrderLine[] | null>(null);
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [customer, setCustomer] = useState("");
+  const [month, setMonth] = useState("");
+  const [cover, setCover] = useState("");
+  const [showMillgrove, setShowMillgrove] = useState(true);
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [editing, setEditing] = useState<OrderLine | null>(null);
+  const [editShip, setEditShip] = useState<OrderLine | null>(null);
+  const [hist, setHist] = useState<OrderLine | null>(null);
+
+  const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
+
+  // Lots grown for a customer but not yet matched to one of its order lines.
+  const unmatched = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const lot of lots) {
+      if (["shipped", "dumped", "potted up", "closed"].includes(lot.status)) continue;
+      for (const a of lot.allocations) if (!a.order_line_id) m.set(a.label, (m.get(a.label) ?? 0) + 1);
+    }
+    return m;
+  }, [lots]);
+
+  const months = useMemo(() => [...new Set((lines ?? []).map((l) => l.target_date.slice(0, 7)))].sort(), [lines]);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (lines ?? []).filter((l) =>
+      (showMillgrove || l.customer_kind !== "internal") &&
+      (showCancelled || !l.cancelled) &&
+      (!customer || l.customer === customer) &&
+      (!month || l.target_date.startsWith(month)) &&
+      (!cover || coverage(l).key === cover) &&
+      (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
+  }, [lines, search, customer, month, cover, showMillgrove, showCancelled]);
+
+  const groups = useMemo(() => {
+    const g = new Map<number, OrderLine[]>();
+    for (const l of shown) g.set(l.shipment_id, [...(g.get(l.shipment_id) ?? []), l]);
+    return [...g.values()];
+  }, [shown]);
+
+  const totalPlugs = shown.reduce((s, l) => s + (l.cancelled ? 0 : l.qty_plugs), 0);
+
+  return (
+    <>
+      <h1>Orders</h1>
+      <p className="sub">Each line shows whether lots are growing to cover it. {lines && `${shown.length} lines, ${totalPlugs.toLocaleString("en-US")} plugs shown.`}</p>
+      {error && <div className="banner err">{error}</div>}
+      <div className="bar">
+        <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant, customer or note" /></label>
+        <label>Customer
+          <select value={customer} onChange={(e) => setCustomer(e.target.value)}>
+            <option value="">All</option>
+            {lists.customers.filter((c) => c.kind !== "marker").map((c) => <option key={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label>Ship month
+          <select value={month} onChange={(e) => setMonth(e.target.value)}>
+            <option value="">All</option>
+            {months.map((m) => <option key={m} value={m}>{fmtDate(`${m}-01`).replace(/ 1,/, "")}</option>)}
+          </select>
+        </label>
+        <label>Coverage
+          <select value={cover} onChange={(e) => setCover(e.target.value)}>
+            <option value="">All</option>
+            <option value="none">Not started</option>
+            <option value="short">Short</option>
+            <option value="covered">Covered</option>
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" checked={showMillgrove} onChange={(e) => setShowMillgrove(e.target.checked)} /> Show Millgrove</label>
+        <label className="check"><input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} /> Show cancelled</label>
+      </div>
+      {!lines && !error && <p>Loading…</p>}
+      {lines && (
+        <div className="scroll">
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Supplier</th>
+                <th>Status</th><th>Trays covered</th><th>Notes</th><th></th>
+              </tr>
+            </thead>
+            {groups.map((g) => {
+              const s = g[0];
+              const loose = unmatched.get(s.customer) ?? 0;
+              return (
+                <tbody key={s.shipment_id}>
+                  <tr className="group">
+                    <td colSpan={9}>
+                      {s.customer} · {fmtDate(s.target_date)}{" "}
+                      <span className="muted">
+                        {DATE_KINDS[s.date_kind]}{s.date_note ? ` (${s.date_note})` : ""} · {g.length} lines ·{" "}
+                        {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
+                        {loose > 0 && ` · ${loose} lots grown for ${s.customer} not matched to a line yet`}
+                      </span>{" "}
+                      <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>
+                    </td>
+                  </tr>
+                  {g.map((l) => {
+                    const c = coverage(l);
+                    return (
+                      <tr key={l.id} className={l.cancelled ? "cancelled" : ""}>
+                        <td>{l.plant}</td>
+                        <td className="num">{l.size}</td>
+                        <td>{l.prop_method}</td>
+                        <td className="num">{l.qty_plugs.toLocaleString("en-US")}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
+                        <td>{l.status}</td>
+                        <td><span className={`chip ${c.cls}`}>{c.text}</span></td>
+                        <td>{l.production_notes}</td>
+                        <td>
+                          <div className="actions">
+                            <button className="btn small" onClick={() => setEditing(l)}>Edit</button>
+                            <button className="btn small" onClick={() => setHist(l)}>History{Number(l.changes) ? ` (${l.changes})` : ""}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
+      {editing && <EditLine line={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editShip && <EditShipment line={editShip} onClose={() => setEditShip(null)} onSaved={() => { setEditShip(null); load(); }} />}
+      {hist && <History entity="order_line" id={hist.id} title={`${hist.customer}, ${hist.plant}`} onClose={() => setHist(null)} />}
+    </>
+  );
+}
+
+function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
+  const [qty, setQty] = useState(String(line.qty_plugs));
+  const [status, setStatus] = useState(line.status ?? "");
+  const [notes, setNotes] = useState(line.production_notes ?? "");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const qtyChanged = Number(qty) !== line.qty_plugs;
+  async function save() {
+    if (qtyChanged && !reason.trim()) return setError("Say why the quantity changed, for example \"customer added 2 trays\".");
+    try {
+      await api.updateOrderLine(line.id, { qty_plugs: Number(qty), status, production_notes: notes, reason });
+      onSaved();
+    } catch (e) { setError((e as Error).message); }
+  }
+  return (
+    <Modal title={`${line.customer} · ${fmtDate(line.target_date)}: ${line.plant}`} onClose={onClose}>
+      {error && <div className="banner err">{error}</div>}
+      <div className="grid">
+        <label className="field">Plugs<input type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+        <label className="field">Status<input value={status} onChange={(e) => setStatus(e.target.value)} placeholder="s, c, tp…" /></label>
+      </div>
+      <label className="field" style={{ marginTop: 14 }}>Notes<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      <label className="field" style={{ marginTop: 14 }}>Why the change? {qtyChanged ? "(needed for a quantity change)" : "(optional)"}
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Customer added 2 trays, via Sales" />
+      </label>
+      <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div>
+    </Modal>
+  );
+}
+
+function EditShipment({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
+  const [date, setDate] = useState(line.target_date.slice(0, 10));
+  const [kind, setKind] = useState(line.date_kind);
+  const [note, setNote] = useState(line.date_note ?? "");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  async function save() {
+    try {
+      await api.updateShipment(line.shipment_id, { target_date: date, date_kind: kind, date_note: note, reason });
+      onSaved();
+    } catch (e) { setError((e as Error).message); }
+  }
+  return (
+    <Modal title={`${line.customer} shipment`} onClose={onClose}>
+      {error && <div className="banner err">{error}</div>}
+      <div className="grid">
+        <label className="field">Ship target<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="field">Date type
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {Object.entries(DATE_KINDS).map(([k, v]) => <option key={k} value={k}>{v.replace("Date type not set", "Not set")}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="field" style={{ marginTop: 14 }}>Date note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="In May, in batches" /></label>
+      <label className="field" style={{ marginTop: 14 }}>Why the change? (optional)<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div>
+    </Modal>
+  );
+}
