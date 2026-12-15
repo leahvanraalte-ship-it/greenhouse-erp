@@ -1,8 +1,7 @@
-// Allocate: for one plant, every lot (rows) against every order (columns).
-// Each cell is the plugs from that lot going to that order, and can be changed.
-// Lots are measured in plants (trays x cells x per cell x expected take), orders in
-// plugs; plants per plug come from Plant List Reference, so one lot can feed orders
-// of different sizes and #/ values.
+// Allocate: for one plant, every order (rows, earliest first) against every lot (columns).
+// People type trays of the lot going to each order. Behind the scenes lots are measured
+// in plants (trays x cells x per cell x expected take) and orders in plugs, with plants
+// per plug from Plant List Reference, so one lot can feed orders of different sizes.
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { lotTrays, shortDate } from "../../shared/plugProgram.ts";
@@ -70,8 +69,8 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
     <>
       <h1>Allocate</h1>
       <p className="sub">
-        Pick a plant to see every lot against every order for it, earliest orders on the left. Click any cell and type the plugs from that lot
-        for that order (clear it to remove), or use "Fill earliest orders" on a lot.
+        Pick a plant. Its orders are listed earliest first, and each lot on the floor is a column with its trays at the top.
+        Type how many trays of a lot go to each order; the lot's "left" count updates as you type.
       </p>
       {error && <div className="banner err">{error}</div>}
       {!lines && !error && <p>Loading…</p>}
@@ -112,190 +111,250 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
   );
 }
 
-type Col =
-  | { kind: "line"; key: string; line: OrderLine; title: string; sub: string }
-  | { kind: "keep"; key: string; customerId: number; title: string; sub: string };
+type Row =
+  | { kind: "line"; key: string; line: OrderLine }
+  | { kind: "keep"; key: string; customerId: number; name: string };
+
+const q2 = (n: number) => Math.round(n * 100) / 100;
 
 function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: Lists; lineMap: Map<number, OrderLine>; onChanged: () => void }) {
   const [error, setError] = useState("");
-  const [extraCols, setExtraCols] = useState<number[]>([]);
+  const [extraRows, setExtraRows] = useState<number[]>([]);
+  const [hideDone, setHideDone] = usePref("allocate", "hideDone", false);
+  // What's typed but not saved yet, so "left" counts update while typing.
+  const [draft, setDraft] = useState<Record<string, string>>({});
   const custName = (id: number) => lists.customers.find((c) => c.id === id)?.name ?? "?";
 
-  const lineCols: Extract<Col, { kind: "line" }>[] = [...p.lines]
-    .sort((a, b) => a.target_date.localeCompare(b.target_date) || a.customer.localeCompare(b.customer))
-    .map((l) => ({ kind: "line", key: `l${l.id}`, line: l, title: l.customer, sub: `${shortDate(l.target_date)} · ${l.size}${cellsOf(l.size) ? "s" : ""}` }));
-  const keepIds = [...new Set([...p.lots.flatMap((t) => t.allocations.filter((a) => !a.order_line_id && a.customer_id).map((a) => a.customer_id!)), ...extraCols])];
-  const keepCols: Col[] = keepIds.map((id) => ({ kind: "keep", key: `c${id}`, customerId: id, title: custName(id), sub: "set aside, in trays" }));
-  const cols: Col[] = [...lineCols, ...keepCols];
-
   const lots = [...p.lots].sort((a, b) => Number(b.needs_check) - Number(a.needs_check) || (a.started_on ?? "").localeCompare(b.started_on ?? ""));
+  const lineRowsAll: Extract<Row, { kind: "line" }>[] = [...p.lines]
+    .sort((a, b) => a.target_date.localeCompare(b.target_date) || a.customer.localeCompare(b.customer))
+    .map((l) => ({ kind: "line", key: `l${l.id}`, line: l }));
+  const keepIds = [...new Set([...p.lots.flatMap((t) => t.allocations.filter((a) => !a.order_line_id && a.customer_id).map((a) => a.customer_id!)), ...extraRows])];
+  const keepRows: Row[] = keepIds.map((id) => ({ kind: "keep", key: `c${id}`, customerId: id, name: custName(id) }));
 
-  const allocsFor = (t: Lot, c: Col) => t.allocations.filter((a) => (c.kind === "line" ? a.order_line_id === c.line.id : !a.order_line_id && a.customer_id === c.customerId));
+  const allocsFor = (t: Lot, r: Row) => t.allocations.filter((a) => (r.kind === "line" ? a.order_line_id === r.line.id : !a.order_line_id && a.customer_id === r.customerId));
 
-  /** What a cell shows: plugs for an order, trays of the lot for a set-aside column. */
-  function cellValue(t: Lot, c: Col): string {
-    const as = allocsFor(t, c);
-    if (!as.length) return "";
-    if (c.kind === "keep") return as.some((a) => a.plants === null) ? "all" : fmtNum(traysOf(t, as.reduce((s, a) => s + Number(a.plants), 0)) ?? 0);
-    const plugs = as.reduce((s, a) => s + (num(a.plugs) ?? (num(a.trays) ?? 0) * (cellsOf(c.line.size) ?? 0)), 0);
-    return fmtInt(plugs);
+  /** Trays of this lot given to this row (saved). */
+  function savedTrays(t: Lot, r: Row): number | "all" | null {
+    const as = allocsFor(t, r);
+    if (!as.length) return null;
+    if (r.kind === "keep" && as.some((a) => a.plants === null)) return "all";
+    const plants = as.reduce((s, a) => s + (allocPlants(t, a, lineMap) ?? 0), 0);
+    const tr = traysOf(t, plants);
+    return tr === null ? null : q2(plants / (plantsPerTray(t) || 1));
+  }
+  const cellKey = (t: Lot, r: Row) => `${t.id}|${r.key}`;
+  const shownValue = (t: Lot, r: Row) => {
+    const k = cellKey(t, r);
+    if (k in draft) return draft[k];
+    const v = savedTrays(t, r);
+    return v === null ? "" : v === "all" ? "all" : fmtNum(v);
+  };
+  /** Trays of a lot still free, counting what's typed but not saved. */
+  function traysLeft(t: Lot): number | null {
+    const per = plantsPerTray(t);
+    const total = lotPlants(t);
+    if (!per || total === null) return null;
+    let used = 0;
+    const rowsHere = new Set([...lineRowsAll, ...keepRows].map((r) => r.key));
+    for (const a of t.allocations) {
+      const r: Row | undefined = a.order_line_id ? lineRowsAll.find((x) => x.line.id === a.order_line_id) : keepRows.find((x) => x.kind === "keep" && x.customerId === a.customer_id);
+      if (r && cellKey(t, r) in draft) continue;
+      const pl = allocPlants(t, a, lineMap);
+      if (pl === null) return 0;
+      used += pl / per;
+    }
+    for (const [k, v] of Object.entries(draft)) {
+      const [lot, rk] = k.split("|");
+      if (Number(lot) === t.id && rowsHere.has(rk)) used += Number(v.replace(/,/g, "")) || 0;
+    }
+    return q2(total / per - used);
   }
 
-  async function setCell(t: Lot, c: Col, raw: string, old: string) {
+  /** Trays an order still needs (in trays of the order's own size) and has allotted. */
+  const lineTrays = (l: OrderLine) => {
+    const cells = cellsOf(l.size);
+    const need = unshipped(l);
+    const got = Number(l.plugs_covered);
+    return { cells, needPlugs: need, gotPlugs: got, need: cells ? q2(need / cells) : null, got: cells ? q2(got / cells) : null };
+  };
+
+  async function save(t: Lot, r: Row, raw: string) {
+    const k = cellKey(t, r);
+    const old = (() => { const v = savedTrays(t, r); return v === null ? "" : v === "all" ? "all" : fmtNum(v); })();
     const clean = raw.trim().replace(/,/g, "");
-    if (clean === old.replace(/,/g, "")) return;
+    const drop = () => setDraft((d) => { const n = { ...d }; delete n[k]; return n; });
+    if (clean === old.replace(/,/g, "")) return drop();
     const typed = clean === "" ? 0 : Number(clean);
-    if (!(typed >= 0)) return setError("Type a number, or leave it empty for none.");
-    // Set-aside columns are typed in trays of this lot and stored as plants.
-    const per = c.kind === "keep" ? plantsPerTray(t) : 1;
-    if (!per) return setError(`${t.lot_code}'s tray size isn't a cell count, so it can't be split by trays.`);
-    const v = c.kind === "keep" ? Math.round(typed * per) : typed;
+    if (!(typed >= 0)) { drop(); return setError("Type a number of trays (like 2 or 1.5), or leave it empty for none."); }
+    const per = plantsPerTray(t);
+    if (!per) { drop(); return setError(`${t.lot_code}'s tray size isn't a cell count, so it can't be split by trays.`); }
+    // Orders are stored in plugs, set-asides in plants.
+    const amount = r.kind === "line" ? Math.round((typed * per) / perPlug(r.line, t.method)) : Math.round(typed * per);
     try {
       setError("");
-      const where = c.kind === "line" ? { order_line_id: c.line.id } : { customer_id: c.customerId };
-      await api.setAllocation({ lot_id: t.id, ...where, amount: v, expected_version: t.row_version });
-      onChanged();
+      const where = r.kind === "line" ? { order_line_id: r.line.id } : { customer_id: r.customerId };
+      await api.setAllocation({ lot_id: t.id, ...where, amount, expected_version: t.row_version });
+      await onChanged();
     } catch (e) { setError((e as Error).message); }
+    drop();
   }
 
-  const allottedPlugs = (c: Extract<Col, { kind: "line" }>) => Number(c.line.plugs_covered);
-  const keptTrays = (c: Extract<Col, { kind: "keep" }>) => r1(p.lots.reduce((s, t) => s + (traysOf(t, allocsFor(t, c).reduce((x, a) => x + (num(a.plants) ?? 0), 0)) ?? 0), 0));
-
-  // "Fill earliest orders": the lot's spare plants become plugs for the earliest short orders.
+  // "Fill earliest orders": the lot's free trays go to the earliest orders still short.
   function fillPlan(t: Lot, spare: number) {
     let plants = spare;
-    const plan: { col: Extract<Col, { kind: "line" }>; add: number; current: number }[] = [];
-    for (const c of lineCols) {
+    const plan: { line: OrderLine; add: number; current: number }[] = [];
+    for (const r of lineRowsAll) {
       if (plants < 1) break;
-      const short = unshipped(c.line) - allottedPlugs(c);
+      const short = unshipped(r.line) - Number(r.line.plugs_covered);
       if (short <= 0) continue;
-      const add = Math.min(short, plugsFromPlants(plants, c.line, t.method));
+      const add = Math.min(short, plugsFromPlants(plants, r.line, t.method));
       if (add <= 0) continue;
-      const current = allocsFor(t, c).reduce((s, a) => s + (num(a.plugs) ?? 0), 0);
-      plan.push({ col: c, add, current });
-      plants -= add * perPlug(c.line, t.method);
+      const current = allocsFor(t, r).reduce((s, a) => s + (num(a.plugs) ?? 0), 0);
+      plan.push({ line: r.line, add, current });
+      plants -= add * perPlug(r.line, t.method);
     }
     return plan;
   }
-
   async function fillEarliest(t: Lot, spare: number) {
     try {
       setError("");
-      // Each save hands back the lot's new version, so the next one goes through, but
-      // a change by someone else before the first one stops the whole fill.
       let version = t.row_version;
       for (const x of fillPlan(t, spare)) {
-        version = (await api.setAllocation({ lot_id: t.id, order_line_id: x.col.line.id, amount: x.current + x.add, reason: "Fill earliest orders", expected_version: version })).row_version;
+        version = (await api.setAllocation({ lot_id: t.id, order_line_id: x.line.id, amount: x.current + x.add, reason: "Fill earliest orders", expected_version: version })).row_version;
       }
       onChanged();
     } catch (e) { setError((e as Error).message); }
   }
 
+  const covered = (l: OrderLine) => unshipped(l) <= 0 || Number(l.plugs_covered) >= unshipped(l);
+  const lineRows = lineRowsAll.filter((r) => !hideDone || !covered(r.line) || lots.some((t) => allocsFor(t, r).length));
+  const rows: Row[] = [...lineRows, ...keepRows];
   const addable = lists.customers.filter((c) => !keepIds.includes(c.id));
+
+  // Arrow keys and Enter move between cells, like a spreadsheet.
+  function onKey(e: React.KeyboardEvent<HTMLInputElement>, ri: number, ci: number) {
+    const go = (r: number, c: number) => {
+      const el = document.querySelector<HTMLInputElement>(`input[data-cell="${r}:${c}"]`);
+      if (el) { e.preventDefault(); el.focus(); el.select(); }
+    };
+    if (e.key === "Enter" || e.key === "ArrowDown") go(ri + 1, ci);
+    else if (e.key === "ArrowUp") go(ri - 1, ci);
+    else if (e.key === "ArrowRight" && (e.currentTarget.selectionStart ?? 0) >= e.currentTarget.value.length) go(ri, ci + 1);
+    else if (e.key === "ArrowLeft" && (e.currentTarget.selectionStart ?? 0) === 0) go(ri, ci - 1);
+    else if (e.key === "Escape") { const k = e.currentTarget.dataset.key!; setDraft((d) => { const n = { ...d }; delete n[k]; return n; }); e.currentTarget.blur(); }
+  }
 
   return (
     <>
       <h2 style={{ margin: "0 0 4px" }}>{p.name}</h2>
       <OthersHere item={`allocate:${p.name}`} />
       <p className="muted" style={{ marginTop: 0 }}>
-        Numbers under an order are its plugs. Numbers under a set-aside column are trays of that lot. Spare trays are what's left of each lot after its allotments,
-        allowing for the #/ of each order and expected germination (seed {lists.settings.take_seed_pct ?? 90}%, cuttings {lists.settings.take_cutting_pct ?? 100}% unless
-        set for this plant; 100% once transplanted). Every change goes into the history.
+        Type trays of each lot (quarters are fine: 1.5, 0.25). Arrow keys and Enter move between cells; Esc undoes a cell you're typing in.
+        Seed lots allow for expected germination (seed {lists.settings.take_seed_pct ?? 90}% unless set for this plant), so one tray may cover a little less than a full tray of plugs.
       </p>
       {error && <div className="banner err">{error}</div>}
-      {lots.map((t) => ({ t, s: sparePlants(t, lineMap) })).filter((x) => (x.s ?? 0) < -0.5).map(({ t, s }) => (
+      {lots.map((t) => ({ t, left: traysLeft(t) })).filter((x) => x.left !== null && x.left < -0.05).map(({ t, left }) => (
         <div key={t.id} className="banner err">
-          ⚠ {t.lot_code} has about {fmtNum(traysOf(t, -(s ?? 0)))} trays more allotted than it's expected to have ({fmtNum(traysOf(t, lotPlants(t)))} trays).
-          Lower one of its numbers, or if the lot really has more, fix its trays or per-cell count on the Lots screen.
+          ⚠ {t.lot_code} has {fmtNum(-(left ?? 0))} more {(-(left ?? 0)) === 1 ? "tray" : "trays"} given out than it has. Lower one of its numbers, or if the lot really has more, fix its trays on the Lots screen.
         </div>
       ))}
       {!p.lots.length && <div className="banner info">No lots of this plant are on the floor yet. Add it to a list on To do, or with + New lot.</div>}
+      <div className="bar" style={{ margin: "0 0 8px" }}>
+        <label style={{ flexDirection: "row", alignItems: "center", gap: 6, display: "flex" }}>
+          <input type="checkbox" style={{ width: "auto" }} checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide orders already covered (unless they use one of these lots)
+        </label>
+      </div>
       <div className="pp-wrap">
-        <table className="pp at">
+        <table className="pp at2">
           <thead>
             <tr>
-              <th className="stick">Lot</th>
-              <th>Trays</th>
-              {cols.map((c) => (
-                <th key={c.key} className={c.kind === "keep" ? "keep" : ""}>
-                  {c.title}<br /><span className="muted">{c.sub}</span>
-                  {c.kind === "line" && <><br /><span className="muted">{fmtNum(perPlug(c.line, "seed"))}/plug seed · {fmtNum(perPlug(c.line, "cuttings"))}/plug cut.</span></>}
-                </th>
-              ))}
-              <th>Spare trays</th>
+              <th className="stick">Order</th>
+              <th>Needs</th>
+              <th>Short or extra</th>
+              {lots.map((t) => {
+                const left = traysLeft(t);
+                const total = lotTrays(t);
+                const plan = left !== null && left >= 0.25 && ACTIVE.includes(t.status) ? fillPlan(t, left * (plantsPerTray(t) || 0)) : [];
+                return (
+                  <th key={t.id} className="lothead">
+                    <div className="lt-trays">{fmtNum(total)} <span>× {lotSize(t)}</span></div>
+                    <div className="lt-code">{t.lot_code}{num(t.current_per_cell ?? t.per_cell) && Number(t.current_per_cell ?? t.per_cell) !== 1 ? ` · ${fmtNum(t.current_per_cell ?? t.per_cell)}/cell` : ""}</div>
+                    <div className="lt-sub">{t.status}, {t.method}{t.started_on ? `, ${shortDate(t.started_on)}` : ""}</div>
+                    {Number(t.take_pct) < 100 && <div className="lt-sub" title="Expected germination or rooting">≈ {fmtNum(q2(total * Number(t.take_pct) / 100))} good ({fmtNum(t.take_pct)}%)</div>}
+                    {t.needs_check && <div className="checknote" title={t.check_reason ?? ""}>⚑ check</div>}
+                    <div className={`lt-left ${left === null ? "" : left < -0.05 ? "over" : left >= 0.25 ? "free" : "zero"}`}>
+                      {left === null ? "size?" : left < -0.05 ? `${fmtNum(-left)} over` : `${fmtNum(Math.max(0, left))} left`}
+                    </div>
+                    {plan.length > 0 && (
+                      <button className="btn small" style={{ marginTop: 4 }} title={plan.map((x) => `${x.line.customer} ${shortDate(x.line.target_date)}: +${fmtInt(x.add)} plugs`).join("\n")} onClick={() => fillEarliest(t, left! * (plantsPerTray(t) || 0))}>Fill earliest</button>
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
-            {lots.map((t) => {
-              const spare = sparePlants(t, lineMap);
-              const total = lotPlants(t);
-              const plan = spare !== null && spare >= 1 && ACTIVE.includes(t.status) ? fillPlan(t, spare) : [];
+            {rows.map((r, ri) => {
+              const lt = r.kind === "line" ? lineTrays(r.line) : null;
+              // Trays given to this order, counting typed-but-unsaved cells, in the order's tray size.
+              let gotPlugs = lt?.gotPlugs ?? 0;
+              if (r.kind === "line") for (const t of lots) {
+                const k = cellKey(t, r);
+                if (!(k in draft)) continue;
+                const savedPl = allocsFor(t, r).reduce((s, a) => s + (num(a.plugs) ?? 0), 0);
+                const typedPl = ((Number(draft[k].replace(/,/g, "")) || 0) * (plantsPerTray(t) || 0)) / perPlug(r.line, t.method);
+                gotPlugs += typedPl - savedPl;
+              }
+              const diffPlugs = r.kind === "line" ? gotPlugs - lt!.needPlugs : 0;
+              const diffTrays = lt?.cells ? q2(diffPlugs / lt.cells) : null;
               return (
-                <tr key={t.id}>
+                <tr key={r.key} className={r.kind === "keep" ? "keep" : ""}>
                   <td className="stick">
-                    <b>{t.lot_code}</b> <span className="muted">{t.status}, {t.method ?? "?"}{t.started_on ? `, started ${shortDate(t.started_on)}` : ""}</span>
-                    {t.intended_customer && <div className="muted">Master Records note: {t.intended_customer}</div>}
-                    {t.needs_check && <div className="checknote">⚠ {t.check_reason ?? "Check this lot"}</div>}
+                    {r.kind === "line" ? (
+                      <>
+                        <b>{shortDate(r.line.target_date)}</b> · {r.line.customer}
+                        <div className="muted">{r.line.size}{cellsOf(r.line.size) ? "s" : ""} · {fmtInt(r.line.qty_plugs)} plugs{Number(r.line.shipped_plugs) > 0 ? ` · ${fmtInt(Number(r.line.shipped_plugs))} shipped` : ""}</div>
+                      </>
+                    ) : (
+                      <><b>{r.name}</b><div className="muted">set aside, no specific order</div></>
+                    )}
                   </td>
-                  <td style={{ textAlign: "right" }}>
-                    {fmtNum(lotTrays(t))} × {t.current_size ?? t.upsize_size ?? t.initial_size}{num(t.current_per_cell ?? t.per_cell) && Number(t.current_per_cell ?? t.per_cell) !== 1 ? `, ${fmtNum(t.current_per_cell ?? t.per_cell)} per` : ""}
-                    {total === null ? <div className="muted">size?</div> : Number(t.take_pct) < 100 ? <div className="muted">≈ {fmtNum(traysOf(t, total))} good ({fmtNum(t.take_pct)}%)</div> : null}
+                  <td className="num needs">{lt ? (lt.need !== null ? <><b>{fmtNum(lt.need)}</b> <span className="muted">× {r.kind === "line" ? r.line.size : ""}</span></> : <span title="Not a tray size">{fmtInt(lt.needPlugs)} plugs</span>) : ""}</td>
+                  <td className="num">
+                    {r.kind !== "line" ? "" : lt!.needPlugs <= 0 ? <span className="chip ok">shipped</span>
+                      : Math.abs(diffPlugs) < 0.5 ? <span className="chip ok">covered</span>
+                      : <span className={`chip ${diffPlugs < 0 ? "short" : "grow"}`} title={`${fmtInt(Math.abs(diffPlugs))} plugs`}>
+                          {diffPlugs < 0 ? "short " : "+"}{diffTrays !== null ? `${fmtNum(Math.abs(diffTrays))} ${Math.abs(diffTrays) === 1 ? "tray" : "trays"}` : `${fmtInt(Math.abs(diffPlugs))} plugs`}{diffPlugs > 0 ? " extra" : ""}
+                        </span>}
                   </td>
-                  {cols.map((c) => {
-                    const v = cellValue(t, c);
-                    const used = c.kind === "line" && v ? allocsFor(t, c).reduce((s, a) => s + (allocPlants(t, a, lineMap) ?? 0), 0) : null;
+                  {lots.map((t, ci) => {
+                    const k = cellKey(t, r);
+                    const v = shownValue(t, r);
+                    const swap = r.kind === "line" && v && needsMoveUp(lotSize(t), r.line.size);
                     return (
-                      <td key={c.key} className={`cellin ${c.kind === "keep" ? "keep" : ""}`} title={used ? `Uses about ${fmtNum(traysOf(t, used))} trays of ${t.lot_code}` : undefined}>
-                        <input defaultValue={v} key={v} inputMode="numeric" aria-label={`${c.kind === "line" ? "Plugs" : "Trays"} of ${t.lot_code} for ${c.title} ${c.sub}`}
-                          onBlur={(e) => setCell(t, c, e.target.value, v)}
-                          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
-                        {v && c.kind === "line" && needsMoveUp(lotSize(t), c.line.size) && (
-                          <div className="swap" title={`${t.lot_code} is in ${lotSize(t)}s; it needs transplanting to ${c.line.size}s for this order. It's on To do > Transplanting.`}>{lotSize(t)} → {c.line.size}</div>
-                        )}
+                      <td key={t.id} className={`cellin ${v ? "has" : ""}`}>
+                        <input value={v} inputMode="decimal" data-cell={`${ri}:${ci}`} data-key={k}
+                          aria-label={`Trays of ${t.lot_code} for ${r.kind === "line" ? `${r.line.customer} ${r.line.target_date}` : r.name}`}
+                          disabled={v === "all" || !plantsPerTray(t)}
+                          onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+                          onFocus={(e) => e.target.select()}
+                          onBlur={(e) => save(t, r, e.target.value)}
+                          onKeyDown={(e) => onKey(e, ri, ci)} />
+                        {swap && <div className="swap" title={`${t.lot_code} is in ${lotSize(t)}s; it needs transplanting to ${r.line.size}s for this order. It's on To do > Transplanting.`}>{lotSize(t)} → {r.line.size}</div>}
                       </td>
                     );
                   })}
-                  <td className={`tot ${spare !== null && spare >= 1 ? "spare" : ""} ${spare !== null && spare < -0.5 ? "over" : ""}`}>
-                    {spare === null ? <span className="muted">{total === null ? "" : "kept whole"}</span> : spare < -0.5 ? `${fmtNum(traysOf(t, -spare))} too many` : fmtNum(traysOf(t, Math.max(0, spare)))}
-                    {plan.length > 0 && (
-                      <div><button className="btn small" style={{ marginTop: 4 }} title={plan.map((x) => `${x.col.title} ${x.col.sub}: +${fmtInt(x.add)} plugs`).join("\n")} onClick={() => fillEarliest(t, spare!)}>Fill earliest orders</button></div>
-                    )}
-                  </td>
                 </tr>
               );
             })}
           </tbody>
-          <tfoot>
-            <tr>
-              <td className="stick">Plugs needed</td><td />
-              {cols.map((c) => <td key={c.key} style={{ textAlign: "right" }}>{c.kind === "line" ? fmtInt(c.line.qty_plugs) : ""}{c.kind === "line" && Number(c.line.shipped_plugs) > 0 ? <div className="muted">{fmtInt(Number(c.line.shipped_plugs))} shipped</div> : null}{c.kind === "line" && c.line.trays_needed ? <div className="muted">{fmtNum(c.line.trays_needed)} trays</div> : null}</td>)}
-              <td />
-            </tr>
-            <tr>
-              <td className="stick">Allotted</td><td />
-              {cols.map((c) => <td key={c.key} style={{ textAlign: "right" }}>{c.kind === "line" ? fmtInt(allottedPlugs(c)) : `${fmtNum(keptTrays(c))} trays`}</td>)}
-              <td />
-            </tr>
-            <tr>
-              <td className="stick">Short or extra</td><td />
-              {cols.map((c) => {
-                if (c.kind !== "line") return <td key={c.key} />;
-                const diff = allottedPlugs(c) - unshipped(c.line);
-                return (
-                  <td key={c.key} style={{ textAlign: "right" }}>
-                    {diff < 0 ? <span className="chip short">short {fmtInt(-diff)}</span> : diff > 0 ? <span className="chip grow">+{fmtInt(diff)} extra</span> : <span className="chip ok">exact</span>}
-                  </td>
-                );
-              })}
-              <td />
-            </tr>
-          </tfoot>
         </table>
       </div>
       <div className="bar" style={{ marginTop: 12 }}>
         <label>Set trays aside for a customer, Stock or Orders (no specific order)
-          <select value="" onChange={(e) => e.target.value && setExtraCols([...extraCols, Number(e.target.value)])}>
-            <option value="">Add a column…</option>
+          <select value="" onChange={(e) => e.target.value && setExtraRows([...extraRows, Number(e.target.value)])}>
+            <option value="">Add a row…</option>
             {addable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>

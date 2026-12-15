@@ -197,3 +197,19 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 .tp-orders input.tp-cell { width: 80px; text-align: right; min-height: 28px; padding: 2px 6px; }
 .tp-orders tr.mg td { background: #f1f7ee; }
 .tp-find { margin-top: 8px; }
+.at2 .stick { min-width: 200px; white-space: normal; }
+.at2 th.lothead { vertical-align: top; min-width: 112px; padding: 8px 6px; }
+.at2 .lt-trays { font-size: 22px; font-weight: 800; color: var(--ink); line-height: 1.1; }
+.at2 .lt-trays span { font-size: 13px; font-weight: 600; color: #4a5450; }
+.at2 .lt-code { font-weight: 700; font-size: 12px; margin-top: 2px; }
+.at2 .lt-sub { font-weight: 400; font-size: 11px; color: var(--muted); }
+.at2 .lt-left { margin-top: 5px; border-radius: 12px; padding: 2px 8px; font-weight: 700; font-size: 13px; background: #eceff1; color: #434a52; display: inline-block; }
+.at2 .lt-left.free { background: #e2ecfa; color: #1d4a86; }
+.at2 .lt-left.over { background: #fde8e8; color: #8a1f1f; }
+.at2 td.needs { font-size: 14px; }
+.at2 tr.keep td { background: #f6f3fb; }
+.at2 td.cellin { padding: 3px 4px; text-align: center; }
+.at2 td.cellin input { width: 64px; text-align: center; border: 1px solid #e3e8e4; border-radius: 4px; padding: 6px; background: #fff; font-weight: 700; font-size: 14px; }
+.at2 td.cellin.has input { background: #eef6f0; border-color: #b9d6c1; }
+.at2 td.cellin input:focus { outline: 2px solid var(--green); border-color: var(--green); }
+.at2 .checknote { color: #6b5000; font-size: 11px; }
