@@ -38,7 +38,8 @@ function App() {
     if (work.mode === "seeding" || work.mode === "cuttings") { setTab("lots"); setNewLot((n) => n + 1); }
   }, [work.mode]);
   const transplanting = work.mode === "transplanting";
-  const go = (t: Tab) => { if (transplanting) setWorkMode("normal"); setTab(t); };
+  // Clicking a tab leaves any job (seeding, cuttings, transplanting) and goes back to Everything.
+  const go = (t: Tab) => { if (work.mode !== "normal") setWorkMode("normal"); setTab(t); };
   // A start-by date clicked anywhere opens the Lead times screen with that plant filled in.
   const [leadQuery, setLeadQuery] = useState<LeadQuery | null>(null);
   useEffect(() => startAutoRefresh(), []);
