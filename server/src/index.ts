@@ -7,6 +7,7 @@ import { pool, query } from "./db.ts";
 import { buildWorkbook } from "./export.ts";
 import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./lots.ts";
 import { registerLeadTimeRoutes } from "./leadTimes.ts";
+import { registerShippingRoutes } from "./shipping.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 
@@ -71,6 +72,9 @@ const ORDER_LINES_SQL = `
          CASE WHEN l.size ~ '^[0-9]+$' THEN ROUND(l.qty_plugs::numeric / l.size::int, 2) END AS trays_needed,
          COALESCE((SELECT SUM(a.trays) FROM allocations a WHERE a.order_line_id = l.id), 0) AS trays_covered,
          COALESCE((SELECT SUM(a.plugs) FROM allocations a WHERE a.order_line_id = l.id), 0) AS plugs_covered,
+         -- Plugs already shipped (line_shipments); allotments shrink as plugs ship.
+         COALESCE((SELECT SUM(x.plugs) FROM line_shipments x WHERE x.order_line_id = l.id), 0) AS shipped_plugs,
+         (SELECT MAX(x.shipped_on) FROM line_shipments x WHERE x.order_line_id = l.id) AS last_shipped_on,
          ps.per_seed, ps.per_cutting,
          (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'order_line' AND h.entity_id = l.id) AS changes
   FROM order_lines l
@@ -92,6 +96,10 @@ app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string 
       if (!old) throw Object.assign(new Error("Order line not found"), { statusCode: 404 });
       await checkVersion(db, "order_lines", "order_line", id, (req.body as { expected_version?: number }).expected_version);
       const next = { ...old, ...req.body };
+      // Shipped plugs are locked: the quantity can't go below what already went out.
+      const [{ shipped }] = (await db.query("SELECT COALESCE(SUM(plugs), 0) AS shipped FROM line_shipments WHERE order_line_id = $1", [id])).rows;
+      if ("qty_plugs" in req.body && Number(next.qty_plugs) < Number(shipped))
+        throw Object.assign(new Error(`${Number(shipped).toLocaleString("en-US")} plugs of this line already shipped, so the quantity can't go below that.`), { statusCode: 400 });
       for (const f of ["qty_plugs", "status", "production_notes"] as const) {
         if (f in req.body) await logChange(db, by, "order_line", id, f, old[f], next[f], req.body.reason);
       }
@@ -152,6 +160,7 @@ const LOTS_SQL = `
   ${LOT_JOINS}`;
 
 registerLotRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
+registerShippingRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
 

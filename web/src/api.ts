@@ -16,7 +16,7 @@ export type OrderLine = {
   target_date: string; date_kind: string; date_note: string | null; shipment_status: string;
   plant_id: number | null; plant: string | null; size: string; prop_method: string | null; qty_plugs: number;
   status: string | null; production_notes: string | null; supplier: string | null; supplier_month: string | null;
-  cancelled: boolean; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
+  cancelled: boolean; shipped_plugs: string; last_shipped_on: string | null; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
 };
 
 export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; order_line_id: number | null; customer_id: number | null; label: string };
@@ -102,6 +102,7 @@ export const api = {
   updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
   addStep: (id: number, body: object) => call<{ lot: Lot; transplanted: Lot }>("POST", `/api/lots/${id}/steps`, body),
   undoStep: (id: number, v?: number) => call<Lot>("DELETE", `/api/lots/${id}/steps/last${v ? `?v=${v}` : ""}`),
+  shipOrder: (shipmentId: number, body: object) => call<{ status: string; report: { line: string; plugs: number; lots: string[]; notFromLots: number }[] }>("POST", `/api/shipments/${shipmentId}/ship`, body),
   addEvent: (id: number, body: object) => call<Lot>("POST", `/api/lots/${id}/events`, body),
   removeEvent: (id: number, eventId: number, v?: number) => call<Lot>("DELETE", `/api/lots/${id}/events/${eventId}${v ? `?v=${v}` : ""}`),
   similarLots: (plantId: number, startedOn: string, size: string) =>

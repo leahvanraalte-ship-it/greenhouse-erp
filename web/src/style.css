@@ -163,3 +163,9 @@ kbd { display: inline-block; border: 1px solid #c9d3cc; border-bottom-width: 2px
 .here-chip small { font-weight: 400; opacity: .8; }
 .over-note { color: #8a1f1f; font-weight: 600; font-size: 12px; }
 input.invalid { border-color: #c0392b; }
+.modal.wide { width: min(1100px, 100%); }
+.ship input.shipqty { width: 90px; text-align: right; min-height: 32px; padding: 4px 8px; }
+.ship td.plan { font-size: 12px; }
+.ship .planlot { display: inline-block; margin-right: 10px; white-space: nowrap; font-weight: 600; }
+.ship input[type="checkbox"] { min-height: 0; }
+.ship td { vertical-align: middle; }
