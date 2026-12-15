@@ -11,6 +11,9 @@ import { loadPrefs } from "./prefs.ts";
 import { startAutoRefresh } from "./refresh.ts";
 import { OthersInApp, setScreen, startPresence } from "./presence.tsx";
 import { LeadTimes, type LeadQuery } from "./LeadTimes.tsx";
+import { WorkBar } from "./WorkBar.tsx";
+import { Transplanting } from "./Transplanting.tsx";
+import { setWorkMode, useWork } from "./work.ts";
 
 type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes";
 
@@ -29,6 +32,13 @@ function App() {
     return () => window.removeEventListener("open-allocate", h);
   }, []);
   const [newLot, setNewLot] = useState(0); // "+ New lot" opens Lots with the new-lot row ready
+  // The work bar's job: seeding and cuttings go to the new-lot row, transplanting has its own screen.
+  const work = useWork();
+  useEffect(() => {
+    if (work.mode === "seeding" || work.mode === "cuttings") { setTab("lots"); setNewLot((n) => n + 1); }
+  }, [work.mode]);
+  const transplanting = work.mode === "transplanting";
+  const go = (t: Tab) => { if (transplanting) setWorkMode("normal"); setTab(t); };
   // A start-by date clicked anywhere opens the Lead times screen with that plant filled in.
   const [leadQuery, setLeadQuery] = useState<LeadQuery | null>(null);
   useEffect(() => startAutoRefresh(), []);
@@ -56,13 +66,13 @@ function App() {
       <header className="top">
         <div className="brand">Plugs</div>
         <nav>
-          <button className={`tab ${tab === "orders" ? "on" : ""}`} onClick={() => setTab("orders")}>Orders</button>
-          <button className={`tab ${tab === "grid" ? "on" : ""}`} onClick={() => setTab("grid")}>Plug Program</button>
-          <button className={`tab ${tab === "todo" ? "on" : ""}`} onClick={() => setTab("todo")}>To do</button>
-          <button className={`tab ${tab === "allocate" ? "on" : ""}`} onClick={() => { setAllocPlant(""); setTab("allocate"); }}>Allocate</button>
-          <button className={`tab ${tab === "lots" ? "on" : ""}`} onClick={() => setTab("lots")}>Lots</button>
-          <button className={`tab ${tab === "leadtimes" ? "on" : ""}`} onClick={() => setTab("leadtimes")}>Lead times</button>
-          <button className="tab" onClick={() => { setTab("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
+          <button className={`tab ${!transplanting && tab === "orders" ? "on" : ""}`} onClick={() => go("orders")}>Orders</button>
+          <button className={`tab ${!transplanting && tab === "grid" ? "on" : ""}`} onClick={() => go("grid")}>Plug Program</button>
+          <button className={`tab ${!transplanting && tab === "todo" ? "on" : ""}`} onClick={() => go("todo")}>To do</button>
+          <button className={`tab ${!transplanting && tab === "allocate" ? "on" : ""}`} onClick={() => { setAllocPlant(""); go("allocate"); }}>Allocate</button>
+          <button className={`tab ${!transplanting && tab === "lots" ? "on" : ""}`} onClick={() => go("lots")}>Lots</button>
+          <button className={`tab ${!transplanting && tab === "leadtimes" ? "on" : ""}`} onClick={() => go("leadtimes")}>Lead times</button>
+          <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
         </nav>
         <OthersInApp />
         <label className="who">
@@ -73,15 +83,17 @@ function App() {
           </select>
         </label>
       </header>
+      <WorkBar key={user} />
       <main>
         {error && <div className="banner err">Can't reach the app server: {error}</div>}
         {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
-        {ready && tab === "orders" && <Orders key={user} lists={lists} />}
-        {ready && tab === "grid" && <PlugProgram key={user} lists={lists} />}
-        {ready && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
-        {ready && tab === "allocate" && <Allocate key={`${user}:${allocPlant}`} lists={lists} startPlant={allocPlant} />}
-        {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
-        {ready && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
+        {ready && !transplanting && tab === "orders" && <Orders key={user} lists={lists} />}
+        {ready && !transplanting && tab === "grid" && <PlugProgram key={user} lists={lists} />}
+        {ready && !transplanting && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
+        {ready && !transplanting && tab === "allocate" && <Allocate key={`${user}:${allocPlant}`} lists={lists} startPlant={allocPlant} />}
+        {ready && !transplanting && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
+        {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
+        {ready && transplanting && <Transplanting key={user} lists={lists} />}
       </main>
     </>
   );

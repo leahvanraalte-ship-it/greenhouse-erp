@@ -2,8 +2,9 @@
 // Enter or Tab moves to the next box, Ctrl+Enter saves from anywhere, Ctrl+D copies the
 // box's value from the last lot entered, Esc clears the row.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmtDate, fmtNum, num, today, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { api, fmtDate, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
+import { useWork, workDate, workMode } from "./work.ts";
 
 export const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -35,7 +36,7 @@ type Row = {
   trays: string; perCell: string; location: string; forWho: string; notes: string;
 };
 const FIELDS: (keyof Row)[] = ["plant", "started", "method", "supplier", "arrival", "size", "trays", "perCell", "location", "forWho", "notes"];
-const blankRow = (): Row => ({ plant: "", started: today(), method: "seed", supplier: "", arrival: "", size: "128", trays: "", perCell: "", location: "", forWho: "", notes: "" });
+const blankRow = (): Row => ({ plant: "", started: workDate(), method: workMode() === "cuttings" ? "cuttings" : "seed", supplier: "", arrival: "", size: "128", trays: "", perCell: "", location: "", forWho: "", notes: "" });
 
 export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
   lists: Lists; lines: OrderLine[]; lastLot: Lot | null; focusSignal: number; onSaved: (lot: Lot) => void;
@@ -61,6 +62,13 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
     if (i === fieldsNow.length - 1) save(); else focus(fieldsNow[i + 1]);
   };
   useEffect(() => { if (focusSignal) focus("plant"); }, [focusSignal]);
+  // The work bar's date and job set the row's start date and method.
+  const work = useWork();
+  useEffect(() => { setRow((r) => ({ ...r, started: work.date })); }, [work.date]);
+  useEffect(() => {
+    if (work.mode === "seeding") { setRow((r) => ({ ...r, method: "seed", size: r.method === "seed" ? r.size : "128", arrival: "" })); setTimeout(() => focus("plant"), 0); }
+    if (work.mode === "cuttings") { setRow((r) => ({ ...r, method: "cuttings" })); setTimeout(() => focus("plant"), 0); }
+  }, [work.mode]);
 
   const suggestedPer = perPlug(lists, plant?.id, row.size, row.method);
 

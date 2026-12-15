@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, today, type Lot, type OrderLine } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
 import { Modal } from "./parts.tsx";
+import { workDate } from "./work.ts";
 
 const cellsOf = (size: string | null | undefined) => (size && /^\d+$/.test(size) ? Number(size) : null);
 
@@ -53,7 +54,7 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
   const shippable = open.filter((l) => remaining(l) > 0);
   const anyShipped = open.some((l) => Number(l.shipped_plugs) > 0);
   const fillAll = () => Object.fromEntries(shippable.map((l) => [l.id, String(remaining(l))]));
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(workDate);
   const [everything, setEverything] = useState(true);
   const [qty, setQty] = useState<Record<number, string>>(fillAll);
   const [notes, setNotes] = useState("");
