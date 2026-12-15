@@ -170,3 +170,4 @@ input.invalid { border-color: #c0392b; }
 .ship input[type="checkbox"] { min-height: 0; }
 .ship td { vertical-align: middle; }
 .swap { font-size: 11px; color: #7f420c; background: #fce8d4; border-radius: 6px; padding: 0 4px; margin-top: 2px; text-align: center; white-space: nowrap; }
+.ship-all { font-weight: 700 !important; color: var(--ink) !important; font-size: 13px !important; }
