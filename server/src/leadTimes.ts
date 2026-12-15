@@ -10,6 +10,7 @@ import {
 export type LoadedRecord = LeadRecord & { ref: string; plantId: number | null; leaveOutReason: string | null; lotCode?: string };
 
 const SPECIES_FALLBACK = "UNSPECIFIED";
+export const FLEX_PLANNED_AS = "38";
 
 /** Every record, with excluded ones marked. A lot already in the history (same RecordHash) is skipped. */
 export async function loadLeadRecords(): Promise<LoadedRecord[]> {
@@ -95,10 +96,12 @@ export function registerLeadTimeRoutes(app: FastifyInstance, who: (req: FastifyR
     for (const l of lines) {
       const parts = parsePlantName(l.plant);
       if (!parts || !l.target_date) continue;
+      // Millgrove FLEX has no size rank, so it is planned as 38s, the slowest size (Leah, Dec 15).
+      const size = String(l.size).toUpperCase() === "FLEX" ? FLEX_PLANNED_AS : l.size;
       out[l.id] = methodsForProp(l.prop_method).map((method) => {
-        const k = `${l.plant}|${method}|${l.size}`;
+        const k = `${l.plant}|${method}|${size}`;
         let m = models.get(k);
-        if (!m) models.set(k, (m = monthlyModels(recs, parts, method, l.size, s)));
+        if (!m) models.set(k, (m = monthlyModels(recs, parts, method, size, s)));
         const r = reversePlan(m, l.target_date);
         return { method, lastStart: r.lastStart, working: r.working, grade: r.grade, calc: r.method, month: r.month };
       });

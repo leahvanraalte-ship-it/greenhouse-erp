@@ -43,7 +43,7 @@ export function StartByChips({ list, quiet, line }: { list: LineStartBy[] | unde
         const cls = quiet ? "none" : st === "late" ? "bad" : st === "soon" ? "warn" : "none";
         return (
           <span key={x.method} className={`chip ${cls}`} style={{ whiteSpace: "nowrap", cursor: line ? "pointer" : undefined }}
-            onClick={line ? (e) => { e.stopPropagation(); openLeadTime({ plant: line.plant, method: x.method, size: line.size, need_by: line.target_date }); } : undefined}
+            onClick={line ? (e) => { e.stopPropagation(); openLeadTime({ plant: line.plant, method: x.method, size: line.size.toUpperCase() === "FLEX" ? "38" : line.size, need_by: line.target_date }); } : undefined}
             title={`${x.method}: start by ${fmtDate(x.lastStart)}. Working lead time ${x.working} days, grade ${x.grade} (${x.calc}).${line ? " Click to see how." : ""}`}>
             {many ? `${METHOD_WORD[x.method] ?? x.method} ` : ""}{fmtDate(x.lastStart).replace(/, \d{4}$/, "")} <small>{x.grade}</small>
           </span>
