@@ -171,3 +171,9 @@ input.invalid { border-color: #c0392b; }
 .ship td { vertical-align: middle; }
 .swap { font-size: 11px; color: #7f420c; background: #fce8d4; border-radius: 6px; padding: 0 4px; margin-top: 2px; text-align: center; white-space: nowrap; }
 .ship-all { font-weight: 700 !important; color: var(--ink) !important; font-size: 13px !important; }
+.bulk-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #fff7e0; border: 1px solid #f0d48a; border-radius: 8px; padding: 8px 12px; margin: 8px 0; position: sticky; top: 0; z-index: 3; }
+.bulk-bar kbd { font-size: 11px; margin-right: 3px; }
+th.mark, td.mark { width: 26px; text-align: center; padding-left: 6px; padding-right: 0; }
+tr.marked td { background: #fff3cf; }
+tr.marked.sel td { background: #ffe9a8; }
+th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding: 0; margin: 0; vertical-align: middle; }
