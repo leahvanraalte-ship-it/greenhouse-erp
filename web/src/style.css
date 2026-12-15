@@ -246,3 +246,30 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 }
 .spray-mix-row input:read-only { background: transparent; border-color: transparent; }
 .reentry-note { margin-top: 4px; font-size: 12px; font-weight: 600; color: #6b5000; background: #fff1c2; border-radius: 6px; padding: 2px 6px; }
+
+/* Reports */
+.report-tabs { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.range-bar { align-items: end; }
+.range-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tile { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.tile-num { font-size: 28px; font-weight: 700; color: var(--ink); }
+.tile-label { font-weight: 600; color: #3b4541; }
+.report-card { margin-bottom: 14px; }
+.report-card h3 { margin: 0 0 8px; font-size: 16px; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 14px; }
+.chart { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .bar { fill: var(--green); }
+.chart .bar.on { fill: var(--green-dark); }
+.chart .grid-line { stroke: #e8ece7; stroke-width: 1; }
+.chart .axis-text { font-size: 11px; fill: var(--muted); }
+.chart-tip { position: absolute; top: 0; transform: translateX(-50%); background: var(--ink); color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.hbars { display: flex; flex-direction: column; gap: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(140px, 40%) 1fr 48px; gap: 8px; align-items: center; font-size: 13px; }
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 12px; }
+.hbar-fill { display: block; height: 100%; min-width: 2px; background: var(--green); border-radius: 0 4px 4px 0; }
+.hbar:hover .hbar-fill { background: var(--green-dark); }
+.hbar-num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+@media print { .range-pills .btn:not(.primary) { display: none; } .report-grid { display: block; } }
