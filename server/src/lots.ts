@@ -144,7 +144,7 @@ export type EventBody = {
 };
 
 /** Adds one tray log line (shipped, dumped, potted up, moved, counted, other). */
-export async function addEvent(db: Client, h: Pick<Helpers, "logChange">, by: string, lotId: number, b: EventBody) {
+export async function addEvent(db: Client, h: Pick<Helpers, "logChange">, by: string, lotId: number, b: EventBody, lineShipmentId: number | null = null) {
   if (!b.happened_on) throw bad("Pick the date.");
   if (!(EVENT_KINDS as readonly string[]).includes(b.kind)) throw bad("Pick what happened.");
   const now = await lotNow(db, lotId);
@@ -162,9 +162,9 @@ export async function addEvent(db: Client, h: Pick<Helpers, "logChange">, by: st
     change = trays; // +2 found, -1 lost
   }
   await db.query(
-    `INSERT INTO lot_events (lot_id, happened_on, kind, stage, trays, trays_change, location_id, order_line_id, notes, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [lotId, b.happened_on, b.kind, now.stage, trays, change, b.location_id || null, b.order_line_id || null, b.notes || null, by]);
+    `INSERT INTO lot_events (lot_id, happened_on, kind, stage, trays, trays_change, location_id, order_line_id, notes, created_by, line_shipment_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [lotId, b.happened_on, b.kind, now.stage, trays, change, b.location_id || null, b.order_line_id || null, b.notes || null, by, lineShipmentId]);
   if (b.location_id) {
     await h.logChange(db, by, "lot", lotId, "location_id", now.location_id, b.location_id, b.notes);
     await db.query("UPDATE lots SET location_id = $2 WHERE id = $1", [lotId, b.location_id]);

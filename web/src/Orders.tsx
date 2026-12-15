@@ -4,11 +4,15 @@ import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartB
 import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
 import { History, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
-import { useAutoRefresh, useFollow } from "./refresh.ts";
+import { refreshNow, useAutoRefresh, useFollow } from "./refresh.ts";
+import { ShipOrder } from "./ShipOrder.tsx";
 
 function coverage(l: OrderLine) {
   const need = l.qty_plugs;
-  const have = num(l.plugs_covered) ?? 0;
+  const shipped = num(l.shipped_plugs) ?? 0;
+  if (need > 0 && shipped >= need) return { cls: "ok", text: `Shipped ${fmtDate(l.last_shipped_on)}`, key: "covered" };
+  // Plugs already shipped count as covered; allotments shrink as plugs ship.
+  const have = (num(l.plugs_covered) ?? 0) + shipped;
   if (have >= need && need > 0) return { cls: "ok", text: `Covered: ${fmtNum(have)} of ${fmtNum(need)} plugs`, key: "covered" };
   if (have > 0) return { cls: "short", text: `Short: ${fmtNum(have)} of ${fmtNum(need)} plugs`, key: "short" };
   return { cls: "none", text: `Not allotted: 0 of ${fmtNum(need)} plugs`, key: "none" };
@@ -30,6 +34,8 @@ export function Orders({ lists }: { lists: Lists }) {
   const [editing, setEditing] = useState<OrderLine | null>(null);
   const [editShip, setEditShip] = useState<OrderLine | null>(null);
   const [hist, setHist] = useState<OrderLine | null>(null);
+  const [shipping, setShipping] = useState<number | null>(null); // shipment id
+  const [flash, setFlash] = useState("");
 
   const [startBy, setStartBy] = useState<Record<number, LineStartBy[]>>({});
   const [startFilter, setStartFilter] = usePref("orders", "startBy", "");
@@ -86,6 +92,7 @@ export function Orders({ lists }: { lists: Lists }) {
       <h1>Orders</h1>
       <p className="sub">Each line shows whether lots are growing to cover it. {lines && `${shown.length} lines, ${totalPlugs.toLocaleString("en-US")} plugs shown.`}</p>
       {error && <div className="banner err">{error}</div>}
+      {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
         <label>Group by
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
@@ -130,7 +137,7 @@ export function Orders({ lists }: { lists: Lists }) {
           <table className="t">
             <thead>
               <tr>
-                <th>{byVariety ? "Ships · Customer" : "Plant"}</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
+                <th>{byVariety ? "Ships · Customer" : "Plant"}</th><th className="num">Size</th><th>Prop</th><th className="num" title="Plugs shipped so far">Shipped</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
                 <th>Allotted from lots</th><th>Notes</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th></th>
               </tr>
             </thead>
@@ -141,7 +148,7 @@ export function Orders({ lists }: { lists: Lists }) {
                 <tbody key={byVariety ? `v-${s.plant}` : s.shipment_id}>
                   {byVariety ? (
                   <tr className="group">
-                    <td colSpan={10}>
+                    <td colSpan={11}>
                       {s.plant ?? "(plant not matched)"}{" "}
                       <span className="muted">
                         · {g.length} lines · {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
@@ -150,14 +157,19 @@ export function Orders({ lists }: { lists: Lists }) {
                   </tr>
                   ) : (
                   <tr className="group">
-                    <td colSpan={10}>
+                    <td colSpan={11}>
                       {s.customer} · {fmtDate(s.target_date)}{" "}
                       <span className="muted">
                         {DATE_KINDS[s.date_kind]}{s.date_note ? ` (${s.date_note})` : ""} · {g.length} lines ·{" "}
                         {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
                         {loose > 0 && ` · ${loose} lots for ${s.customer} with trays not linked to a line (extras or to check)`}
                       </span>{" "}
-                      <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>
+                      <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>{" "}
+                      {s.shipment_status !== "cancelled" && g.some((l) => !l.cancelled && Number(l.shipped_plugs) < l.qty_plugs) && (
+                        <button className="btn small primary" onClick={() => setShipping(s.shipment_id)}>{s.shipment_status === "in progress" ? "Ship more" : "Ship this order"}</button>
+                      )}
+                      {s.shipment_status === "shipped" && <span className="chip ok">✓ shipped</span>}
+                      {s.shipment_status === "in progress" && <span className="chip short">partly shipped</span>}
                     </td>
                   </tr>
                   )}
@@ -170,7 +182,8 @@ export function Orders({ lists }: { lists: Lists }) {
                           : l.plant}</td>
                         <td className="num">{l.size}</td>
                         <td>{l.prop_method}</td>
-                        <td className="num">{l.qty_plugs.toLocaleString("en-US")}</td>
+                        <td className="num" title={l.last_shipped_on ? `Last shipped ${fmtDate(l.last_shipped_on)}` : ""}>{Number(l.shipped_plugs) > 0 ? <b>{fmtNum(l.shipped_plugs)}</b> : ""}</td>
+                        <td className="num">{l.qty_plugs.toLocaleString("en-US")}{Number(l.shipped_plugs) > 0 && <span title="Shipped plugs are locked"> 🔒</span>}</td>
                         <td>{l.status}</td>
                         <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
                         <td><span className={`chip ${c.cls}`}>{c.text}</span></td>
@@ -193,6 +206,8 @@ export function Orders({ lists }: { lists: Lists }) {
       )}
       {editing && <EditLine line={lines?.find((x) => x.id === editing.id) ?? editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {editShip && <EditShipment line={lines?.find((x) => x.id === editShip.id) ?? editShip} onClose={() => setEditShip(null)} onSaved={() => { setEditShip(null); load(); }} />}
+      {shipping !== null && <ShipOrder lines={(lines ?? []).filter((l) => l.shipment_id === shipping)} lots={lots}
+        onClose={() => setShipping(null)} onSaved={(msg) => { setShipping(null); setFlash(msg); load(); refreshNow(); }} />}
       {hist && <History entity="order_line" id={hist.id} title={`${hist.customer}, ${hist.plant}`} onClose={() => setHist(null)} />}
     </>
   );

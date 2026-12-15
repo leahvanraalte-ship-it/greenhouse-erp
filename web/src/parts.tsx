@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { api, fmtDate, type HistoryRow, type Lot } from "./api.ts";
 
 /** item ("order_line:12", "lot:5" ...) shows who else has the same record open. */
-export function Modal({ title, onClose, children, item }: { title: string; onClose: () => void; children: ReactNode; item?: string }) {
+export function Modal({ title, onClose, children, item, wide }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
@@ -13,7 +13,7 @@ export function Modal({ title, onClose, children, item }: { title: string; onClo
   }, [onClose]);
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {item && <OthersHere item={item} />}
         {children}
