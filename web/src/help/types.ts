@@ -14,7 +14,7 @@
 export type GuideId =
   | "start" | "workbar" | "orders" | "newOrder" | "ship" | "grid" | "todo" | "allocate" | "lots" | "newLot"
   | "transplant" | "logTrays" | "transplanting" | "leadtimes" | "names" | "fixNames" | "spray" | "sprayProducts"
-  | "reports" | "seasons" | "closeSeason" | "users" | "words";
+  | "reports" | "seasons" | "closeSeason" | "inventory" | "users" | "words";
 
 /** Words that can be underlined anywhere in the app. */
 export type TermId =
@@ -22,7 +22,7 @@ export type TermId =
   | "grownFor" | "startBy" | "leadTime" | "grade" | "saleable" | "transplant" | "take" | "workDate" | "job" | "plugSeason"
   | "carryOver" | "closedSeason" | "trayLog" | "millgrove" | "flex" | "seedsPer" | "lotStatus" | "check" | "dateType"
   | "marked" | "combine" | "split" | "history" | "inventory" | "rotation" | "pcp" | "reEntry" | "licensed"
-  | "acceptedName" | "otherNames" | "merge" | "role" | "permission" | "overAllotted" | "extras" | "location";
+  | "acceptedName" | "otherNames" | "merge" | "role" | "permission" | "overAllotted" | "extras" | "location" | "stockPlants";
 
 /** Small "?" pop-ups next to a box or heading. */
 export type TipId =

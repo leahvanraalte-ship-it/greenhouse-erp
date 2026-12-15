@@ -145,7 +145,7 @@ function App() {
         {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
         {ready && !transplanting && tab === "spray" && <Spray key={user} lists={lists} />}
         {ready && !transplanting && tab === "reports" && <Reports key={user} lists={lists} />}
-        {ready && !transplanting && tab === "seasons" && <Seasons key={user} />}
+        {ready && !transplanting && tab === "seasons" && <Seasons key={user} lists={lists} />}
         {ready && !transplanting && tab === "users" && <Users />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
         {ready && !allowed.length && <div className="banner info">Your account doesn't have any screens switched on yet. Ask Leah.</div>}

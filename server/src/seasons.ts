@@ -6,7 +6,6 @@ import ExcelJS from "exceljs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pool, query } from "./db.ts";
-import { addEvent } from "./lots.ts";
 
 type Client = { query: typeof pool.query };
 type Deps = {
@@ -37,7 +36,7 @@ const LINES_SQL = `
   LEFT JOIN plants p ON p.id = l.plant_id
   WHERE c.kind <> 'marker'`;
 
-const FINISHED_LOT = ["shipped", "dumped", "potted up", "closed"];
+export const FINISHED_LOT = ["shipped", "dumped", "potted up", "stock plants", "closed"];
 
 export function registerSeasonRoutes(app: FastifyInstance, { who, logChange, inTransaction, lotsSql }: Deps) {
   async function looseEnds(y: number) {
@@ -45,16 +44,19 @@ export function registerSeasonRoutes(app: FastifyInstance, { who, logChange, inT
     const lines = (await query(`${LINES_SQL} AND s.target_date BETWEEN $1 AND $2 AND NOT l.cancelled
                                  AND line_shipped(l.id) < l.qty_plugs ORDER BY s.target_date, c.name, plant`, [from, to]));
     // Lots of this season still on the floor, plus any counted for this season's inventory (even if now at 0).
-    const lots = (await query(`SELECT x.*, sc.trays_before, sc.trays_counted, sc.counted_by, sc.counted_on
-                               FROM (${lotsSql}) x LEFT JOIN season_counts sc ON sc.lot_id = x.id AND sc.start_year = $1
+    // Counts come from this season's inventories (end of season, winter …); the latest count wins.
+    const lots = (await query(`SELECT x.*, sc.trays_before, sc.trays_counted, sc.counted_by, sc.counted_on, sc.inventory
+                               FROM (${lotsSql}) x
+                               LEFT JOIN LATERAL (SELECT c.*, i.name AS inventory FROM inventory_counts c JOIN inventories i ON i.id = c.inventory_id
+                                                  WHERE c.lot_id = x.id AND i.start_year = $1 ORDER BY c.counted_on DESC, c.id DESC LIMIT 1) sc ON true
                                WHERE x.id IN (SELECT id FROM lots WHERE season_start_year(lot_season_date(id)) = $1
-                                                AND status NOT IN ('shipped', 'dumped', 'potted up', 'closed'))
+                                                AND status IN ('growing', 'saleable'))
                                   OR sc.id IS NOT NULL
                                ORDER BY x.plant, x.lot_code`, [y]))
       .map((l: any) => ({ id: l.id, lot_code: l.lot_code, plant: l.plant, status: l.status, size: l.current_size, trays: Number(l.current_trays ?? 0),
         location: l.location ?? null, started_on: l.started_on,
         count: l.trays_counted === null || l.trays_counted === undefined ? null
-          : { before: Number(l.trays_before), counted: Number(l.trays_counted), by: l.counted_by, on: l.counted_on } }));
+          : { before: Number(l.trays_before), counted: Number(l.trays_counted), by: l.counted_by, on: l.counted_on, inventory: l.inventory } }));
     const tasks = await query(`SELECT t.id, t.kind, t.planned_for, p.name AS plant, t.size, t.trays::float FROM tasks t JOIN plants p ON p.id = t.plant_id
                                WHERE t.status = 'planned' AND t.planned_for BETWEEN $1 AND $2 ORDER BY t.planned_for`, [from, to]);
     return { lines, lots, tasks };
@@ -77,7 +79,7 @@ export function registerSeasonRoutes(app: FastifyInstance, { who, logChange, inT
         (SELECT COUNT(*) FROM order_lines l JOIN shipments s ON s.id = l.shipment_id
            WHERE season_start_year(s.target_date) = y AND NOT l.cancelled AND line_shipped(l.id) < l.qty_plugs)::int AS open_lines,
         (SELECT COUNT(*) FROM lots WHERE season_start_year(lot_season_date(id)) = y)::int AS lots,
-        (SELECT COUNT(*) FROM lots WHERE season_start_year(lot_season_date(id)) = y AND status NOT IN ('shipped','dumped','potted up','closed'))::int AS open_lots,
+        (SELECT COUNT(*) FROM lots WHERE season_start_year(lot_season_date(id)) = y AND status IN ('growing','saleable'))::int AS open_lots,
         ps.closed_at, ps.closed_by, ps.notes
       FROM (SELECT DISTINCT y FROM d WHERE y IS NOT NULL) yy
       LEFT JOIN plug_seasons ps ON ps.start_year = yy.y
@@ -97,37 +99,6 @@ export function registerSeasonRoutes(app: FastifyInstance, { who, logChange, inT
     return r?.summary ?? null;
   });
 
-  // Inventory before closing: the growers count the trays left of each lot; the count goes in the lot's tray log.
-  app.post<{ Params: { year: string }; Body: { lot_id: number; trays: number | string; counted_on?: string } }>("/api/seasons/:year/count", async (req) => {
-    const y = yearParam(req.params.year);
-    const by = who(req);
-    const trays = Number(req.body?.trays);
-    if (req.body?.trays === "" || req.body?.trays === null || !(trays >= 0)) throw bad("Enter the trays counted (0 if none are left).");
-    const lotId = Number(req.body?.lot_id);
-    const on = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.counted_on ?? "") ? req.body.counted_on! : torontoToday();
-    return inTransaction(async (db) => {
-      const { rows: [closed] } = await db.query("SELECT 1 FROM plug_seasons WHERE start_year = $1 AND closed_at IS NOT NULL", [y]);
-      if (closed) throw bad(`${seasonLabel(y)} is already closed.`, 409);
-      await db.query("SELECT id FROM lots WHERE id = $1 FOR UPDATE", [lotId]);
-      const { rows: [lot] } = await db.query(`SELECT x.current_trays::float AS trays, x.status, x.lot_code FROM (${lotsSql}) x WHERE x.id = $1`, [lotId]);
-      if (!lot) throw bad("Lot not found", 404);
-      const { rows: [prev] } = await db.query("SELECT trays_before FROM season_counts WHERE start_year = $1 AND lot_id = $2", [y, lotId]);
-      const before = prev ? Number(prev.trays_before) : Number(lot.trays ?? 0);
-      await addEvent(db, { logChange }, by, lotId, { kind: "counted", happened_on: on, trays, notes: `Inventory count to close ${seasonLabel(y)}` } as any);
-      const { rows: [ev] } = await db.query("SELECT id FROM lot_events WHERE lot_id = $1 ORDER BY id DESC LIMIT 1", [lotId]);
-      // Nothing left on the floor: the lot is finished.
-      if (trays === 0 && !FINISHED_LOT.includes(lot.status)) {
-        await db.query("UPDATE lots SET status = 'closed' WHERE id = $1", [lotId]);
-        await logChange(db, by, "lot", lotId, "status", lot.status, "closed", `Counted 0 trays to close ${seasonLabel(y)}`);
-      }
-      await db.query(`INSERT INTO season_counts (start_year, lot_id, counted_on, trays_before, trays_counted, lot_event_id, counted_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7)
-                      ON CONFLICT (start_year, lot_id) DO UPDATE SET counted_on = $3, trays_counted = $5, lot_event_id = $6, counted_by = $7, counted_at = now()`,
-        [y, lotId, on, before, trays, ev?.id ?? null, by]);
-      return { ok: true, lot_code: lot.lot_code, before, counted: trays };
-    });
-  });
-
   app.post<{ Params: { year: string }; Body: { notes?: string; without_full_count?: boolean } }>("/api/seasons/:year/close", async (req) => {
     const y = yearParam(req.params.year);
     const by = who(req);
@@ -135,7 +106,7 @@ export function registerSeasonRoutes(app: FastifyInstance, { who, logChange, inT
     if (end >= torontoToday()) throw bad(`The ${seasonLabel(y)} season runs until ${end}. It can be closed once it's over.`);
     const pending = (await looseEnds(y)).lots.filter((l) => !l.count).length;
     if (pending && !req.body?.without_full_count)
-      throw bad(`${pending} lot${pending === 1 ? " hasn't" : "s haven't"} been counted yet. Take the inventory first, or choose to close without a full count.`, 409);
+      throw bad(`${pending} lot${pending === 1 ? " hasn't" : "s haven't"} been counted yet. Take the winter inventory first, or choose to close without a full count.`, 409);
     const out = await inTransaction(async (db) => {
       const { rows: [cur] } = await db.query("SELECT closed_at FROM plug_seasons WHERE start_year = $1 FOR UPDATE", [y]);
       if (cur?.closed_at) throw bad(`${seasonLabel(y)} is already closed.`, 409);
@@ -232,11 +203,12 @@ export function registerSeasonRoutes(app: FastifyInstance, { who, logChange, inT
                                FROM tasks t JOIN plants p ON p.id = t.plant_id WHERE t.planned_for BETWEEN $1 AND $2 ORDER BY t.planned_for`, [from, to]);
     sheet("To do", [["Planned for", "planned_for", 12], ["List", "kind", 12], ["Status", "status", 10], ["Plant", "plant", 34], ["Size", "size", 8], ["Trays", "trays"], ["Done by", "done_by"], ["Notes", "notes", 30]],
       tasks.map((t: any) => ({ ...t, planned_for: day(t.planned_for) })));
-    const counts = await query(`SELECT sc.counted_on, l.lot_code, p.name AS plant, sc.trays_before::float, sc.trays_counted::float,
+    const counts = await query(`SELECT i.name AS inventory, sc.counted_on, l.lot_code, p.name AS plant, sc.trays_before::float, sc.trays_counted::float,
                                        (sc.trays_counted - sc.trays_before)::float AS difference, sc.counted_by
-                                FROM season_counts sc JOIN lots l ON l.id = sc.lot_id LEFT JOIN plants p ON p.id = l.plant_id
-                                WHERE sc.start_year = $1 ORDER BY p.name, l.lot_code`, [y]);
-    sheet("Inventory count", [["Counted", "counted_on", 12], ["Lot", "lot_code", 9], ["Plant", "plant", 34], ["Trays in the app", "trays_before", 15],
+                                FROM inventory_counts sc JOIN inventories i ON i.id = sc.inventory_id JOIN lots l ON l.id = sc.lot_id
+                                LEFT JOIN plants p ON p.id = l.plant_id
+                                WHERE i.start_year = $1 ORDER BY i.started_on, p.name, l.lot_code`, [y]);
+    sheet("Inventory counts", [["Inventory", "inventory", 24], ["Counted", "counted_on", 12], ["Lot", "lot_code", 9], ["Plant", "plant", 34], ["Trays in the app", "trays_before", 15],
       ["Trays counted", "trays_counted", 14], ["Difference", "difference", 11], ["Counted by", "counted_by", 14]],
       counts.map((c: any) => ({ ...c, counted_on: day(c.counted_on) })));
     return Buffer.from(await wb.xlsx.writeBuffer());

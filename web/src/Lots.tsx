@@ -17,8 +17,8 @@ import { sparePlants } from "./plants.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { NewLotRow, locationOptions, perPlug, sizeOptions } from "./NewLot.tsx";
 
-const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "closed"];
-const CLOSED = ["shipped", "dumped", "potted up", "closed"];
+const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "stock plants", "closed"];
+const CLOSED = ["shipped", "dumped", "potted up", "stock plants", "closed"];
 const statusChip = (s: string) => (s === "saleable" ? "ok" : s === "growing" ? "grow" : "none");
 const short = (d: string | null | undefined) => (d ? fmtDate(d).replace(/, \d{4}$/, "") : "");
 
@@ -310,7 +310,7 @@ function startCount(l: Lot): string {
 const trays = (n: number | string | null) => `${fmtNum(n)} ${Number(n) === 1 ? "tray" : "trays"}`;
 
 const KIND_TEXT: Record<string, string> = {
-  shipped: "Shipped", dumped: "Dumped", "potted up": "Potted up", moved: "Moved", counted: "Counted", "split off": "Transplanted", other: "Other",
+  shipped: "Shipped", dumped: "Dumped", "potted up": "Potted up", "stock plants": "Became stock plants", moved: "Moved", counted: "Counted", "split off": "Transplanted", other: "Other",
 };
 
 function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setError }: {
@@ -540,6 +540,7 @@ const LOG_KINDS: Option[] = [
   { value: "shipped", label: "Shipped", keys: "s" },
   { value: "dumped", label: "Dumped", keys: "d" },
   { value: "potted up", label: "Potted up", keys: "p" },
+  { value: "stock plants", label: "Became stock plants", keys: "k" },
   { value: "moved", label: "Moved to another place", keys: "m" },
   { value: "counted", label: "Counted: set trays left", keys: "c" },
   { value: "other", label: "Other (+ or − trays)", keys: "o" },

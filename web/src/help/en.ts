@@ -72,6 +72,7 @@ export const en: HelpText = {
     permission: { word: "permission", means: "Whether a role can change something (Edit), only look at it (View), or not see it at all (None)." },
     overAllotted: { word: "over-allotted", means: "More trays given to orders than the lot has (or is expected to give). Lower one of the numbers on Allocate, or fix the lot's trays." },
     extras: { word: "extras", means: "Trays grown on purpose beyond what's ordered, for safety or for later sale." },
+    stockPlants: { word: "stock plants", means: "Plugs kept to grow on as mother plants (for cuttings or divisions). They leave plug inventory." },
     location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
   },
 
@@ -109,7 +110,7 @@ export const en: HelpText = {
     permissionsLevels: { text: "**Edit** can see and change it. **View** can only look. **None** hides it. Single actions are **Yes** or **No**. The Owner always has everything.", guide: "users" },
     newLotRow: { text: "Fill one row per lot, like a spreadsheet. Pick boxes let you type a few letters. Enter moves to the next box.", guide: "newLot" },
     transplantPart: { text: "Using only some of the trays? The trays you move up become a new lot (split off) and the rest stay where they are.", guide: "transplant" },
-    logTraysKinds: { text: "Type the first letter: **s** shipped, **d** dumped, **p** potted up, **m** moved, **c** counted.", guide: "logTrays" },
+    logTraysKinds: { text: "Type the first letter: **s** shipped, **d** dumped, **p** potted up, **k** [[stockPlants|stock plants]], **m** moved, **c** counted.", guide: "logTrays" },
   },
 
   // ---------------------------------------------------------------------------------------------
@@ -463,13 +464,13 @@ export const en: HelpText = {
       sections: [
         { heading: "Kinds of entry", body: [
           "**Shipped**: trays that went to a customer (most shipping is done from Orders with Ship this order).",
-          "**Dumped**: thrown out. **Potted up**: moved into pots, so no longer plugs.",
+          "**Dumped**: thrown out. **Potted up**: moved into pots, so no longer plugs. **Stock plants**: kept as [[stockPlants|stock plants]], so no longer plug inventory.",
           "**Moved**: to another house or bench. **Counted**: you counted the trays, and the lot is set to your count.",
           "When a lot reaches 0 trays it's marked shipped, dumped or potted up by itself.",
         ] },
       ],
       keys: [
-        { keys: "s, d, p, m, c", does: "Shipped, Dumped, Potted up, Moved, Counted" },
+        { keys: "s, d, p, k, m, c", does: "Shipped, Dumped, Potted up, Stock plants, Moved, Counted" },
         { keys: "Enter", does: "Next box" },
         { keys: "Ctrl+Enter", does: "Save" },
       ],
@@ -647,7 +648,7 @@ export const en: HelpText = {
           "Spray and test records are one ongoing log and aren't split by season.",
         ] },
         { heading: "Closing a season", body: [
-          "Closing is done by hand, after the growers count the floor. Once a season is over, **Inventory count** opens the count sheet and **Close season…** starts a step-by-step walk-through. See [[guide:closeSeason|Closing a season]].",
+          "Closing is done by hand, after the growers count the floor. **+ Take an inventory** starts a count (see [[guide:inventory|Inventories]]), and **Close season…** starts a step-by-step walk-through. See [[guide:closeSeason|Closing a season]].",
           "**Totals** shows a closed season's saved totals. **Download Excel** gives a copy of a season's records.",
         ] },
         { heading: "Closed seasons", body: [
@@ -668,7 +669,8 @@ export const en: HelpText = {
           "Order lines not fully shipped. Ship or cancel any that are really done. The rest [[carryOver|carry over]].",
         ] },
         { heading: "3. Inventory count", body: [
-          "Walk the floor and count the trays left in every lot from this season. Type each count. The app corrects each lot to your count and lists the differences.",
+          "Shows the season's inventories. **Start the winter inventory** if there isn't one yet, or **Open** one to keep counting. See [[guide:inventory|Inventories]].",
+          "The app corrects each lot to your count and lists the differences.",
           "A big difference often means a missed tray log entry (shipped, dumped, potted up). Have a look before closing.",
         ] },
         { heading: "4. To-dos", body: [ "Seeding, cuttings and transplanting still planned. Mark done or cancel what's finished; the rest carry over." ] },
@@ -677,7 +679,37 @@ export const en: HelpText = {
           "If some lots weren't counted, tick **Close without a full count** to go ahead anyway.",
         ] },
       ],
-      related: ["seasons"],
+      related: ["seasons", "inventory"],
+    },
+
+    inventory: {
+      title: "Inventories (counting the floor)",
+      intro: "Count the trays left in every lot, so the app matches the floor, then give leftover lots a home. Start one from the Seasons tab with **+ Take an inventory**.",
+      sections: [
+        { heading: "Which inventory", body: [
+          "**End of season** (mid-September): count the old plugs, then give each leftover a home.",
+          "**Winter** (November/December): count the older plugs again and record what moved outside, became [[stockPlants|stock plants]] or was dumped. Close the season after this one.",
+          "**Other**: a count at any other time.",
+          "It lists every lot on the floor from that season or older. Next year's crop (started from September on, or grown for next season's orders) isn't included.",
+        ] },
+        { heading: "1. Count", body: [
+          "Walk the houses with the list (it's sorted by location) and type the trays left for each lot, 0 if it's gone. It saves as you go, and each count goes in the lot's [[trayLog|tray log]].",
+          "**Find** looks for a lot, plant or location. Tick **Only lots not counted yet** to see what's left to do.",
+          "You can stop and come back: **Done for now** keeps everything.",
+        ] },
+        { heading: "2. Leftovers", body: [
+          "Lots with trays left but no order waiting. Give each one a home: **Allot…** (to a remaining or next-year order), **Move…** (e.g. outside for the winter), **Stock plants**, or **Dump**.",
+          "Anything you keep as is stays on the floor as [[extras]].",
+        ] },
+        { heading: "Finishing", body: [
+          "**Mark finished** when all counts are in. **Reopen this inventory** if you need to change something.",
+        ] },
+      ],
+      keys: [
+        { keys: "Enter or ↓", does: "Save this count and go down" },
+        { keys: "↑", does: "Back up a lot" },
+      ],
+      related: ["seasons", "closeSeason", "logTrays"],
     },
 
     users: {
