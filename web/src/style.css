@@ -169,3 +169,4 @@ input.invalid { border-color: #c0392b; }
 .ship .planlot { display: inline-block; margin-right: 10px; white-space: nowrap; font-weight: 600; }
 .ship input[type="checkbox"] { min-height: 0; }
 .ship td { vertical-align: middle; }
+.ship-all { font-weight: 700 !important; color: var(--ink) !important; font-size: 13px !important; }

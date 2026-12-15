@@ -77,7 +77,7 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
     return [
       { value: "", label: "Extras (no order yet)", keys: "x extras" },
       ...open.map((l) => {
-        const left = Math.max(l.qty_plugs - (num(l.plugs_covered) ?? 0), 0);
+        const left = Math.max(l.qty_plugs - (num(l.shipped_plugs) ?? 0) - (num(l.plugs_covered) ?? 0), 0);
         return { value: `line:${l.id}`, label: `${l.customer}, ${fmtDate(l.target_date)}, ${l.size}`, hint: `needs ${fmtNum(left)} plugs`, group: "Orders for this plant" };
       }),
       ...lists.customers.map((c) => ({ value: `cust:${c.id}`, label: c.name, group: "Customer, no specific order" })),
