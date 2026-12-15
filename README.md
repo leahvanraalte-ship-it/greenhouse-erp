@@ -42,3 +42,10 @@ npm run import -- "<folder with the spreadsheets>"
 
 Columns are found by header text, so moved columns still import. The import
 never changes the spreadsheets.
+
+The old spray log goes in separately, and can be run again safely (rows
+already in the app are skipped):
+
+```
+npm run import-spray -- "<folder>/CURRENT Spray Record Keeping.xlsx"
+```

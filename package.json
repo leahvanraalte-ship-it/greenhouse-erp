@@ -9,7 +9,8 @@
     "start": "tsx server/src/index.ts",
     "build": "vite build",
     "check": "tsc -p .",
-    "web": "vite"
+    "web": "vite",
+    "import-spray": "tsx scripts/import/spray.ts"
   },
   "keywords": [],
   "author": "",
