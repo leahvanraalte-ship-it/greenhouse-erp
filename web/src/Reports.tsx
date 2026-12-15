@@ -6,11 +6,14 @@ import { DateBox } from "./Combo.tsx";
 import { sprayApi, type SprayApp, type SprayProduct } from "./sprayApi.ts";
 import { ListBars, TimeBars, addDays, fmtInt, timeBuckets } from "./charts.tsx";
 import { PlugSalesReport } from "./PlugSalesReport.tsx";
+import { currentSeason, seasonOf, seasonStarting } from "./season.ts";
 
 // ---------- time ranges ----------
 
-type RangeKey = "this-year" | "last-year" | "next-year" | "last-12" | "next-12" | "last-30" | "this-month" | "all" | "custom";
+type RangeKey = "this-season" | "last-season" | "next-season" | "season" | "this-year" | "last-year" | "next-year" | "last-12" | "next-12" | "last-30" | "this-month" | "all" | "custom";
 const RANGES: { key: RangeKey; label: string }[] = [
+  { key: "this-season", label: "This plug season" },
+  { key: "last-season", label: "Last plug season" },
   { key: "this-year", label: "This year" },
   { key: "next-year", label: "Next year" },
   { key: "last-year", label: "Last year" },
@@ -21,9 +24,14 @@ const RANGES: { key: RangeKey; label: string }[] = [
   { key: "all", label: "All time" },
   { key: "custom", label: "From … to …" },
 ];
-function rangeOf(key: RangeKey, from: string, to: string, first: string, last: string): [string, string] {
+function rangeOf(key: RangeKey, from: string, to: string, first: string, last: string, pick: number): [string, string] {
   const t = today(), y = Number(t.slice(0, 4));
+  const cur = currentSeason();
   switch (key) {
+    case "this-season": return [cur.start, cur.end];
+    case "last-season": { const s = seasonStarting(cur.startYear - 1); return [s.start, s.end]; }
+    case "next-season": { const s = seasonStarting(cur.startYear + 1); return [s.start, s.end]; }
+    case "season": { const s = seasonStarting(pick); return [s.start, s.end]; }
     case "this-year": return [`${y}-01-01`, t];
     case "last-year": return [`${y - 1}-01-01`, `${y - 1}-12-31`];
     case "next-year": return [`${y + 1}-01-01`, `${y + 1}-12-31`];
@@ -193,7 +201,7 @@ export function Reports({ lists }: { lists: Lists }) {
   void lists;
   const [section, setSection] = useState(() => localStorage.getItem("reports:section") || "plugs");
   useEffect(() => { localStorage.setItem("reports:section", section); }, [section]);
-  const [range, setRange] = useState<RangeKey>(() => (localStorage.getItem("reports:range") as RangeKey) || "this-year");
+  const [range, setRange] = useState<RangeKey>(() => (localStorage.getItem("reports:range") as RangeKey) || "this-season");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [data, setData] = useState<{ applications: SprayApp[]; products: SprayProduct[] } | null>(null);
@@ -203,14 +211,19 @@ export function Reports({ lists }: { lists: Lists }) {
   // "All time" runs from the section's first record to its last (orders can be in the future).
   const [plugBounds, setPlugBounds] = useState<[string, string] | null>(null);
   const [first, last] = section === "plugs" ? plugBounds ?? [today(), today()] : [data?.applications.at(-1)?.applied_on ?? today(), today()];
-  const [f, t] = rangeOf(range, from, to, first, last);
+  const [pick, setPick] = useState(() => Number(localStorage.getItem("reports:season")) || currentSeason().startYear - 1);
+  useEffect(() => { localStorage.setItem("reports:season", String(pick)); }, [pick]);
+  const [f, t] = rangeOf(range, from, to, first, last, pick);
+  // Every season from the first record to the current one, newest first.
+  const seasons: number[] = [];
+  for (let y = Math.max(currentSeason().startYear + 1, seasonOf(last).startYear); y >= seasonOf(first).startYear; y--) seasons.push(y);
 
   return (
     <>
       <div className="bar">
         <div style={{ flex: "1 1 260px" }}>
           <h1>Reports</h1>
-          <p className="sub" style={{ margin: "4px 0 0" }}>Pick a time range; everything below follows it.</p>
+          <p className="sub" style={{ margin: "4px 0 0" }}>Pick a time range; everything below follows it. A plug season runs September 1 to August 31.</p>
         </div>
         <button className="btn no-print" onClick={() => window.print()}>Print</button>
       </div>
@@ -225,13 +238,19 @@ export function Reports({ lists }: { lists: Lists }) {
               onClick={() => { setRange(r.key); if (r.key === "custom" && !from) { setFrom(f); setTo(t); } }}>{r.label}</button>
           ))}
         </div>
+        <label>Plug season
+          <select value={range === "season" ? pick : ""} onChange={(e) => { if (e.target.value) { setPick(Number(e.target.value)); setRange("season"); } }}>
+            <option value="">Pick a season…</option>
+            {seasons.map((y) => <option key={y} value={y}>{seasonStarting(y).label}{y === currentSeason().startYear ? " (this season)" : ""}</option>)}
+          </select>
+        </label>
         {range === "custom" && (
           <>
             <label>From<DateBox value={from} onChange={setFrom} ariaLabel="From" width={140} /></label>
             <label>To<DateBox value={to} onChange={setTo} ariaLabel="To" width={140} /></label>
           </>
         )}
-        <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}</span>
+        <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}{f.endsWith("-09-01") && t.endsWith("-08-31") && Number(t.slice(0, 4)) === Number(f.slice(0, 4)) + 1 ? ` · plug season ${seasonOf(f).label}` : ""}</span>
       </div>
       {error && <div className="banner err">{error}</div>}
       {section === "plugs" && <PlugSalesReport from={f} to={t} onBounds={setPlugBounds} />}
