@@ -6,6 +6,7 @@ import { History, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { refreshNow, useAutoRefresh, useFollow } from "./refresh.ts";
 import { ShipOrder } from "./ShipOrder.tsx";
+import { NewOrder } from "./NewOrder.tsx";
 
 function coverage(l: OrderLine) {
   const need = l.qty_plugs;
@@ -36,6 +37,17 @@ export function Orders({ lists }: { lists: Lists }) {
   const [hist, setHist] = useState<OrderLine | null>(null);
   const [shipping, setShipping] = useState<number | null>(null); // shipment id
   const [flash, setFlash] = useState("");
+  const [entering, setEntering] = useState<{ customer_id: number; target_date: string } | null | false>(false);
+  // N starts a new order (when not typing in a box).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key.toLowerCase() !== "n" || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector(".modal")) return;
+      e.preventDefault(); setEntering(null);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
 
   const [startBy, setStartBy] = useState<Record<number, LineStartBy[]>>({});
   const [startFilter, setStartFilter] = usePref("orders", "startBy", "");
@@ -94,6 +106,7 @@ export function Orders({ lists }: { lists: Lists }) {
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
+        <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>
         <label>Group by
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
             <option value="customer">Customer and ship date</option>
@@ -165,6 +178,7 @@ export function Orders({ lists }: { lists: Lists }) {
                         {loose > 0 && ` · ${loose} lots for ${s.customer} with trays not linked to a line (extras or to check)`}
                       </span>{" "}
                       <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>{" "}
+                      {s.shipment_status !== "cancelled" && <><button className="btn small" onClick={() => setEntering({ customer_id: s.customer_id, target_date: s.target_date })}>+ Add lines</button>{" "}</>}
                       {s.shipment_status !== "cancelled" && g.some((l) => !l.cancelled && Number(l.shipped_plugs) < l.qty_plugs) && (
                         <button className="btn small primary" onClick={() => setShipping(s.shipment_id)}>{s.shipment_status === "in progress" ? "Ship more" : "Ship this order"}</button>
                       )}
@@ -208,6 +222,8 @@ export function Orders({ lists }: { lists: Lists }) {
       {editShip && <EditShipment line={lines?.find((x) => x.id === editShip.id) ?? editShip} onClose={() => setEditShip(null)} onSaved={() => { setEditShip(null); load(); }} />}
       {shipping !== null && <ShipOrder lines={(lines ?? []).filter((l) => l.shipment_id === shipping)} lots={lots}
         onClose={() => setShipping(null)} onSaved={(msg) => { setShipping(null); setFlash(msg); load(); refreshNow(); }} />}
+      {entering !== false && <NewOrder lists={lists} lines={lines ?? []} start={entering} onClose={() => setEntering(false)}
+        onSaved={(msg) => { setFlash(msg); load(); refreshNow(); }} />}
       {hist && <History entity="order_line" id={hist.id} title={`${hist.customer}, ${hist.plant}`} onClose={() => setHist(null)} />}
     </>
   );
@@ -220,6 +236,13 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const qtyChanged = Number(qty) !== line.qty_plugs;
+  async function setLineCancelled(cancelled: boolean) {
+    if (cancelled && !reason.trim()) return setError("Say why it's cancelled in the box below, for example \"customer dropped it\".");
+    try {
+      await api.updateOrderLine(line.id, { cancelled, reason: reason || (cancelled ? null : "Put back"), expected_version: line.row_version });
+      onSaved();
+    } catch (e) { setError((e as Error).message); }
+  }
   async function save() {
     if (qtyChanged && !reason.trim()) return setError("Say why the quantity changed, for example \"customer added 2 trays\".");
     try {
@@ -238,7 +261,13 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
       <label className="field" style={{ marginTop: 14 }}>Why the change? {qtyChanged ? "(needed for a quantity change)" : "(optional)"}
         <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Customer added 2 trays, via Sales" />
       </label>
-      <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div>
+      <div className="row-end" style={{ justifyContent: "space-between" }}>
+        <span>
+          {!line.cancelled && <button className="btn" onClick={() => setLineCancelled(true)} title="Takes the line off the order and frees any lots allotted to it">Cancel this line</button>}
+          {line.cancelled && <button className="btn" onClick={() => setLineCancelled(false)}>Put this line back</button>}
+        </span>
+        <span><button className="btn" onClick={onClose}>Close</button> <button className="btn primary" onClick={save}>Save</button></span>
+      </div>
     </Modal>
   );
 }

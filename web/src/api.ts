@@ -120,6 +120,7 @@ export const api = {
   updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),
   taskDone: (id: number, body: object) => call<Lot>("POST", `/api/tasks/${id}/done`, body),
   startBy: () => call<Record<number, LineStartBy[]>>("GET", "/api/start-by"),
+  createOrder: (body: object) => call<{ shipment_id: number; new_shipment: boolean; line_ids: number[] }>("POST", "/api/orders", body),
   transplantLead: () => call<TransplantLead>("GET", "/api/transplant-lead"),
   leadLookup: (q: { plant: string; method: string; size: string; need_by?: string; month?: number }) =>
     call<LeadLookup>("GET", `/api/lead-times/lookup?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`),

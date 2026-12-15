@@ -8,6 +8,7 @@ import { buildWorkbook } from "./export.ts";
 import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./lots.ts";
 import { registerLeadTimeRoutes } from "./leadTimes.ts";
 import { registerShippingRoutes } from "./shipping.ts";
+import { registerOrderEntryRoutes } from "./orderEntry.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 
@@ -87,7 +88,7 @@ const ORDER_LINES_SQL = `
 
 app.get("/api/order-lines", async () => query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`));
 
-app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string | null; production_notes?: string | null; reason?: string } }>(
+app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string | null; production_notes?: string | null; cancelled?: boolean; reason?: string } }>(
   "/api/order-lines/:id",
   async (req) => {
     const by = who(req);
@@ -101,12 +102,19 @@ app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string 
       const [{ shipped }] = (await db.query("SELECT COALESCE(SUM(plugs), 0) AS shipped FROM line_shipments WHERE order_line_id = $1", [id])).rows;
       if ("qty_plugs" in req.body && Number(next.qty_plugs) < Number(shipped))
         throw Object.assign(new Error(`${Number(shipped).toLocaleString("en-US")} plugs of this line already shipped, so the quantity can't go below that.`), { statusCode: 400 });
-      for (const f of ["qty_plugs", "status", "production_notes"] as const) {
+      if ("cancelled" in req.body && req.body.cancelled && !old.cancelled && Number(shipped) > 0)
+        throw Object.assign(new Error("Part of this line already shipped. Lower its plugs to what shipped instead of cancelling it."), { statusCode: 400 });
+      for (const f of ["qty_plugs", "status", "production_notes", "cancelled"] as const) {
         if (f in req.body) await logChange(db, by, "order_line", id, f, old[f], next[f], req.body.reason);
       }
-      await db.query("UPDATE order_lines SET qty_plugs = $2, status = $3, production_notes = $4 WHERE id = $1", [
-        id, next.qty_plugs, next.status || null, next.production_notes || null,
+      await db.query("UPDATE order_lines SET qty_plugs = $2, status = $3, production_notes = $4, cancelled = $5 WHERE id = $1", [
+        id, next.qty_plugs, next.status || null, next.production_notes || null, !!next.cancelled,
       ]);
+      // A cancelled line gives its lots back.
+      if (req.body.cancelled && !old.cancelled) {
+        const freed = (await db.query("DELETE FROM allocations WHERE order_line_id = $1 RETURNING lot_id", [id])).rows;
+        if (freed.length) await logChange(db, by, "order_line", id, null, null, null, `Cancelled: ${freed.length} lot allotment${freed.length === 1 ? "" : "s"} freed`);
+      }
       return (await db.query(`${ORDER_LINES_SQL} WHERE l.id = $1`, [id])).rows[0];
     });
   },
@@ -162,6 +170,7 @@ const LOTS_SQL = `
 
 registerLotRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerShippingRoutes(app, { who, logChange, inTransaction });
+registerOrderEntryRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
 

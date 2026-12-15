@@ -151,7 +151,7 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
  * Reads a typed date: "t" or "today", "y", "-2" (days ago), "12/14", "dec 14", "14 dec", "2026-12-14".
  * Returns "YYYY-MM-DD" or null. A month/day without a year means the most recent such date (up to 2 months ahead).
  */
-export function parseDate(input: string, today = new Date()): string | null {
+export function parseDate(input: string, today = new Date(), future = false): string | null {
   const s = input.trim().toLowerCase();
   const iso = (d: Date) => d.toLocaleDateString("en-CA");
   if (!s) return null;
@@ -170,7 +170,9 @@ export function parseDate(input: string, today = new Date()): string | null {
   if (!year) {
     year = today.getFullYear();
     const guess = new Date(year, month - 1, day);
-    if (guess.getTime() - today.getTime() > 61 * 86400000) year -= 1;
+    // Ship dates look ahead (next such date); work dates look back (most recent).
+    if (future) { if (today.getTime() - guess.getTime() > 7 * 86400000) year += 1; }
+    else if (guess.getTime() - today.getTime() > 61 * 86400000) year -= 1;
   }
   return valid(year, month, day);
 }
@@ -182,13 +184,13 @@ function valid(y: number, m: number, d: number): string | null {
 }
 
 /** Date box: type it any way (t, y, -3, 12/14, dec 14); shows the date it understood. */
-export function DateBox({ value, onChange, onEnter, ariaLabel, width }: {
-  value: string; onChange: (v: string) => void; onEnter?: () => void; ariaLabel?: string; width?: number | string;
+export function DateBox({ value, onChange, onEnter, ariaLabel, width, future = false }: {
+  value: string; onChange: (v: string) => void; onEnter?: () => void; ariaLabel?: string; width?: number | string; future?: boolean;
 }) {
   const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
   useEffect(() => { if (!focused) setText(value ? short(value) : ""); }, [value, focused]);
-  const parsed = parseDate(text);
+  const parsed = parseDate(text, new Date(), future);
   return (
     <div className="combo" style={{ width }}>
       <input
@@ -197,7 +199,7 @@ export function DateBox({ value, onChange, onEnter, ariaLabel, width }: {
         placeholder="t, y, 12/14, dec 14"
         className={text && !parsed ? "invalid" : ""}
         onFocus={(e) => { setFocused(true); e.target.select(); }}
-        onChange={(e) => { setText(e.target.value); const p = parseDate(e.target.value); if (p) onChange(p); }}
+        onChange={(e) => { setText(e.target.value); const p = parseDate(e.target.value, new Date(), future); if (p) onChange(p); }}
         onBlur={() => { setFocused(false); if (!parsed) setText(value ? short(value) : ""); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {

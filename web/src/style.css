@@ -213,3 +213,7 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 .at2 td.cellin.has input { background: #eef6f0; border-color: #b9d6c1; }
 .at2 td.cellin input:focus { outline: 2px solid var(--green); border-color: var(--green); }
 .at2 .checknote { color: #6b5000; font-size: 11px; }
+.order-entry td { vertical-align: top; padding: 4px 6px; }
+.order-entry tr.dup td { background: #fff7dc; }
+.order-entry .dupnote { font-size: 11px; color: #6b5000; margin-top: 2px; }
+.order-entry input.invalid { border-color: #c0392b; background: #fdf0f0; }
