@@ -161,3 +161,5 @@ kbd { display: inline-block; border: 1px solid #c9d3cc; border-bottom-width: 2px
 .here { display: inline-flex; gap: 6px; flex-wrap: wrap; margin: 0 12px 0 auto; align-self: center; }
 .here-chip { background: rgba(255,255,255,.16); color: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .here-chip small { font-weight: 400; opacity: .8; }
+.over-note { color: #8a1f1f; font-weight: 600; font-size: 12px; }
+input.invalid { border-color: #c0392b; }
