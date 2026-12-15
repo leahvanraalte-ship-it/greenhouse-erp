@@ -22,13 +22,16 @@ export function spareOf(lot: Lot, lines: Map<number, OrderLine>): number | null 
   return sparePlants(lot, lines);
 }
 
-export function Allocate({ lists }: { lists: Lists }) {
+export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?: string }) {
   const [lines, setLines] = useState<OrderLine[] | null>(null);
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [show, setShow] = usePref("allocate", "show", "attention");
-  const [plant, setPlant] = useState("");
+  const [savedShow, setSavedShow] = usePref("allocate", "show", "attention");
+  // Opened for one plant (from a lot's "Open in Allocate"): show all plants so it is in the list.
+  const [show, setShowNow] = useState(startPlant ? "all" : savedShow);
+  const setShow = (v: string) => { setShowNow(v); setSavedShow(v); };
+  const [plant, setPlant] = useState(startPlant);
 
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);

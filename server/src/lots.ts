@@ -103,6 +103,7 @@ export async function addStep(db: Client, h: Pick<Helpers, "logChange">, by: str
   const now = await lotNow(db, lotId);
   const used = b.trays_used === null || b.trays_used === undefined || (b.trays_used as unknown) === "" ? now.trays : Number(b.trays_used);
   if (used < 0) throw bad("Trays used can't be negative.");
+  if (used > now.trays + 0.001) throw bad(`Only ${fmt(now.trays)} ${now.trays === 1 ? "tray" : "trays"} of ${now.size}s available in ${now.lot_code}.`);
   let target = lotId;
   let fromSize = now.size;
   if (b.split && used < now.trays - 0.001) {
