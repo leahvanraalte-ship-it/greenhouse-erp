@@ -324,9 +324,11 @@ export function registerAuth(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { password: string } }>("/api/users/:id/password", async (req) => {
     need(req, "users");
     const id = Number(req.params.id);
-    const [t] = await query("SELECT id, name, role FROM app_users WHERE id = $1", [id]);
+    const [t] = await query("SELECT id, name, role, password_hash, must_change_password FROM app_users WHERE id = $1", [id]);
     if (!t) throw bad("That person isn't in the app.", 404);
-    checkRoleChange(req, t, { password: "x" });
+    // Until an Owner has picked their own password, the Administrator can set a temporary one (otherwise no Owner could ever sign in).
+    if ((t.password_hash && !t.must_change_password) || t.role !== "owner") checkRoleChange(req, t, { password: "x" });
+    if (t.id === req.user!.id) throw bad("Use Change my password (top right) for your own.");
     const problem = passwordProblem(req.body?.password);
     if (problem) throw bad(problem);
     await query("UPDATE app_users SET password_hash = $1, must_change_password = TRUE, password_set_at = now() WHERE id = $2", [await hashPassword(req.body.password), id]);

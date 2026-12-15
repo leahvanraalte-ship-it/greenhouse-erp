@@ -107,7 +107,7 @@ function People() {
                 </td>
                 <td>{!p.has_password ? <span className="chip warn">not set</span> : p.must_change_password ? <span className="chip none">temporary</span> : <span className="chip ok">set</span>}</td>
                 <td className="muted">{when(p.last_sign_in) || "never"}</td>
-                <td>{editUsers && !ownerLocked(p) && p.id !== me.user.id && <button className="btn small" onClick={() => setResetting(p)}>{p.has_password ? "Reset password…" : "Set password…"}</button>}</td>
+                <td>{editUsers && (!ownerLocked(p) || !p.has_password || p.must_change_password) && p.id !== me.user.id && <button className="btn small" onClick={() => setResetting(p)}>{p.has_password ? "Reset password…" : "Set password…"}</button>}</td>
               </tr>
             ))}
           </tbody>

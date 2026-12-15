@@ -3,7 +3,10 @@ import { namesToFixCount } from "./FixNames.tsx";
 import { PlantNames } from "./PlantNames.tsx";
 import { createRoot } from "react-dom/client";
 import "./style.css";
-import { api, currentUser, type Lists } from "./api.ts";
+import { api, type Lists } from "./api.ts";
+import { can, loadMe, signOut, useMe } from "./auth.ts";
+import { ChangePassword, SignIn, SwitchUser } from "./SignIn.tsx";
+import { Users } from "./Users.tsx";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
@@ -19,15 +22,45 @@ import { Reports } from "./Reports.tsx";
 import { Transplanting } from "./Transplanting.tsx";
 import { setWorkMode, useWork } from "./work.ts";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "users";
+
+// Each tab and the permission that shows it (permissions list in server/src/permissions.ts).
+const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
+  { tab: "orders", label: "Orders", perm: () => can("orders_tab", "view") },
+  { tab: "grid", label: "Plug Program", perm: () => can("plug_program", "view") },
+  { tab: "todo", label: "To do", perm: () => can("todo", "view") },
+  { tab: "allocate", label: "Allocate", perm: () => can("allocate", "view") },
+  { tab: "lots", label: "Lots", perm: () => can("lots_tab", "view") },
+  { tab: "leadtimes", label: "Lead times", perm: () => can("lead_times", "view") },
+  { tab: "names", label: "Plant names", perm: () => can("names_tab", "view") },
+  { tab: "spray", label: "Spray records", perm: () => can("spray_tab", "view") },
+  { tab: "reports", label: "Reports", perm: () => can("reports_tab", "view") },
+  { tab: "users", label: "Users", perm: () => can("users", "view") || can("permissions", "view") || can("licence") || can("sign_in_history", "view") },
+];
+
+/** Signed in? Then the app. Otherwise the sign-in screen. */
+function Root() {
+  const me = useMe();
+  const [checked, setChecked] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { loadMe().catch((e) => setError(e.message)).finally(() => setChecked(true)); }, []);
+  if (error) return <main><div className="banner err">Can't reach the app server: {error}</div></main>;
+  if (!checked) return null;
+  if (!me) return <SignIn />;
+  if (me.user.must_change_password) return <ChangePassword forced />;
+  return <App key={me.user.id} />;
+}
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
   const [error, setError] = useState("");
-  const [user, setUser] = useState(currentUser());
+  const me = useMe()!;
+  const user = me.user.name;
+  const allowed = TABS.filter((t) => t.perm());
   // A scanned tag opens /lot/L-0123: go straight to that lot.
   const scanned = location.pathname.match(/^\/lot\/(L-\d+)$/)?.[1] ?? "";
-  const [tab, setTab] = useState<Tab>(scanned ? "lots" : "orders");
+  const [tab, setTab] = useState<Tab>(scanned && can("lots_tab", "view") ? "lots" : allowed[0]?.tab ?? "orders");
+  const [menu, setMenu] = useState<"" | "open" | "switch" | "password">("");
   const [openLot, setOpenLot] = useState(scanned);
   const [allocPlant, setAllocPlant] = useState(""); // "Open in Allocate" from a lot
   useEffect(() => {
@@ -39,7 +72,7 @@ function App() {
   // The work bar's job: seeding and cuttings go to the new-lot row, transplanting has its own screen.
   const work = useWork();
   useEffect(() => {
-    if (work.mode === "seeding" || work.mode === "cuttings") { setTab("lots"); setNewLot((n) => n + 1); }
+    if ((work.mode === "seeding" || work.mode === "cuttings") && can("lot_create")) { setTab("lots"); setNewLot((n) => n + 1); }
   }, [work.mode]);
   const transplanting = work.mode === "transplanting";
   // Clicking a tab leaves any job (seeding, cuttings, transplanting) and goes back to Everything.
@@ -61,40 +94,36 @@ function App() {
   useEffect(() => { setPrefsFor(null); loadPrefs().finally(() => setPrefsFor(user)); }, [user]);
   const ready = lists && prefsFor === user;
 
-  function pickUser(name: string) {
-    localStorage.setItem("user", name);
-    setUser(name);
-  }
-
   return (
     <>
       <header className="top">
         <div className="brand">Plugs</div>
         <nav>
-          <button className={`tab ${!transplanting && tab === "orders" ? "on" : ""}`} onClick={() => go("orders")}>Orders</button>
-          <button className={`tab ${!transplanting && tab === "grid" ? "on" : ""}`} onClick={() => go("grid")}>Plug Program</button>
-          <button className={`tab ${!transplanting && tab === "todo" ? "on" : ""}`} onClick={() => go("todo")}>To do</button>
-          <button className={`tab ${!transplanting && tab === "allocate" ? "on" : ""}`} onClick={() => { setAllocPlant(""); go("allocate"); }}>Allocate</button>
-          <button className={`tab ${!transplanting && tab === "lots" ? "on" : ""}`} onClick={() => go("lots")}>Lots</button>
-          <button className={`tab ${!transplanting && tab === "leadtimes" ? "on" : ""}`} onClick={() => go("leadtimes")}>Lead times</button>
-          <button className={`tab ${!transplanting && tab === "names" ? "on" : ""}`} onClick={() => go("names")}>Plant names{lists && namesToFixCount(lists) > 0 ? ` (${namesToFixCount(lists)} to fix)` : ""}</button>
-          <button className={`tab ${!transplanting && tab === "spray" ? "on" : ""}`} onClick={() => go("spray")}>Spray records</button>
-          <button className={`tab ${!transplanting && tab === "reports" ? "on" : ""}`} onClick={() => go("reports")}>Reports</button>
-          <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
+          {allowed.map((t) => (
+            <button key={t.tab} className={`tab ${!transplanting && tab === t.tab ? "on" : ""}`}
+              onClick={() => { if (t.tab === "allocate") setAllocPlant(""); go(t.tab); }}>
+              {t.label}{t.tab === "names" && lists && namesToFixCount(lists) > 0 ? ` (${namesToFixCount(lists)} to fix)` : ""}
+            </button>
+          ))}
+          {can("lot_create") && can("lots_tab", "view") && <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>}
         </nav>
         <OthersInApp />
-        <label className="who">
-          Who's working?
-          <select value={user} onChange={(e) => pickUser(e.target.value)}>
-            <option value="">Pick your name</option>
-            {lists?.users.map((u) => <option key={u.name}>{u.name}</option>)}
-          </select>
-        </label>
+        <div className="who">
+          <button className="who-btn" onClick={() => setMenu(menu ? "" : "open")} aria-haspopup="menu">
+            <b>{me.user.name}</b> <span className="who-role">{me.roleName}</span> ▾
+          </button>
+          {menu === "open" && (
+            <div className="who-menu" role="menu" onMouseLeave={() => setMenu("")}>
+              <button role="menuitem" onClick={() => setMenu("switch")}>Switch user{me.others.length ? ` (${me.others.map((o) => o.name).join(", ")} signed in)` : ""}</button>
+              <button role="menuitem" onClick={() => setMenu("password")}>Change my password</button>
+              <button role="menuitem" onClick={() => { setMenu(""); signOut(); }}>Sign out</button>
+            </div>
+          )}
+        </div>
       </header>
       <WorkBar key={user} />
       <main>
         {error && <div className="banner err">Can't reach the app server: {error}</div>}
-        {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
         {ready && !transplanting && tab === "orders" && <Orders key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && !transplanting && tab === "grid" && <PlugProgram key={user} lists={lists} />}
         {ready && !transplanting && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
@@ -104,10 +133,14 @@ function App() {
         {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
         {ready && !transplanting && tab === "spray" && <Spray key={user} lists={lists} />}
         {ready && !transplanting && tab === "reports" && <Reports key={user} lists={lists} />}
+        {ready && !transplanting && tab === "users" && <Users />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
+        {ready && !allowed.length && <div className="banner info">Your account doesn't have any screens switched on yet. Ask Leah.</div>}
+        {menu === "switch" && <SwitchUser me={me} onClose={() => setMenu("")} />}
+        {menu === "password" && <ChangePassword onClose={() => setMenu("")} />}
       </main>
     </>
   );
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><Root /></StrictMode>);

@@ -49,3 +49,18 @@ already in the app are skipped):
 ```
 npm run import-spray -- "<folder>/CURRENT Spray Record Keeping.xlsx"
 ```
+
+## Sign-in and permissions
+
+Everyone signs in with their own username and password (made in the app, not
+Microsoft 365). The first time the app opens it asks for the Administrator's
+password. After that, the **Users** tab has:
+
+- **People**: add someone, set their role, give a temporary password, switch an account off.
+- **Permissions**: what each role (Administrator, Owner, Grower, Sales, Staff) can see or change.
+- **Sign-in history**: who signed in, and failed attempts.
+
+The list of permission items lives in `server/src/permissions.ts`. Any new
+screen, action or data that may need a permission gets an item there and a
+decision from Leah before it ships. A change route that isn't on that list is
+refused by the server, so nothing slips through.

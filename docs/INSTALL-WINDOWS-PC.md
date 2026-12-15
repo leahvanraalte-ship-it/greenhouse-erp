@@ -54,8 +54,10 @@ section).
 
    The first time takes 5–10 minutes. It's done when you get the prompt back
    and the lines say **Started** or **Running**.
-3. Open **http://localhost:3000** in your browser. Pick your name at the top
-   right.
+3. Open **http://localhost:3000** in your browser. The first time, it asks you
+   to set the Administrator's password (Leah's). Then go to **Users** to give
+   everyone else a temporary password; they pick their own the first time
+   they sign in.
 
 ## 5. Load the spreadsheets (first time only)
 
