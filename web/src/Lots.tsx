@@ -213,9 +213,9 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
                     <td className="nw">{short(l.started_on)}</td>
                     <td>{l.method}</td>
                     <td className="nw">{supplierLabel(l.supplier, l.supplier_month)}</td>
-                    <td className="nw">{fmtNum(l.flats)} × {l.initial_size}</td>
-                    <td className="num nw">{l.start_per_cell ? `${fmtNum(l.start_per_cell)}/cell` : ""}</td>
-                    <td className="nw">{l.steps.map((s) => <div key={s.id}>→ {fmtNum(s.trays)} × {s.to_size} <span className="muted">{short(s.done_on)}</span></div>)}</td>
+                    <td className="nw hover-count" title={startCount(l)}>{fmtNum(l.flats)} × {l.initial_size}</td>
+                    <td className="num nw hover-count" title={startCount(l)}>{l.start_per_cell ? `${fmtNum(l.start_per_cell)}/cell` : ""}</td>
+                    <td className="nw">{l.steps.map((s) => <div key={s.id}>{s.trays_used !== null ? `${fmtNum(s.trays_used)}×${s.from_size}` : s.from_size} → <b>{fmtNum(s.trays)}×{s.to_size}</b> <span className="muted">{short(s.done_on)}</span></div>)}</td>
                     <td className="num">{l.current_size}</td>
                     <td className="num"><b>{fmtNum(l.current_trays)}</b></td>
                     <td>{l.location}</td>
@@ -239,8 +239,8 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
       }} onChanged={(l) => replace([l])} setError={setError} />}
       {popup && popupLot && (
         <>
-          {popup === "transplant" && <Transplant lot={popupLot} lists={lists} onClose={closePopup}
-            onSaved={(r) => afterSave([r.lot, r.transplanted], r.lot.id !== r.transplanted.id ? `Split off ${r.transplanted.lot_code} and transplanted it.` : `${r.lot.lot_code} transplanted.`)} />}
+          {popup === "transplant" && <Transplant lot={popupLot} lots={lots ?? []} lists={lists} onClose={closePopup}
+            onSaved={(r) => { load(); afterSave([r.lot, r.transplanted], r.lot.id !== r.transplanted.id ? `Split off ${r.transplanted.lot_code} and transplanted it.` : `${r.lot.lot_code} transplanted.`); }} />}
           {popup === "log" && <LogTrays lot={popupLot} lists={lists} lines={lines} onClose={closePopup} onSaved={(l) => afterSave([l])} />}
           {popup === "update" && <UpdateLot lot={popupLot} onClose={closePopup} onSaved={(l) => afterSave([l])} />}
           {popup === "grown" && <MoveTrays lot={popupLot} lists={lists} lines={lines} onClose={closePopup} onSaved={() => { setPopup(null); load(); }} />}
@@ -261,10 +261,23 @@ function Keys() {
   );
 }
 
+/** "2 × 128 at 3/cell = 768 seeds sown, about 691 expected to come up (90%)": shown on hover only. */
+function startCount(l: Lot): string {
+  const cells = Number(l.initial_size);
+  if (!cells || !l.flats) return "";
+  const per = Number(l.start_per_cell) || 1;
+  const sown = Number(l.flats) * cells * per;
+  const what = l.method === "seed" ? "seeds sown" : l.method === "cuttings" ? "cuttings stuck" : "divisions";
+  const take = l.method === "seed" && !l.transplanted ? Number(l.take_pct) : 100;
+  const n = (x: number) => Math.round(x).toLocaleString("en-US");
+  return `${fmtNum(l.flats)} × ${l.initial_size} at ${fmtNum(per)}/cell = ${n(sown)} ${what}` +
+    (take < 100 ? `, about ${n(sown * take / 100)} expected to come up (${fmtNum(take)}%)` : "");
+}
+
 const trays = (n: number | string | null) => `${fmtNum(n)} ${Number(n) === 1 ? "tray" : "trays"}`;
 
 const KIND_TEXT: Record<string, string> = {
-  shipped: "Shipped", dumped: "Dumped", "potted up": "Potted up", moved: "Moved", counted: "Counted", "split off": "Split off", other: "Other",
+  shipped: "Shipped", dumped: "Dumped", "potted up": "Potted up", moved: "Moved", counted: "Counted", "split off": "Transplanted", other: "Other",
 };
 
 function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setError }: {
@@ -300,7 +313,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
         <dt>Now</dt><dd><b>{trays(lot.current_trays)} of {lot.current_size}s</b>{lot.current_per_cell ? `, ${fmtNum(lot.current_per_cell)}/${lot.transplanted ? "plug" : "cell"}` : ""}</dd>
         {(spare ?? 0) < -0.5 && <><dt></dt><dd><span className="chip bad">over-allotted</span> More is allotted to orders than this lot is expected to give. Open it in Allocate (A).</dd></>}
         <dt>Where</dt><dd>{lot.location ?? <span className="muted">not recorded</span>}</dd>
-        <dt>Started</dt><dd>{fmtDate(lot.started_on)} · {lot.method ?? "method?"} · {fmtNum(lot.flats)} × {lot.initial_size}{lot.start_per_cell ? `, ${fmtNum(lot.start_per_cell)}/cell` : ""}</dd>
+        <dt>Started</dt><dd className="hover-count" title={startCount(lot)}>{fmtDate(lot.started_on)} · {lot.method ?? "method?"} · {fmtNum(lot.flats)} × {lot.initial_size}{lot.start_per_cell ? `, ${fmtNum(lot.start_per_cell)}/cell` : ""}</dd>
         <dt>Supplier</dt><dd>{supplierLabel(lot.supplier, lot.supplier_month) || <span className="muted">not recorded</span>}</dd>
         {lot.saleable_on && <><dt>Saleable</dt><dd>{fmtDate(lot.saleable_on)}</dd></>}
         <dt>Grown for</dt><dd>{lot.allocations.map((a) => `${a.label}${a.plugs ? ` (${fmtNum(a.plugs)} plugs)` : a.trays ? ` (${fmtNum(a.trays)} trays)` : ""}`).join(", ") || <span className="muted">Not allotted{lot.intended_customer ? `. Master Records said: ${lot.intended_customer}` : ""}</span>}</dd>
@@ -321,9 +334,10 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
           ...lot.events.map((e) => ({ date: e.happened_on, order: e.stage * 2 + 1, el: (
             <li key={`e${e.id}`} className={`ev ${e.kind.replace(" ", "-")}`}>
               <span className="when">{short(e.happened_on)}</span> {KIND_TEXT[e.kind] ?? e.kind}
-              {e.kind === "moved" ? ` to ${e.location}` : e.kind === "counted" ? `: ${trays(e.trays)}` : e.trays !== null ? ` ${trays(Math.abs(e.trays))}` : ""}
+              {e.kind === "split off" ? "" : e.kind === "moved" ? ` to ${e.location}` : e.kind === "counted" ? `: ${trays(e.trays)}` : e.trays !== null ? ` ${trays(Math.abs(e.trays))}` : ""}
               {e.kind !== "moved" && e.kind !== "counted" && e.trays === null && e.trays_change ? ` ${trays(e.trays_change)}` : ""}
-              {e.for ? ` for ${e.for}` : ""}{e.related_lot ? <> as <button className="linkish" onClick={() => onOpenLot(e.related_lot!)}>{e.related_lot}</button></> : ""}
+              {e.for ? ` for ${e.for}` : ""}{e.related_lot && e.kind !== "split off" ? <> as <button className="linkish" onClick={() => onOpenLot(e.related_lot!)}>{e.related_lot}</button></> : ""}
+              {e.kind === "split off" && e.related_lot && <>: {(e.notes ?? "").split(e.related_lot).map((part, i, arr) => <span key={i}>{part}{i < arr.length - 1 && <button className="linkish" onClick={() => onOpenLot(e.related_lot!)}>{e.related_lot}</button>}</span>)}</>}
               {e.notes && e.kind !== "split off" ? ` · ${e.notes}` : ""} <span className="muted">{e.by}</span>
               {e.kind !== "split off" && e.by !== "import" && <button className="x" title="Remove this line" onClick={() => removeEvent(e.id)}>×</button>}
             </li>) })),
@@ -355,7 +369,9 @@ const enterNext = (e: React.KeyboardEvent<HTMLElement>) => {
   if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) { e.preventDefault(); focusNext(e.currentTarget); }
 };
 
-function Transplant({ lot, lists, onClose, onSaved }: { lot: Lot; lists: Lists; onClose: () => void; onSaved: (r: { lot: Lot; transplanted: Lot }) => void }) {
+function Transplant({ lot, lots, lists, onClose, onSaved }: {
+  lot: Lot; lots: Lot[]; lists: Lists; onClose: () => void; onSaved: (r: { lot: Lot; transplanted: Lot }) => void;
+}) {
   const first = useRef<ComboHandle>(null);
   const [date, setDate] = useState(today());
   const [size, setSize] = useState(lot.current_size === "128" || lot.current_size === "288" ? "38" : lot.current_size === "72" ? "38" : "");
@@ -366,43 +382,96 @@ function Transplant({ lot, lists, onClose, onSaved }: { lot: Lot; lists: Lists; 
   const [loc, setLoc] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const partial = Number(used) > 0 && Number(used) < Number(lot.current_trays) - 0.001;
-  const tooMany = Number(used) > Number(lot.current_trays) + 0.001;
+  const [extra, setExtra] = useState<{ lot: string; used: string }[]>([]);
+  const extraRefs = useRef<(ComboHandle | null)[]>([]);
+  const available = Number(lot.current_trays);
+  const partial = Number(used) > 0 && Number(used) < available - 0.001;
+  const tooMany = Number(used) > available + 0.001;
   const [split, setSplit] = useState(true);
   useEffect(() => { first.current?.focus(); }, []);
+
+  // Other lots of the same variety with trays left, to combine into this job.
+  const candidates = useMemo(() => lots.filter((l) =>
+    l.id !== lot.id && l.plant_id === lot.plant_id && !CLOSED.includes(l.status) && Number(l.current_trays) > 0.001), [lots, lot]);
+  const candOptions: Option[] = candidates.map((l) => ({
+    value: String(l.id), label: `${l.lot_code}: ${fmtNum(l.current_trays)} × ${l.current_size}`,
+    hint: `started ${short(l.started_on)}${l.location ? `, ${l.location}` : ""}`,
+  }));
+  const extraLot = (id: string) => candidates.find((l) => String(l.id) === id);
+  const extraOver = extra.some((x) => { const l = extraLot(x.lot); return l && Number(x.used) > Number(l.current_trays) + 0.001; });
+  function addRow() {
+    setExtra((xs) => [...xs, { lot: "", used: "" }]);
+    setTimeout(() => extraRefs.current[extra.length]?.focus(), 0);
+  }
+
   async function save() {
     setError("");
-    if (tooMany) return setError(`Only ${trays(lot.current_trays)} of ${lot.current_size}s available in ${lot.lot_code}.`);
+    if (tooMany) return setError(`Only ${trays(available)} of ${lot.current_size}s available in ${lot.lot_code}.`);
+    if (extraOver) return setError("One of the added lots doesn't have that many trays left.");
     try {
       onSaved(await api.addStep(lot.id, {
         expected_version: lot.row_version,
         done_on: date, to_size: size, trays: Number(made), trays_used: used === "" ? null : Number(used),
         per_cell: per ? Number(per) : suggested, location_id: loc ? Number(loc) : null, notes: notes || null, split: partial && split,
+        combine: extra.filter((x) => x.lot && Number(x.used) > 0).map((x) => ({ lot_id: Number(x.lot), trays_used: Number(x.used) })),
       }));
     } catch (e) { setError((e as Error).message); }
   }
-  const keys = useFormKeys(save);
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.altKey && e.key.toLowerCase() === "n") { e.preventDefault(); addRow(); return; }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
+  };
+  const sources = [`${used || 0} × ${lot.current_size} (${lot.lot_code})`, ...extra.filter((x) => x.lot && Number(x.used) > 0)
+    .map((x) => `${x.used} × ${extraLot(x.lot)?.current_size} (${extraLot(x.lot)?.lot_code})`)];
   return (
     <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
       <div onKeyDown={keys}>
-        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}. Enter moves to the next box, Ctrl+Enter saves.</p>
+        <p className="muted">Enter moves to the next box, Ctrl+Enter saves.</p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">New size<Combo ref={first} value={size} options={sizeOptions} onChange={setSize} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           <label className="field">Date<DateBox value={date} onChange={setDate} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
-          <label className="field">Trays of {lot.current_size}s used <span className={tooMany ? "over-note" : "muted"}>{fmtNum(lot.current_trays)} available</span>
-            <input inputMode="decimal" value={used} className={tooMany ? "invalid" : ""} onChange={(e) => setUsed(e.target.value.replace(/[^0-9.]/g, ""))} onKeyDown={enterNext} /></label>
+          <div className="field">
+            <label htmlFor="tp-used">Trays of {lot.current_size}s used <span className={tooMany ? "over-note" : "muted"}>{fmtNum(available)} available</span></label>
+            <input id="tp-used" inputMode="decimal" value={used} className={tooMany ? "invalid" : ""} onChange={(e) => setUsed(e.target.value.replace(/[^0-9.]/g, ""))} onKeyDown={enterNext} />
+            {partial && (
+              <div className="field-note">
+                <label className="check-inline"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+                  {" "}Only {used} of {fmtNum(available)}: these become a new lot.</label>
+                <div className="muted">{split ? `The other ${fmtNum(available - Number(used))} stay as ${lot.current_size}s in ${lot.lot_code}.` : `The other ${fmtNum(available - Number(used))} are counted as used up.`}</div>
+              </div>
+            )}
+          </div>
           <label className="field">Trays of {size || "new size"}s made<input inputMode="decimal" value={made} onChange={(e) => setMade(e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field">#/plug<input inputMode="decimal" value={per} placeholder={suggested !== null ? `${suggested} (Plant List)` : ""} onChange={(e) => setPer(e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field">Moved to<Combo value={loc} options={[{ value: "", label: "Same place" }, ...locationOptions(lists)]} onChange={setLoc} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
         </div>
-        {partial && (
-          <label className="check" style={{ marginTop: 10 }}>
-            <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-            Only {used} of {fmtNum(lot.current_trays)} trays: make these their own lot (the rest stay as {lot.current_size}s in {lot.lot_code})
-          </label>
-        )}
-        {partial && !split && <p className="muted">The other {fmtNum(Number(lot.current_trays) - Number(used))} trays will be counted as used up.</p>}
+
+        <div className="combine">
+          {extra.map((x, i) => {
+            const l = extraLot(x.lot);
+            const over = l && Number(x.used) > Number(l.current_trays) + 0.001;
+            return (
+              <div className="combine-row" key={i}>
+                <label className="field" style={{ flex: "1 1 260px" }}>Also from lot
+                  <Combo ref={(h) => { extraRefs.current[i] = h; }} value={x.lot} options={candOptions.filter((o) => o.value === x.lot || !extra.some((y) => y.lot === o.value))}
+                    onChange={(v) => setExtra((xs) => xs.map((y, j) => j === i ? { lot: v, used: y.used || fmtNum(extraLot(v)?.current_trays) } : y))}
+                    onEnter={() => focusNext(document.activeElement as HTMLElement)} placeholder="Type a lot number or date" />
+                </label>
+                <label className="field" style={{ width: 150 }}>Trays used {l && <span className={over ? "over-note" : "muted"}>{fmtNum(l.current_trays)} available</span>}
+                  <input inputMode="decimal" value={x.used} className={over ? "invalid" : ""} onKeyDown={enterNext}
+                    onChange={(e) => setExtra((xs) => xs.map((y, j) => j === i ? { ...y, used: e.target.value.replace(/[^0-9.]/g, "") } : y))} />
+                </label>
+                <button className="x" title="Remove" onClick={() => setExtra((xs) => xs.filter((_, j) => j !== i))}>×</button>
+              </div>
+            );
+          })}
+          {candidates.length > 0
+            ? <button className="btn small" onClick={addRow}>+ Add another lot to this job <span className="muted">(Alt+N)</span></button>
+            : <span className="muted">No other {lot.plant} lots with trays left to combine.</span>}
+          {extra.some((x) => x.lot) && <p className="muted">Using {sources.join(" + ")}. They become one lot ({partial && split ? "a new lot" : lot.lot_code}).</p>}
+        </div>
+
         <label className="field" style={{ marginTop: 12 }}>Notes<input value={notes} onChange={(e) => setNotes(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
         <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save transplant</button></div>
       </div>
