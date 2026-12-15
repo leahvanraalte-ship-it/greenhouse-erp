@@ -111,8 +111,8 @@ export function Orders({ lists }: { lists: Lists }) {
           <table className="t">
             <thead>
               <tr>
-                <th>Plant</th><th className="num">Size</th><th>Prop</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th className="num">Plugs</th><th>Supplier</th>
-                <th>Status</th><th>Allotted from lots</th><th>Notes</th><th></th>
+                <th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
+                <th>Allotted from lots</th><th>Notes</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th></th>
               </tr>
             </thead>
             {groups.map((g) => {
@@ -138,14 +138,14 @@ export function Orders({ lists }: { lists: Lists }) {
                         <td>{l.plant}</td>
                         <td className="num">{l.size}</td>
                         <td>{l.prop_method}</td>
-                        <td>{l.cancelled ? null : <StartByChips list={startBy[l.id]} quiet={c.key === "covered"} line={l} />}</td>
                         <td className="num">{l.qty_plugs.toLocaleString("en-US")}</td>
-                        <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
                         <td>{l.status}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
                         <td><span className={`chip ${c.cls}`}>{c.text}</span></td>
                         <td>{l.production_notes}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{l.cancelled ? null : <StartByChips list={startBy[l.id]} quiet={c.key === "covered"} line={l} />}</td>
                         <td>
-                          <div className="actions">
+                          <div className="actions" style={{ flexWrap: "nowrap" }}>
                             <button className="btn small" onClick={() => setEditing(l)}>Edit</button>
                             <button className="btn small" onClick={() => setHist(l)}>History{Number(l.changes) ? ` (${l.changes})` : ""}</button>
                           </div>
