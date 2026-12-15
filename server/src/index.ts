@@ -16,6 +16,7 @@ import { registerSprayRoutes } from "./spray.ts";
 import { registerAuth } from "./auth.ts";
 import { registerReportRoutes } from "./reports.ts";
 import { registerSeasonRoutes } from "./seasons.ts";
+import { registerInventoryRoutes } from "./inventories.ts";
 
 const app = Fastify({ logger: true });
 
@@ -188,6 +189,7 @@ registerOrderEntryRoutes(app, { who, logChange, inTransaction });
 registerSprayRoutes(app, { who, logChange, inTransaction });
 registerReportRoutes(app);
 registerSeasonRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
+registerInventoryRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerPlantNameRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));

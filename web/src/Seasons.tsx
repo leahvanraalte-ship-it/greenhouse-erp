@@ -1,10 +1,12 @@
 // Plug seasons (Dec 1 to Nov 30). Every season stays in the app (Leah, Dec 15 2026).
-// After a season ends the growers count the plugs left (inventory) so the app can be reconciled,
-// then the Owner or Administrator closes it by hand: its finished records become read-only, totals
+// Inventories (Inventory.tsx) are taken whenever needed, usually mid-September (end of season,
+// leftovers get a home) and November/December (winter). After the winter count a Grower, the Owner
+// or the Administrator closes the season by hand with the guided steps: its finished records become read-only, totals
 // are saved, and an Excel copy goes to the backups folder. Anything still open carries forward.
 // Spray and test records are one ongoing log and don't follow seasons.
-import { useEffect, useRef, useState, type ReactElement } from "react";
-import { api, fmtDate, fmtNum, type LooseEnds, type SeasonRow, type SeasonSummary } from "./api.ts";
+import { useEffect, useState, type ReactElement } from "react";
+import { api, fmtDate, fmtNum, type Inventory, type Lists, type LooseEnds, type SeasonRow, type SeasonSummary } from "./api.ts";
+import { InventoryScreen, NewInventory } from "./Inventory.tsx";
 import { can } from "./auth.ts";
 import { Modal } from "./parts.tsx";
 import { useAutoRefresh } from "./refresh.ts";
@@ -12,15 +14,20 @@ import { SEASON_RUNS } from "./season.ts";
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 
-export function Seasons() {
+export function Seasons({ lists }: { lists: Lists }) {
   const [rows, setRows] = useState<SeasonRow[] | null>(null);
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const [closing, setClosing] = useState<SeasonRow | null>(null);
   const [reopening, setReopening] = useState<SeasonRow | null>(null);
   const [viewing, setViewing] = useState<SeasonRow | null>(null);
-  const [counting, setCounting] = useState<SeasonRow | null>(null);
-  const load = () => api.seasons().then(setRows).catch((e) => setError(e.message));
+  const [inventories, setInventories] = useState<Inventory[]>([]);
+  const [openInv, setOpenInv] = useState<number | null>(null);
+  const [starting, setStarting] = useState(false);
+  const load = () => {
+    api.seasons().then(setRows).catch((e) => setError(e.message));
+    api.inventories().then(setInventories).catch(() => setInventories([]));
+  };
   useEffect(() => { load(); }, []);
   useAutoRefresh(load);
   const mayClose = can("new_season");
@@ -60,7 +67,6 @@ export function Seasons() {
                   <td>
                     <div className="actions" style={{ flexWrap: "nowrap" }}>
                       {r.closed_at && <button className="btn small" onClick={() => setViewing(r)}>Totals</button>}
-                      {r.ended && !r.closed_at && can("tray_log") && <button className="btn small" onClick={() => setCounting(r)}>Inventory count</button>}
                       {can("export") && <a className="btn small" href={`/api/seasons/${r.start_year}/archive.xlsx`}>Download Excel</a>}
                       {mayClose && r.ended && !r.closed_at && <button className="btn small primary" onClick={() => setClosing(r)}>Close season…</button>}
                       {mayClose && r.closed_at && <button className="btn small" onClick={() => setReopening(r)}>Reopen…</button>}
@@ -72,19 +78,46 @@ export function Seasons() {
           </table>
         </div>
       )}
-      {closing && <CloseSeason season={closing} onClose={() => setClosing(null)} onDone={(msg) => { setClosing(null); setFlash(msg); load(); }} />}
+      <h2 style={{ marginTop: 24 }}>Inventories</h2>
+      <p className="sub">Counts of the plugs on the floor, usually mid-September (end of season: give each leftover a home) and November/December (winter: what moved outside,
+        became stock plants or was dumped). Close the season after the winter count.</p>
+      {can("tray_log") && rows && <button className="btn primary" onClick={() => setStarting(true)}>+ Take an inventory</button>}
+      {inventories.length > 0 && (
+        <div className="scroll" style={{ marginTop: 8 }}>
+          <table className="t">
+            <thead><tr><th>Inventory</th><th>Started</th><th className="num">Lots counted</th><th className="num">Still to count</th><th className="num">Differences</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {inventories.map((i) => (
+                <tr key={i.id}>
+                  <td><b>{i.name}</b></td>
+                  <td>{fmtDate(i.started_on)} by {i.started_by}</td>
+                  <td className="num">{n(i.counted)}</td>
+                  <td className="num">{i.finished_at ? "" : n(i.not_counted)}</td>
+                  <td className="num">{i.differences ? `${i.differences} lots (${i.difference_trays > 0 ? "+" : ""}${fmtNum(i.difference_trays)} trays)` : ""}</td>
+                  <td>{i.finished_at ? <span className="chip ok">Finished</span> : <span className="chip short">Counting</span>}</td>
+                  <td><button className="btn small" onClick={() => setOpenInv(i.id)}>{i.finished_at ? "Open" : "Count"}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {starting && rows && <NewInventory seasons={rows} onClose={() => setStarting(false)} onStarted={(inv) => { setStarting(false); setOpenInv(inv.id); load(); }} />}
+      {openInv !== null && <InventoryScreen id={openInv} lists={lists} onClose={() => { setOpenInv(null); load(); }} />}
+      {closing && <CloseSeason season={closing} lists={lists} inventories={inventories.filter((i) => i.start_year === closing.start_year)} reload={load} onClose={() => setClosing(null)} onDone={(msg) => { setClosing(null); setFlash(msg); load(); }} />}
       {reopening && <ReopenSeason season={reopening} onClose={() => setReopening(null)} onDone={(msg) => { setReopening(null); setFlash(msg); load(); }} />}
       {viewing && <SeasonTotals season={viewing} onClose={() => setViewing(null)} />}
-      {counting && <InventoryCount season={counting} onClose={() => { setCounting(null); load(); }} />}
     </>
   );
 }
 
-function CloseSeason({ season, onClose, onDone }: { season: SeasonRow; onClose: () => void; onDone: (msg: string) => void }) {
+function CloseSeason({ season, lists, inventories, reload, onClose, onDone }: {
+  season: SeasonRow; lists: Lists; inventories: Inventory[]; reload: () => void; onClose: () => void; onDone: (msg: string) => void;
+}) {
   const [loose, setLoose] = useState<LooseEnds | null>(null);
   const [notes, setNotes] = useState("");
   const [withoutCount, setWithoutCount] = useState(false);
-  const [counting, setCounting] = useState(false);
+  const [counting, setCounting] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const loadLoose = () => api.looseEnds(season.start_year).then(setLoose).catch((e) => setError(e.message));
@@ -102,7 +135,10 @@ function CloseSeason({ season, onClose, onDone }: { season: SeasonRow; onClose: 
   const counted = loose ? loose.lots.filter((l) => l.count) : [];
   const diffs = counted.filter((l) => Math.abs(l.count!.counted - l.count!.before) > 0.001);
   const [step, setStep] = useState(0);
-  if (counting) return <InventoryCount season={season} onClose={() => { setCounting(false); loadLoose(); }} />;
+  if (counting !== null) return <InventoryScreen id={counting} lists={lists} onClose={() => { setCounting(null); loadLoose(); reload(); }} />;
+  const startWinter = async () => {
+    try { const inv = await api.newInventory("winter", season.start_year); reload(); setCounting(inv.id); } catch (e: any) { setError(e.message); }
+  };
   const STEPS = ["Start", "Orders", "Inventory", "To-dos", "Close"];
   const nav = (
     <div className="actions" style={{ marginTop: 14 }}>
@@ -127,7 +163,7 @@ function CloseSeason({ season, onClose, onDone }: { season: SeasonRow; onClose: 
         <p>This walks you through closing {season.label} ({fmtDate(season.start)} to {fmtDate(season.end)}). You can stop at any step and come back later; nothing is closed until the last step.</p>
         <ol>
           <li><b>Orders:</b> check the order lines that aren't fully shipped. Ship or cancel any that are really done; the rest carry over.</li>
-          <li><b>Inventory:</b> walk the floor and count the trays left in every lot from this season. The app corrects each lot to your count.</li>
+          <li><b>Inventory:</b> the winter count (Nov/Dec) of every lot from this season still on the floor, and what moved outside, became stock plants or was dumped. The app corrects each lot to your count.</li>
           <li><b>To-dos:</b> check the seeding, cuttings and transplanting still planned.</li>
           <li><b>Close:</b> finished records become read-only, totals are saved, and an Excel copy goes to the backups folder.</li>
         </ol>
@@ -146,15 +182,20 @@ function CloseSeason({ season, onClose, onDone }: { season: SeasonRow; onClose: 
 
       {step === 2 && loose && <>
         <h3>Step 3: Inventory count</h3>
+        <p>Inventories for {season.label}: {inventories.length === 0 ? "none yet." : ""}</p>
+        {inventories.length > 0 && <ul>{inventories.map((i) => (
+          <li key={i.id}>{i.name}, started {fmtDate(i.started_on)}: {i.counted} lots counted{i.finished_at ? ", finished" : ""}{" "}
+            <button className="btn small" onClick={() => setCounting(i.id)}>Open</button></li>))}</ul>}
+        {can("tray_log") && !inventories.some((i) => i.kind === "winter") && <p><button className="btn primary" onClick={startWinter}>Start the winter inventory</button></p>}
         {loose.lots.length === 0 ? <div className="banner ok">No lots from {season.label} are on the floor, so there's nothing to count.</div> : <>
           <div className={`banner ${notCounted ? "err" : "ok"}`}>
             {notCounted
               ? <>{notCounted} of {loose.lots.length} lots haven't been counted yet.</>
               : <>All {loose.lots.length} lots counted. {diffs.length ? `${diffs.length} differed from the app and were corrected (${n(counted.reduce((t, l) => t + l.count!.counted - l.count!.before, 0))} trays overall).` : "Every count matched the app."}</>}
           </div>
-          <p>Open the count list, walk the houses, and type the trays left for each lot (0 if it's gone). Each count is saved in the lot's tray log so the app matches the floor; lots counted at 0 are finished.</p>
-          {can("tray_log") ? <button className="btn primary" onClick={() => setCounting(true)}>{notCounted ? "Open the count list" : "Review counts"}</button>
-            : <p className="muted">Counting needs the Tray log permission.</p>}
+          <p>Walk the houses and type the trays left for each lot (0 if it's gone). Each count is saved in the lot's tray log so the app matches the floor; lots counted at 0 are finished.
+            The inventory's Leftovers list is where lots with no order get a home (allot, move outside, stock plants, dump).</p>
+          {!can("tray_log") && <p className="muted">Counting needs the Tray log permission.</p>}
           {diffs.length > 0 && <>
             <h4 style={{ marginTop: 12 }}>Differences to reconcile</h4>
             <p className="muted">Lots where the floor didn't match the app. Look for missed tray log entries (shipped, dumped, potted up) if a difference seems large.</p>
@@ -253,80 +294,3 @@ function SeasonTotals({ season, onClose }: { season: SeasonRow; onClose: () => v
   );
 }
 
-/** The inventory count before closing: one row per lot still on the floor; type the trays counted, Enter saves and moves down. */
-function InventoryCount({ season, onClose }: { season: SeasonRow; onClose: () => void }) {
-  const [loose, setLoose] = useState<LooseEnds | null>(null);
-  const [typed, setTyped] = useState<Record<number, string>>({});
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
-  const boxes = useRef<Record<number, HTMLInputElement | null>>({});
-  const load = () => api.looseEnds(season.start_year).then(setLoose).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, [season.start_year]);
-  const lots = (loose?.lots ?? []).filter((l) => !search || `${l.lot_code} ${l.plant} ${l.location ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const busy = useRef(new Set<number>());
-  const save = async (id: number, next?: number) => {
-    const v = typed[id];
-    const lot = loose?.lots.find((l) => l.id === id);
-    const same = v !== undefined && !!lot?.count && Number(v) === lot.count.counted;
-    // Nothing typed, the same number already saved, or this row is saving right now: just move on.
-    if (v === undefined || v.trim() === "" || busy.current.has(id) || same) {
-      if (same) setTyped((t) => { const c = { ...t }; delete c[id]; return c; });
-      if (next !== undefined) boxes.current[next]?.focus();
-      return;
-    }
-    busy.current.add(id);
-    setSaving(id); setError("");
-    try {
-      await api.countLot(season.start_year, id, v.trim());
-      setTyped((t) => { const c = { ...t }; delete c[id]; return c; });
-      await load();
-      if (next !== undefined) boxes.current[next]?.focus();
-    } catch (e: any) { setError(e.message); }
-    busy.current.delete(id);
-    setSaving(null);
-  };
-  const done = (loose?.lots ?? []).filter((l) => l.count).length;
-  return (
-    <Modal title={`Inventory count to close ${season.label}`} onClose={onClose} wide>
-      <p>Count the trays left of each lot on the floor and type the number (0 if it's gone). Enter saves and moves down. Each count goes in the lot's tray log,
-        so the app now matches the floor. Counted lots with trays left carry forward into the next season.</p>
-      {error && <div className="banner err">{error}</div>}
-      <div className="bar">
-        <label>Find<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Lot, plant or location" /></label>
-        <span className="muted" style={{ alignSelf: "end", marginBottom: 6 }}>{loose ? `${done} of ${loose.lots.length} lots counted` : "Loading…"}</span>
-      </div>
-      <div className="scroll" style={{ maxHeight: "55vh" }}>
-        <table className="t">
-          <thead><tr><th>Lot</th><th>Plant</th><th>Size</th><th>Location</th><th className="num">Trays in the app</th><th className="num">Counted</th><th className="num">Difference</th></tr></thead>
-          <tbody>
-            {lots.map((l, i) => {
-              const before = l.count ? l.count.before : l.trays;
-              const shown = typed[l.id] ?? (l.count ? String(l.count.counted) : "");
-              const diff = shown.trim() === "" ? null : Number(shown) - before;
-              return (
-                <tr key={l.id}>
-                  <td>{l.lot_code}</td><td>{l.plant}</td><td>{l.size}s</td><td>{l.location ?? ""}</td>
-                  <td className="num">{fmtNum(before)}</td>
-                  <td className="num">
-                    <input ref={(el) => { boxes.current[l.id] = el; }} style={{ width: 70, textAlign: "right" }} inputMode="decimal" value={shown}
-                      disabled={saving === l.id}
-                      onChange={(e) => setTyped((t) => ({ ...t, [l.id]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || (e.key === "ArrowDown")) { e.preventDefault(); save(l.id, lots[i + 1]?.id); }
-                        if (e.key === "ArrowUp") { e.preventDefault(); boxes.current[lots[i - 1]?.id]?.focus(); }
-                      }}
-                      onBlur={() => typed[l.id] !== undefined && save(l.id)} />
-                    {l.count && typed[l.id] === undefined && <span title={`Counted by ${l.count.by}`}> ✓</span>}
-                  </td>
-                  <td className="num">{diff === null || isNaN(diff) ? "" : Math.abs(diff) < 0.001 ? "matches" : <b>{diff > 0 ? "+" : ""}{fmtNum(diff)}</b>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="actions" style={{ marginTop: 12 }}><button className="btn primary" onClick={onClose}>Done for now</button></div>
-    </Modal>
-  );
-}

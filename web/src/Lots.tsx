@@ -16,8 +16,8 @@ import { sparePlants } from "./plants.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { NewLotRow, locationOptions, perPlug, sizeOptions } from "./NewLot.tsx";
 
-const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "closed"];
-const CLOSED = ["shipped", "dumped", "potted up", "closed"];
+const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "stock plants", "closed"];
+const CLOSED = ["shipped", "dumped", "potted up", "stock plants", "closed"];
 const statusChip = (s: string) => (s === "saleable" ? "ok" : s === "growing" ? "grow" : "none");
 const short = (d: string | null | undefined) => (d ? fmtDate(d).replace(/, \d{4}$/, "") : "");
 
@@ -319,7 +319,7 @@ function startCount(l: Lot): string {
 const trays = (n: number | string | null) => `${fmtNum(n)} ${Number(n) === 1 ? "tray" : "trays"}`;
 
 const KIND_TEXT: Record<string, string> = {
-  shipped: "Shipped", dumped: "Dumped", "potted up": "Potted up", moved: "Moved", counted: "Counted", "split off": "Transplanted", other: "Other",
+  shipped: "Shipped", dumped: "Dumped", "potted up": "Potted up", "stock plants": "Became stock plants", moved: "Moved", counted: "Counted", "split off": "Transplanted", other: "Other",
 };
 
 function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setError }: {
@@ -549,6 +549,7 @@ const LOG_KINDS: Option[] = [
   { value: "shipped", label: "Shipped", keys: "s" },
   { value: "dumped", label: "Dumped", keys: "d" },
   { value: "potted up", label: "Potted up", keys: "p" },
+  { value: "stock plants", label: "Became stock plants", keys: "k" },
   { value: "moved", label: "Moved to another place", keys: "m" },
   { value: "counted", label: "Counted: set trays left", keys: "c" },
   { value: "other", label: "Other (+ or − trays)", keys: "o" },
@@ -584,7 +585,7 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
   return (
     <Modal title={`Log trays: ${lot.lot_code}, ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
       <div onKeyDown={keys}>
-        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}. Type the first letter: s shipped, d dumped, p potted up, m moved, c counted.</p>
+        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}. Type the first letter: s shipped, d dumped, p potted up, k stock plants, m moved, c counted.</p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">What happened<Combo ref={first} value={kind} options={LOG_KINDS} onChange={setKind} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>

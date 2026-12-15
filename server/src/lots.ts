@@ -15,9 +15,9 @@ type Helpers = {
 const bad = (msg: string) => Object.assign(new Error(msg), { statusCode: 400 });
 
 /** Kinds of tray log line a person can add. "split off" is made by a partial transplant. */
-export const EVENT_KINDS = ["shipped", "dumped", "potted up", "moved", "counted", "other"] as const;
+export const EVENT_KINDS = ["shipped", "dumped", "potted up", "stock plants", "moved", "counted", "other"] as const;
 /** These take trays off the lot. */
-const OUT_KINDS = ["shipped", "dumped", "potted up"];
+const OUT_KINDS = ["shipped", "dumped", "potted up", "stock plants"]; // trays leaving plug inventory
 
 /**
  * Extra columns for LOTS_SQL, from the latest transplant step and the tray log.

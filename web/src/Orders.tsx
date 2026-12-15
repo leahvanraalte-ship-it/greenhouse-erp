@@ -75,7 +75,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   const unmatched = useMemo(() => {
     const m = new Map<string, number>();
     for (const lot of lots) {
-      if (["shipped", "dumped", "potted up", "closed"].includes(lot.status)) continue;
+      if (["shipped", "dumped", "potted up", "stock plants", "closed"].includes(lot.status)) continue;
       for (const a of lot.allocations) if (!a.order_line_id) m.set(a.label, (m.get(a.label) ?? 0) + 1);
     }
     return m;

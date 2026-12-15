@@ -118,8 +118,19 @@ export type SeasonSummary = {
 export type LooseEnds = {
   lines: { id: number; customer: string; target_date: string; plant: string; size: string; qty_plugs: number; shipped: number }[];
   lots: { id: number; lot_code: string; plant: string; status: string; size: string; trays: number; location: string | null;
-    count: { before: number; counted: number; by: string; on: string } | null }[];
+    count: { before: number; counted: number; by: string; on: string; inventory?: string } | null }[];
   tasks: { id: number; kind: string; planned_for: string; plant: string; size: string | null; trays: number | null }[];
+};
+
+export type Inventory = {
+  id: number; kind: "end of season" | "winter" | "other"; start_year: number; season: string; name: string; started_on: string; started_by: string;
+  finished_at: string | null; finished_by: string | null; notes: string | null;
+  counted: number; not_counted: number; differences: number; difference_trays: number;
+};
+export type InventoryLot = {
+  id: number; row_version: number; lot_code: string; plant: string; plant_id: number; status: string; size: string; trays: number;
+  location: string | null; location_id: number | null; started_on: string | null; season: string;
+  count: { before: number; counted: number; by: string; on: string } | null; allotted: string[];
 };
 
 export const api = {
@@ -129,7 +140,11 @@ export const api = {
   seasonSummary: (y: number) => call<SeasonSummary | null>("GET", `/api/seasons/${y}/summary`),
   closeSeason: (y: number, notes: string, without_full_count: boolean) =>
     call<{ ok: boolean; summary: SeasonSummary; saved_to: string | null }>("POST", `/api/seasons/${y}/close`, { notes, without_full_count }),
-  countLot: (y: number, lot_id: number, trays: string) => call<{ before: number; counted: number }>("POST", `/api/seasons/${y}/count`, { lot_id, trays }),
+  inventories: () => call<Inventory[]>("GET", "/api/inventories"),
+  inventory: (id: number) => call<{ inventory: Inventory; lots: InventoryLot[] }>("GET", `/api/inventories/${id}`),
+  newInventory: (kind: string, start_year: number) => call<Inventory>("POST", "/api/inventories", { kind, start_year }),
+  countLot: (inventoryId: number, lot_id: number, trays: string) => call<{ before: number; counted: number }>("POST", `/api/inventories/${inventoryId}/count`, { lot_id, trays }),
+  finishInventory: (id: number, finished: boolean) => call("POST", `/api/inventories/${id}/finish`, { finished }),
   reopenSeason: (y: number, reason: string) => call("POST", `/api/seasons/${y}/reopen`, { reason }),
   orderLines: () => call<OrderLine[]>("GET", "/api/order-lines"),
   updateOrderLine: (id: number, body: object) => call<OrderLine>("PATCH", `/api/order-lines/${id}`, body),
