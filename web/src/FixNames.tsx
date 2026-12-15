@@ -50,7 +50,7 @@ export function FixNames({ lists, reloadLists }: { lists: Lists; reloadLists: ()
 
   return (
     <>
-      <h1>Names to fix</h1>
+      <h1>Plant names to fix</h1>
       <p className="sub">
         Plant names must be "Genus species- Cultivar" (genus capitalized, species lower case, a dash and a space before the cultivar; no brackets).
         Each row has a suggested name you can change. Enter saves it and moves to the next. Renamed plants keep their old name as an alias, so old spellings still find them.

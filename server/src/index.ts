@@ -9,6 +9,7 @@ import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./
 import { registerLeadTimeRoutes } from "./leadTimes.ts";
 import { registerShippingRoutes } from "./shipping.ts";
 import { registerOrderEntryRoutes } from "./orderEntry.ts";
+import { keepOldName, registerPlantNameRoutes } from "./plantNames.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
@@ -55,7 +56,7 @@ registerPresenceRoutes(app);
 app.get("/api/lists", async () => ({
   users: await query("SELECT name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
   plants: await query("SELECT id, name, is_native, category, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
-  plantAliases: await query("SELECT alias, plant_id FROM plant_aliases"),
+  plantAliases: await query("SELECT alias, plant_id, kind FROM plant_aliases WHERE active"),
   plantSizes: await query("SELECT plant_id, size, prop, per_seed, per_cutting FROM plant_sizes"),
   plantMethods: await query("SELECT id, plant_id, kind, tray_size, seeds_per_cell FROM plant_methods ORDER BY tray_size, seeds_per_cell"),
   settings: Object.fromEntries((await query("SELECT key, value FROM app_settings")).map((r) => [r.key, r.value])),
@@ -174,6 +175,7 @@ registerLotRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerShippingRoutes(app, { who, logChange, inTransaction });
 registerOrderEntryRoutes(app, { who, logChange, inTransaction });
 registerSprayRoutes(app, { who, logChange, inTransaction });
+registerPlantNameRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
 
@@ -498,8 +500,11 @@ app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_
         const [dup] = (await db.query("SELECT name FROM plants WHERE lower(name) = lower($1) AND id <> $2", [name, id])).rows;
         if (dup) throw Object.assign(new Error(`${dup.name} is already a separate plant. Pick a different name, or ask Claude to merge the two.`), { statusCode: 409 });
         await db.query("UPDATE plants SET name = $2, genus = $3 WHERE id = $1", [id, name, name.split(/[\s-]/)[0]]);
-        await db.query("DELETE FROM plant_aliases WHERE lower(alias) = lower($1)", [name]);
-        await db.query("INSERT INTO plant_aliases (alias, plant_id) VALUES ($1, $2) ON CONFLICT (alias) DO UPDATE SET plant_id = $2", [old.name, id]);
+        // The new name stops being an "other name"; the old one becomes a former name.
+        await db.query("DELETE FROM plant_aliases WHERE lower(alias) = lower($1) AND plant_id = $2", [name, id]);
+        const [taken] = (await db.query("SELECT p.name FROM plant_aliases a JOIN plants p ON p.id = a.plant_id WHERE lower(a.alias) = lower($1) AND a.active", [name])).rows;
+        if (taken) throw Object.assign(new Error(`"${name}" is an old name of ${taken.name}. If they're the same plant, merge them instead.`), { statusCode: 409 });
+        await keepOldName(db, id, old.name, "former name", "Renamed in the app", by);
         await logChange(db, by, "plant", id, "name", old.name, name, "Name fixed");
       }
     }

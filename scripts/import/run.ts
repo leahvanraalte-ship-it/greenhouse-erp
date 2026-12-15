@@ -94,9 +94,27 @@ try {
   let findPlant: (raw: string | null) => number | null;
   let findSupplier: (raw: string | null) => { id: number | null; month: string | null };
 
+  // Other names a plant has gone by: kept with the plant so its history isn't lost.
+  const plantName = new Map<number, string>();
+  const addAlias = async (alias: string | null, id: number | null | undefined, kind: string, source: string, extra: { on?: unknown; by?: string | null; notes?: string | null; active?: boolean; offOn?: unknown; offBy?: string | null; offWhy?: string | null } = {}) => {
+    if (!alias || !id || key(alias) === key(plantName.get(id) ?? "")) return false;
+    plantId.set(key(alias), id);
+    const r = await client.query(
+      `INSERT INTO plant_aliases (alias, plant_id, kind, source, approved_on, approved_by, notes, active, deactivated_on, deactivated_by, deactivated_reason)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       ON CONFLICT (alias) DO UPDATE SET
+         -- Found in more than one place: keep both sources and any approval details.
+         source = CASE WHEN plant_aliases.source LIKE '%' || EXCLUDED.source || '%' THEN plant_aliases.source ELSE plant_aliases.source || '; ' || EXCLUDED.source END,
+         kind = CASE WHEN EXCLUDED.kind = 'former name' THEN 'former name' ELSE plant_aliases.kind END,
+         approved_on = COALESCE(plant_aliases.approved_on, EXCLUDED.approved_on), approved_by = COALESCE(plant_aliases.approved_by, EXCLUDED.approved_by),
+         notes = COALESCE(plant_aliases.notes, EXCLUDED.notes)
+       WHERE plant_aliases.plant_id = EXCLUDED.plant_id`,
+      [alias, id, kind, source, extra.on ?? null, extra.by ?? null, extra.notes ?? null, extra.active ?? true, extra.offOn ?? null, extra.offBy ?? null, extra.offWhy ?? null]);
+    return (r.rowCount ?? 0) > 0;
+  };
   if (NEW_LOTS) {
     // Names and suppliers come from the app, so nothing already entered is touched.
-    for (const r of (await client.query("SELECT id, name AS n FROM plants UNION ALL SELECT plant_id, alias FROM plant_aliases")).rows) plantId.set(key(r.n), r.id);
+    for (const r of (await client.query("SELECT id, name AS n FROM plants UNION ALL SELECT plant_id, alias FROM plant_aliases WHERE active")).rows) plantId.set(key(r.n), r.id);
     findPlant = (raw) => {
       if (!raw) return null;
       const id = plantId.get(key(raw)) ?? null;
@@ -130,6 +148,7 @@ try {
   // ----- master lists -----
   const ml = await openBook(file("Master lists v2.xlsx"));
 
+  const formerNames: [string, number][] = [];
   for (const r of rowsOf(sheet(ml, "Plants"))) {
     const name = text(r["Plant name"])!;
     const { rows } = await client.query(
@@ -137,13 +156,13 @@ try {
       [name, text(r["Genus"]) ?? name.split(/[ -]/)[0], text(r["Native"]) === "Yes", text(r["Note"])],
     );
     plantId.set(key(name), rows[0].id);
+    plantName.set(rows[0].id, name);
+    for (const f of (text(r["Former names"]) ?? "").split(";").map((x) => x.trim()).filter(Boolean)) formerNames.push([f, rows[0].id]);
   }
+  // "Former names" on the Plants sheet were accepted names before the clean-up.
+  for (const [f, id] of formerNames) await addAlias(f, id, "former name", "Master lists (former names)");
   for (const r of rowsOf(sheet(ml, "Name map"))) {
-    const alias = text(r["Old spelling"]);
-    const id = plantId.get(key(text(r["Plant name"]) ?? ""));
-    if (!alias || !id) continue;
-    plantId.set(key(alias), id);
-    await client.query("INSERT INTO plant_aliases (alias, plant_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [alias, id]);
+    await addAlias(text(r["Old spelling"]), plantId.get(key(text(r["Plant name"]) ?? "")), "spelling", "Master lists Name map");
   }
   findPlant = (raw: string | null) => {
     if (!raw) return null;
@@ -356,6 +375,25 @@ try {
       );
       added++;
     }
+    // Its PlantAliases sheet: approved spellings (left table) and accepted-name changes (right table).
+    const al = sheet(lt, "PlantAliases");
+    let aliases = 0, changes = 0;
+    // Name changes first, so a name that was once accepted is kept as a former name.
+    for (const row of al.slice(1)) {
+      const c = (i: number) => (row[i] === undefined ? null : row[i]);
+      const prev = text(c(12)), next = text(c(13));
+      if (prev && next && await addAlias(prev, plantFor(next), "former name", "Lead Time Database name changes", {
+        on: c(14), by: text(c(15)), notes: text(c(18)), active: c(19) !== false, offOn: c(20), offBy: text(c(21)), offWhy: text(c(22)),
+      })) changes++;
+    }
+    for (const row of al.slice(1)) {
+      const c = (i: number) => (row[i] === undefined ? null : row[i]);
+      const a = text(c(0)), canon = text(c(1));
+      if (a && canon && await addAlias(a, plantFor(canon), "spelling", "Lead Time Database aliases", {
+        on: c(2), by: text(c(3)), notes: text(c(5)), active: c(6) !== false, offOn: c(7), offBy: text(c(8)), offWhy: text(c(9)),
+      })) aliases++;
+    }
+    report.push(`Plant names: ${aliases} spellings and ${changes} name changes from Lead Time Database.xlsm (new or matched to names already known).`);
     report.push(`Lead times: ${added} history records from Lead Time Database.xlsm${noPlant ? `, ${noPlant} with a plant name not in the master list (still used, under their own name)` : ""}.`);
   } else {
     // Plant ids start again on every import, so point the stored history at the new ones.

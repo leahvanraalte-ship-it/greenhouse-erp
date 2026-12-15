@@ -56,6 +56,12 @@ export type HistoryRow = { changed_at: string; changed_by: string; field: string
 
 // ---------- lead times ----------
 
+export type PlantAlias = {
+  id: number; alias: string; plant_id: number; kind: "former name" | "spelling" | "synonym"; source: string | null; approved_on: string | null; approved_by: string | null;
+  notes: string | null; active: boolean; deactivated_on: string | null; deactivated_by: string | null; deactivated_reason: string | null;
+};
+export type PlantNames = { names: PlantAlias[]; counts: { plant_id: number; order_lines: string; lots: string; lead_records: string }[]; merged: { id: number; name: string; merged_into: number }[] };
+
 export type TransplantLead = { bySize: Record<string, { days: number; n: number; fromHistory: boolean }>; defaultDays: number };
 
 export type LineStartBy = { method: string; lastStart: string | null; working: number | null; grade: string; calc: string; month: number | null };
@@ -121,6 +127,10 @@ export const api = {
   updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),
   taskDone: (id: number, body: object) => call<Lot>("POST", `/api/tasks/${id}/done`, body),
   startBy: () => call<Record<number, LineStartBy[]>>("GET", "/api/start-by"),
+  plantNames: () => call<PlantNames>("GET", "/api/plant-names"),
+  addPlantName: (body: { plant_id: number; alias: string; kind: string; notes?: string | null }) => call<{ ok: boolean }>("POST", "/api/plant-names", body),
+  updatePlantName: (id: number, body: { kind?: string; notes?: string | null; active?: boolean; reason?: string | null }) => call<{ ok: boolean }>("PATCH", `/api/plant-names/${id}`, body),
+  mergePlant: (id: number, body: { into: number; kind: string; reason?: string }) => call<{ ok: boolean; moved: string[] }>("POST", `/api/plants/${id}/merge`, body),
   fixPlant: (id: number, body: { name?: string; needs_review?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/plants/${id}`, body),
   fixCustomer: (id: number, body: { name?: string; needs_review?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/customers/${id}`, body),
   addPlant: (body: { name: string; is_native?: boolean }) => call<{ id: number; name: string }>("POST", "/api/plants", body),
