@@ -2,6 +2,7 @@
 // and the duplicate check used when entering new lots.
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { query, type pool } from "./db.ts";
+import { checkVersion } from "./versions.ts";
 
 type Client = { query: typeof pool.query };
 type Helpers = {
@@ -181,20 +182,28 @@ export async function addEvent(db: Client, h: Pick<Helpers, "logChange">, by: st
 export function registerLotRoutes(app: FastifyInstance, h: Helpers) {
   const one = (db: Client, id: number) => db.query(`${h.lotsSql} WHERE lot.id = $1`, [id]).then((r) => r.rows[0]);
 
+  /** Locks the lot and stops the save if someone changed it since the screen loaded it. */
+  async function lockAndCheck(db: Client, lotId: number, expected: unknown) {
+    await db.query("SELECT id FROM lots WHERE id = $1 FOR UPDATE", [lotId]);
+    await checkVersion(db, "lots", "lot", lotId, expected);
+  }
+
   // Transplant / upsize (any number of times; part of a lot can be split off).
-  app.post<{ Params: { id: string }; Body: StepBody }>("/api/lots/:id/steps", async (req) => {
+  app.post<{ Params: { id: string }; Body: StepBody & { expected_version?: number } }>("/api/lots/:id/steps", async (req) => {
     const by = h.who(req);
     return h.inTransaction(async (db) => {
+      await lockAndCheck(db, Number(req.params.id), req.body.expected_version);
       const id = await addStep(db, h, by, Number(req.params.id), req.body);
       return { lot: await one(db, Number(req.params.id)), transplanted: await one(db, id) };
     });
   });
 
   // Undo the latest step (a typo, usually). Only if nothing was logged after it.
-  app.delete<{ Params: { id: string } }>("/api/lots/:id/steps/last", async (req) => {
+  app.delete<{ Params: { id: string }; Querystring: { v?: string } }>("/api/lots/:id/steps/last", async (req) => {
     const by = h.who(req);
     const lotId = Number(req.params.id);
     return h.inTransaction(async (db) => {
+      await lockAndCheck(db, lotId, req.query.v);
       const [st] = (await db.query("SELECT * FROM lot_steps WHERE lot_id = $1 ORDER BY step_no DESC LIMIT 1 FOR UPDATE", [lotId])).rows;
       if (!st) throw bad("This lot has no transplant to undo.");
       const [{ n }] = (await db.query("SELECT COUNT(*)::int AS n FROM lot_events WHERE lot_id = $1 AND stage = $2", [lotId, st.step_no])).rows;
@@ -207,18 +216,20 @@ export function registerLotRoutes(app: FastifyInstance, h: Helpers) {
   });
 
   // Tray log: shipped, dumped, potted up, moved, counted, other.
-  app.post<{ Params: { id: string }; Body: EventBody }>("/api/lots/:id/events", async (req) => {
+  app.post<{ Params: { id: string }; Body: EventBody & { expected_version?: number } }>("/api/lots/:id/events", async (req) => {
     const by = h.who(req);
     return h.inTransaction(async (db) => {
+      await lockAndCheck(db, Number(req.params.id), req.body.expected_version);
       await addEvent(db, h, by, Number(req.params.id), req.body);
       return one(db, Number(req.params.id));
     });
   });
 
-  app.delete<{ Params: { id: string; eventId: string } }>("/api/lots/:id/events/:eventId", async (req) => {
+  app.delete<{ Params: { id: string; eventId: string }; Querystring: { v?: string } }>("/api/lots/:id/events/:eventId", async (req) => {
     const by = h.who(req);
     const lotId = Number(req.params.id);
     return h.inTransaction(async (db) => {
+      await lockAndCheck(db, lotId, req.query.v);
       const [e] = (await db.query("SELECT * FROM lot_events WHERE id = $1 AND lot_id = $2", [Number(req.params.eventId), lotId])).rows;
       if (!e) throw Object.assign(new Error("Log line not found"), { statusCode: 404 });
       if (e.kind === "split off") throw bad("This line made another lot. Change that lot instead.");

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
+import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { sparePlants, lotPlants, fmtInt } from "./plants.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { NewLotRow, locationOptions, perPlug, sizeOptions } from "./NewLot.tsx";
@@ -52,6 +53,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
 
   const load = () => Promise.all([api.lots(), api.orderLines()]).then(([l, o]) => { setLots(l); setLines(o); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
+  useAutoRefresh(load);
   useEffect(() => { if (newSignal) setNewFocus(newSignal); }, [newSignal]);
   useEffect(() => {
     if (!openCode || !lots) return;
@@ -274,10 +276,10 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
     <button className="btn small" onClick={() => onAction(p)}><u>{key}</u>{label}</button>
   );
   async function removeEvent(id: number) {
-    try { onChanged(await api.removeEvent(lot.id, id)); } catch (e) { setError((e as Error).message); }
+    try { onChanged(await api.removeEvent(lot.id, id, lot.row_version)); } catch (e) { setError((e as Error).message); }
   }
   async function undoStep() {
-    try { onChanged(await api.undoStep(lot.id)); } catch (e) { setError((e as Error).message); }
+    try { onChanged(await api.undoStep(lot.id, lot.row_version)); } catch (e) { setError((e as Error).message); }
   }
   return (
     <aside className="lot-panel" aria-label={`Lot ${lot.lot_code}`}>
@@ -365,6 +367,7 @@ function Transplant({ lot, lists, onClose, onSaved }: { lot: Lot; lists: Lists; 
     setError("");
     try {
       onSaved(await api.addStep(lot.id, {
+        expected_version: lot.row_version,
         done_on: date, to_size: size, trays: Number(made), trays_used: used === "" ? null : Number(used),
         per_cell: per ? Number(per) : suggested, location_id: loc ? Number(loc) : null, notes: notes || null, split: partial && split,
       }));
@@ -424,6 +427,7 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
     setError("");
     try {
       onSaved(await api.addEvent(lot.id, {
+        expected_version: lot.row_version,
         happened_on: date, kind, trays: trays === "" ? null : Number(trays), location_id: loc ? Number(loc) : null,
         order_line_id: forLine ? Number(forLine) : null, notes: notes || null,
       }));
@@ -457,14 +461,14 @@ const STATUS_OPTIONS: Option[] = STATUSES.map((s) => ({ value: s, label: s[0].to
 
 function UpdateLot({ lot, onClose, onSaved }: { lot: Lot; onClose: () => void; onSaved: (l: Lot) => void }) {
   const first = useRef<ComboHandle>(null);
-  const [status, setStatus] = useState(lot.status);
-  const [notes, setNotes] = useState(lot.notes ?? "");
+  const [status, setStatus] = useFollow(lot.status);
+  const [notes, setNotes] = useFollow(lot.notes ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { first.current?.focus(); }, []);
   async function save() {
     try {
-      onSaved(await api.updateLot(lot.id, { status, notes, reason, ...(status === "saleable" && !lot.saleable_on ? { saleable_on: today() } : {}) }));
+      onSaved(await api.updateLot(lot.id, { status, notes, reason, expected_version: lot.row_version, ...(status === "saleable" && !lot.saleable_on ? { saleable_on: today() } : {}) }));
     } catch (e) { setError((e as Error).message); }
   }
   const keys = useFormKeys(save);
@@ -507,7 +511,7 @@ function MoveTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: L
     const [kind, id] = to.split(":");
     try {
       await api.allocate({
-        lot_id: lot.id, from_allocation_id: from ? Number(from) : null, trays: Number(trays), reason,
+        expected_version: lot.row_version, lot_id: lot.id, from_allocation_id: from ? Number(from) : null, trays: Number(trays), reason,
         order_line_id: kind === "line" ? Number(id) : null, customer_id: kind === "cust" ? Number(id) : null,
       });
       onSaved();

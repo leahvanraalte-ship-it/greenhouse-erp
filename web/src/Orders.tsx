@@ -4,6 +4,7 @@ import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartB
 import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
 import { History, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
+import { useAutoRefresh, useFollow } from "./refresh.ts";
 
 function coverage(l: OrderLine) {
   const need = l.qty_plugs;
@@ -39,6 +40,7 @@ export function Orders({ lists }: { lists: Lists }) {
     return Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   };
   useEffect(() => { load(); }, []);
+  useAutoRefresh(load);
 
   // Lots grown for a customer but not yet matched to one of its order lines.
   const unmatched = useMemo(() => {
@@ -189,24 +191,24 @@ export function Orders({ lists }: { lists: Lists }) {
           </table>
         </div>
       )}
-      {editing && <EditLine line={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
-      {editShip && <EditShipment line={editShip} onClose={() => setEditShip(null)} onSaved={() => { setEditShip(null); load(); }} />}
+      {editing && <EditLine line={lines?.find((x) => x.id === editing.id) ?? editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editShip && <EditShipment line={lines?.find((x) => x.id === editShip.id) ?? editShip} onClose={() => setEditShip(null)} onSaved={() => { setEditShip(null); load(); }} />}
       {hist && <History entity="order_line" id={hist.id} title={`${hist.customer}, ${hist.plant}`} onClose={() => setHist(null)} />}
     </>
   );
 }
 
 export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
-  const [qty, setQty] = useState(String(line.qty_plugs));
-  const [status, setStatus] = useState(line.status ?? "");
-  const [notes, setNotes] = useState(line.production_notes ?? "");
+  const [qty, setQty] = useFollow(String(line.qty_plugs));
+  const [status, setStatus] = useFollow(line.status ?? "");
+  const [notes, setNotes] = useFollow(line.production_notes ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const qtyChanged = Number(qty) !== line.qty_plugs;
   async function save() {
     if (qtyChanged && !reason.trim()) return setError("Say why the quantity changed, for example \"customer added 2 trays\".");
     try {
-      await api.updateOrderLine(line.id, { qty_plugs: Number(qty), status, production_notes: notes, reason });
+      await api.updateOrderLine(line.id, { qty_plugs: Number(qty), status, production_notes: notes, reason, expected_version: line.row_version });
       onSaved();
     } catch (e) { setError((e as Error).message); }
   }
@@ -227,14 +229,14 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
 }
 
 function EditShipment({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
-  const [date, setDate] = useState(line.target_date.slice(0, 10));
-  const [kind, setKind] = useState(line.date_kind);
-  const [note, setNote] = useState(line.date_note ?? "");
+  const [date, setDate] = useFollow(line.target_date.slice(0, 10));
+  const [kind, setKind] = useFollow(line.date_kind);
+  const [note, setNote] = useFollow(line.date_note ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   async function save() {
     try {
-      await api.updateShipment(line.shipment_id, { target_date: date, date_kind: kind, date_note: note, reason });
+      await api.updateShipment(line.shipment_id, { target_date: date, date_kind: kind, date_note: note, reason, expected_version: line.shipment_version });
       onSaved();
     } catch (e) { setError((e as Error).message); }
   }

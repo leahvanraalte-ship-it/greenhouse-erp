@@ -8,6 +8,7 @@ import { PlugProgram } from "./PlugProgram.tsx";
 import { Allocate } from "./Allocate.tsx";
 import { ToDo } from "./ToDo.tsx";
 import { loadPrefs } from "./prefs.ts";
+import { startAutoRefresh } from "./refresh.ts";
 import { LeadTimes, type LeadQuery } from "./LeadTimes.tsx";
 
 type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes";
@@ -23,6 +24,7 @@ function App() {
   const [newLot, setNewLot] = useState(0); // "+ New lot" opens Lots with the new-lot row ready
   // A start-by date clicked anywhere opens the Lead times screen with that plant filled in.
   const [leadQuery, setLeadQuery] = useState<LeadQuery | null>(null);
+  useEffect(() => startAutoRefresh(), []);
   useEffect(() => {
     const h = (e: Event) => { setLeadQuery((e as CustomEvent<LeadQuery>).detail); setTab("leadtimes"); };
     window.addEventListener("open-lead-time", h);

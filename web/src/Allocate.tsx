@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { lotTrays, shortDate } from "../../shared/plugProgram.ts";
 import { usePref } from "./prefs.ts";
+import { useAutoRefresh } from "./refresh.ts";
 import { allocPlants, cellsOf, fmtInt, lotPlants, perPlug, plugsFromPlants, r1, sparePlants } from "./plants.ts";
 
 const ACTIVE = ["growing", "saleable"];
@@ -30,6 +31,7 @@ export function Allocate({ lists }: { lists: Lists }) {
 
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
+  useAutoRefresh(load);
 
   const lineMap = useMemo(() => lineMapOf(lines ?? []), [lines]);
 
@@ -140,7 +142,8 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
     if (!(v >= 0)) return setError("Type a number, or leave it empty for none.");
     try {
       setError("");
-      await api.setAllocation(c.kind === "line" ? { lot_id: t.id, order_line_id: c.line.id, amount: v } : { lot_id: t.id, customer_id: c.customerId, amount: v });
+      const where = c.kind === "line" ? { order_line_id: c.line.id } : { customer_id: c.customerId };
+      await api.setAllocation({ lot_id: t.id, ...where, amount: v, expected_version: t.row_version });
       onChanged();
     } catch (e) { setError((e as Error).message); }
   }
@@ -168,8 +171,11 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
   async function fillEarliest(t: Lot, spare: number) {
     try {
       setError("");
+      // Each save hands back the lot's new version, so the next one goes through, but
+      // a change by someone else before the first one stops the whole fill.
+      let version = t.row_version;
       for (const x of fillPlan(t, spare)) {
-        await api.setAllocation({ lot_id: t.id, order_line_id: x.col.line.id, amount: x.current + x.add, reason: "Fill earliest orders" });
+        version = (await api.setAllocation({ lot_id: t.id, order_line_id: x.col.line.id, amount: x.current + x.add, reason: "Fill earliest orders", expected_version: version })).row_version;
       }
       onChanged();
     } catch (e) { setError((e as Error).message); }

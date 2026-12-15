@@ -12,7 +12,7 @@ export type Lists = {
 };
 
 export type OrderLine = {
-  id: number; shipment_id: number; customer_id: number; customer: string; customer_kind: string;
+  id: number; row_version: number; shipment_version: number; shipment_id: number; customer_id: number; customer: string; customer_kind: string;
   target_date: string; date_kind: string; date_note: string | null; shipment_status: string;
   plant_id: number | null; plant: string | null; size: string; prop_method: string | null; qty_plugs: number;
   status: string | null; production_notes: string | null; supplier: string | null; supplier_month: string | null;
@@ -22,7 +22,7 @@ export type OrderLine = {
 export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; order_line_id: number | null; customer_id: number | null; label: string };
 
 export type Lot = {
-  id: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
+  id: number; row_version: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
   supplier: string | null; supplier_month: string | null; initial_size: string | null; upsize_size: string | null;
   flats: string | null; upsize_flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
   location_id: number | null; location: string | null; status: string; needs_check: boolean; check_reason: string | null; intended_customer: string | null; take_pct: string; notes: string | null;
@@ -44,7 +44,7 @@ export type LotEvent = {
 
 export type TaskKind = "seeding" | "cuttings" | "splitting" | "transplanting";
 export type Task = {
-  id: number; kind: TaskKind; status: "planned" | "done" | "cancelled"; plant_id: number; plant: string; size: string | null;
+  id: number; row_version: number; kind: TaskKind; status: "planned" | "done" | "cancelled"; plant_id: number; plant: string; size: string | null;
   trays: string | null; per_cell: string | null; planned_for: string | null; supplier_id: number | null; supplier: string | null;
   supplier_month: string | null; order_line_id: number | null; customer_id: number | null; source_lot_id: number | null;
   source_lot: string | null; source_size: string | null; lot_id: number | null; lot_code: string | null; notes: string | null; covers: string | null;
@@ -86,6 +86,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
+  // Someone else changed it first: reload every screen so people see the latest.
+  if (res.status === 409) window.dispatchEvent(new Event("app-refresh"));
   if (!res.ok) throw new Error(data.message ?? data.error ?? `Something went wrong (${res.status})`);
   return data as T;
 }
@@ -99,16 +101,16 @@ export const api = {
   createLot: (body: object) => call<Lot>("POST", "/api/lots", body),
   updateLot: (id: number, body: object) => call<Lot>("PATCH", `/api/lots/${id}`, body),
   addStep: (id: number, body: object) => call<{ lot: Lot; transplanted: Lot }>("POST", `/api/lots/${id}/steps`, body),
-  undoStep: (id: number) => call<Lot>("DELETE", `/api/lots/${id}/steps/last`),
+  undoStep: (id: number, v?: number) => call<Lot>("DELETE", `/api/lots/${id}/steps/last${v ? `?v=${v}` : ""}`),
   addEvent: (id: number, body: object) => call<Lot>("POST", `/api/lots/${id}/events`, body),
-  removeEvent: (id: number, eventId: number) => call<Lot>("DELETE", `/api/lots/${id}/events/${eventId}`),
+  removeEvent: (id: number, eventId: number, v?: number) => call<Lot>("DELETE", `/api/lots/${id}/events/${eventId}${v ? `?v=${v}` : ""}`),
   similarLots: (plantId: number, startedOn: string, size: string) =>
     call<Lot[]>("GET", `/api/lots/similar?plant_id=${plantId}&started_on=${startedOn}&size=${encodeURIComponent(size)}`),
   allocate: (body: object) => call("POST", "/api/allocations", body),
   saveSettings: (body: object) => call("PUT", "/api/settings", body),
   updatePlant: (id: number, body: object) => call("PATCH", `/api/plants/${id}`, body),
   saveMethod: (body: object) => call("POST", "/api/plant-methods", body),
-  setAllocation: (body: object) => call("PUT", "/api/allocations/set", body),
+  setAllocation: (body: object) => call<{ ok: boolean; row_version: number }>("PUT", "/api/allocations/set", body),
   tasks: () => call<Task[]>("GET", "/api/tasks"),
   createTask: (body: object) => call<Task>("POST", "/api/tasks", body),
   updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),

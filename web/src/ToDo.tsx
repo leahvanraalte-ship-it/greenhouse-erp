@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
+import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
 import { StartSummary, kindsForProp, takePct, weekOf } from "./StartSummary.tsx";
 import { cellsOf, fmtInt, perPlug, plugsFromPlants } from "./plants.ts";
@@ -36,6 +37,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
   const load = () => Promise.all([api.tasks(), api.orderLines(), api.lots()])
     .then(([t, l, lo]) => { setTasks(t); setLines(l); setLots(lo); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
+  useAutoRefresh(load);
 
   useEffect(() => {
     if (!printing) return;
@@ -55,7 +57,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
   const K = KINDS.find((k) => k.kind === kind)!;
 
   async function cancel(t: Task) {
-    try { await api.updateTask(t.id, { status: "cancelled" }); load(); } catch (e) { setError((e as Error).message); }
+    try { await api.updateTask(t.id, { status: "cancelled", expected_version: t.row_version }); load(); } catch (e) { setError((e as Error).message); }
   }
 
   return (
@@ -117,7 +119,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
                         {t.status === "planned" && <button className="btn small primary" onClick={() => setFinishing(t)}>Done</button>}
                         {t.status === "planned" && <button className="btn small" onClick={() => setEditing(t)}>Edit</button>}
                         {t.status === "planned" && <button className="btn small" onClick={() => cancel(t)}>Cancel</button>}
-                        {t.status === "cancelled" && <button className="btn small" onClick={() => api.updateTask(t.id, { status: "planned" }).then(load)}>Put back</button>}
+                        {t.status === "cancelled" && <button className="btn small" onClick={() => api.updateTask(t.id, { status: "planned", expected_version: t.row_version }).then(load, (e) => setError((e as Error).message))}>Put back</button>}
                         <button className="btn small" onClick={() => setHist(t)}>History</button>
                       </div>
                     </td>
@@ -129,8 +131,8 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
         )}
       </section>
 
-      {editing && <EditTask task={editing} lists={lists} lines={lines} lots={lots} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
-      {finishing && <FinishTask task={finishing} lists={lists} lines={lines} onClose={() => setFinishing(null)} onDone={(lot) => { setFinishing(null); load(); if (finishing.kind !== "transplanting") setTag(lot); }} />}
+      {editing && <EditTask task={(editing.id && tasks?.find((x) => x.id === editing.id)) || editing} lists={lists} lines={lines} lots={lots} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {finishing && <FinishTask task={tasks?.find((x) => x.id === finishing.id) ?? finishing} lists={lists} lines={lines} onClose={() => setFinishing(null)} onDone={(lot) => { setFinishing(null); load(); if (finishing.kind !== "transplanting") setTag(lot); }} />}
       {hist && <History entity="task" id={hist.id} title={`${hist.plant} (${hist.kind})`} onClose={() => setHist(null)} />}
       {tag && <LotTag lot={tag} onClose={() => setTag(null)} />}
     </>
@@ -139,16 +141,16 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
 
 function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partial<Task>; lists: Lists; lines: OrderLine[]; lots: Lot[]; onClose: () => void; onSaved: () => void }) {
   const [kind, setKind] = useState<TaskKind>(task.kind ?? "seeding");
-  const [plantName, setPlantName] = useState(task.plant ?? "");
-  const [size, setSize] = useState(task.size ?? "128");
-  const [trays, setTrays] = useState(task.trays ? String(Number(task.trays)) : "1");
-  const [perCell, setPerCell] = useState(task.per_cell ? String(Number(task.per_cell)) : "");
-  const [week, setWeek] = useState(task.planned_for ?? "");
-  const [supplier, setSupplier] = useState(task.supplier_id ? String(task.supplier_id) : "");
-  const [arrival, setArrival] = useState(task.supplier_month ?? "");
-  const [forWho, setForWho] = useState(task.order_line_id ? `line:${task.order_line_id}` : task.customer_id ? `cust:${task.customer_id}` : "");
-  const [sourceLot, setSourceLot] = useState(task.source_lot_id ? String(task.source_lot_id) : "");
-  const [notes, setNotes] = useState(task.notes ?? "");
+  const [plantName, setPlantName] = useFollow(task.plant ?? "");
+  const [size, setSize] = useFollow(task.size ?? "128");
+  const [trays, setTrays] = useFollow(task.trays ? String(Number(task.trays)) : "1");
+  const [perCell, setPerCell] = useFollow(task.per_cell ? String(Number(task.per_cell)) : "");
+  const [week, setWeek] = useFollow(task.planned_for ?? "");
+  const [supplier, setSupplier] = useFollow(task.supplier_id ? String(task.supplier_id) : "");
+  const [arrival, setArrival] = useFollow(task.supplier_month ?? "");
+  const [forWho, setForWho] = useFollow(task.order_line_id ? `line:${task.order_line_id}` : task.customer_id ? `cust:${task.customer_id}` : "");
+  const [sourceLot, setSourceLot] = useFollow(task.source_lot_id ? String(task.source_lot_id) : "");
+  const [notes, setNotes] = useFollow(task.notes ?? "");
   const [error, setError] = useState("");
 
   const src = lots.find((l) => String(l.id) === sourceLot);
@@ -178,7 +180,7 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
       source_lot_id: kind === "transplanting" ? Number(sourceLot) : null, notes: notes || null,
     };
     try {
-      if (task.id) await api.updateTask(task.id, body); else await api.createTask(body);
+      if (task.id) await api.updateTask(task.id, { ...body, expected_version: task.row_version }); else await api.createTask(body);
       onSaved();
     } catch (e) { setError((e as Error).message); }
   }
@@ -279,6 +281,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
   async function save() {
     try {
       const lot = await api.taskDone(task.id, {
+        expected_version: task.row_version,
         done_on: date, trays: Number(trays), size, per_cell: Number(perCell) || null, location_id: loc ? Number(loc) : null, notes: notes || null,
         fills: transplant ? undefined : open.filter((l) => Number(fills[l.id]) > 0).map((l) => ({ order_line_id: l.id, plugs: Number(fills[l.id]) })),
       });

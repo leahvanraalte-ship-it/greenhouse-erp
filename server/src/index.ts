@@ -7,6 +7,7 @@ import { pool, query } from "./db.ts";
 import { buildWorkbook } from "./export.ts";
 import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./lots.ts";
 import { registerLeadTimeRoutes } from "./leadTimes.ts";
+import { checkVersion } from "./versions.ts";
 
 const app = Fastify({ logger: true });
 
@@ -61,7 +62,7 @@ app.get("/api/lists", async () => ({
 
 // One row per order line, with trays needed and trays covered by lots.
 const ORDER_LINES_SQL = `
-  SELECT l.id, s.id AS shipment_id, c.id AS customer_id, c.name AS customer, c.kind AS customer_kind,
+  SELECT l.id, l.row_version, s.row_version AS shipment_version, s.id AS shipment_id, c.id AS customer_id, c.name AS customer, c.kind AS customer_kind,
          s.target_date, s.date_kind, s.date_note, s.status AS shipment_status,
          l.plant_id, p.name AS plant, l.size, l.prop_method, l.qty_plugs, l.status, l.production_notes,
          sup.code AS supplier, l.supplier_month, l.cancelled,
@@ -87,6 +88,7 @@ app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string 
     return inTransaction(async (db) => {
       const [old] = (await db.query("SELECT * FROM order_lines WHERE id = $1 FOR UPDATE", [id])).rows;
       if (!old) throw Object.assign(new Error("Order line not found"), { statusCode: 404 });
+      await checkVersion(db, "order_lines", "order_line", id, (req.body as { expected_version?: number }).expected_version);
       const next = { ...old, ...req.body };
       for (const f of ["qty_plugs", "status", "production_notes"] as const) {
         if (f in req.body) await logChange(db, by, "order_line", id, f, old[f], next[f], req.body.reason);
@@ -107,6 +109,7 @@ app.patch<{ Params: { id: string }; Body: { target_date?: string; date_kind?: st
     return inTransaction(async (db) => {
       const [old] = (await db.query("SELECT * FROM shipments WHERE id = $1 FOR UPDATE", [id])).rows;
       if (!old) throw Object.assign(new Error("Shipment not found"), { statusCode: 404 });
+      await checkVersion(db, "shipments", "shipment", id, (req.body as { expected_version?: number }).expected_version);
       const next = { ...old, ...req.body };
       for (const f of ["target_date", "date_kind", "date_note"] as const) {
         if (f in req.body) await logChange(db, by, "shipment", id, f, old[f], next[f], req.body.reason);
@@ -122,7 +125,7 @@ app.patch<{ Params: { id: string }; Body: { target_date?: string; date_kind?: st
 // ---------- lots ----------
 
 const LOTS_SQL = `
-  SELECT lot.id, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
+  SELECT lot.id, lot.row_version, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
          lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
          lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.intended_customer, lot.notes,
          -- Expected take: once transplanted the plants are counted, so 100%.
@@ -197,7 +200,7 @@ app.post<{ Body: NewLot }>("/api/lots", async (req) => {
 // ---------- to-do lists (seeding, cuttings, splitting, transplanting) ----------
 
 const TASKS_SQL = `
-  SELECT t.id, t.kind, t.status, t.plant_id, p.name AS plant, t.size, t.trays, t.per_cell, t.planned_for,
+  SELECT t.id, t.row_version, t.kind, t.status, t.plant_id, p.name AS plant, t.size, t.trays, t.per_cell, t.planned_for,
          t.supplier_id, sup.code AS supplier, t.supplier_month, t.order_line_id, t.customer_id, t.source_lot_id,
          src.lot_code AS source_lot, COALESCE(src.upsize_size, src.initial_size) AS source_size, t.lot_id, made.lot_code AS lot_code, t.notes,
          COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name) AS for_label, t.covers,
@@ -241,6 +244,7 @@ app.patch<{ Params: { id: string }; Body: TaskBody }>("/api/tasks/:id", async (r
   return inTransaction(async (db) => {
     const [old] = (await db.query("SELECT * FROM tasks WHERE id = $1 FOR UPDATE", [id])).rows;
     if (!old) throw Object.assign(new Error("Job not found"), { statusCode: 404 });
+    await checkVersion(db, "tasks", "task", id, (req.body as { expected_version?: number }).expected_version);
     if (old.status === "done") throw Object.assign(new Error("This job is done already. Change the lot instead."), { statusCode: 400 });
     const next = { ...old };
     for (const f of [...TASK_FIELDS, "status"] as const) {
@@ -270,6 +274,7 @@ app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?
     return inTransaction(async (db) => {
       const [t] = (await db.query("SELECT * FROM tasks WHERE id = $1 FOR UPDATE", [id])).rows;
       if (!t) throw Object.assign(new Error("Job not found"), { statusCode: 404 });
+      await checkVersion(db, "tasks", "task", id, (b as { expected_version?: number }).expected_version);
       if (t.status !== "planned") throw Object.assign(new Error(`This job is ${t.status} already.`), { statusCode: 400 });
       const size = b.size || t.size;
       let lotId: number;
@@ -296,7 +301,7 @@ app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?
   },
 );
 
-app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: number | null; trays_remaining?: number | null; saleable_on?: string | null; notes?: string | null; needs_check?: boolean; reason?: string } }>(
+app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: number | null; trays_remaining?: number | null; saleable_on?: string | null; notes?: string | null; needs_check?: boolean; reason?: string; expected_version?: number } }>(
   "/api/lots/:id",
   async (req) => {
     const by = who(req);
@@ -304,6 +309,8 @@ app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: numbe
     return inTransaction(async (db) => {
       const [old0] = (await db.query("SELECT * FROM lots WHERE id = $1 FOR UPDATE", [id])).rows;
       if (!old0) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
+      await checkVersion(db, "lots", "lot", id, req.body.expected_version);
+      delete req.body.expected_version;
       // Location and trays left go through the tray log, so they keep a dated history.
       const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
       const [nowRow] = (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [id])).rows;
@@ -338,7 +345,8 @@ app.post<{ Body: { lot_id: number; order_line_id: number | null; customer_id: nu
     const b = req.body;
     if (!b.lot_id || !(b.order_line_id || b.customer_id) || !b.trays) throw Object.assign(new Error("Lot, destination and trays are required."), { statusCode: 400 });
     return inTransaction(async (db) => {
-      const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1", [b.lot_id])).rows;
+      const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1 FOR UPDATE", [b.lot_id])).rows;
+      await checkVersion(db, "lots", "lot", b.lot_id, (b as { expected_version?: number }).expected_version);
       if (b.from_allocation_id) {
         const [from] = (await db.query("SELECT * FROM allocations WHERE id = $1 AND lot_id = $2 FOR UPDATE", [b.from_allocation_id, b.lot_id])).rows;
         if (!from) throw Object.assign(new Error("Original allocation not found"), { statusCode: 404 });
@@ -414,8 +422,14 @@ app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: n
     if (!b.lot_id || !(lineId || custId)) throw Object.assign(new Error("Lot and order (or customer) are required."), { statusCode: 400 });
     const amount = Number(b.amount);
     if (!(amount >= 0)) throw Object.assign(new Error("Type 0 or more."), { statusCode: 400 });
-    await inTransaction((db) => setAllocation(db, by, b.lot_id, lineId, custId, amount, b.reason));
-    return { ok: true };
+    // Locks the lot, checks nobody changed it since the screen loaded it, then saves.
+    return inTransaction(async (db) => {
+      await db.query("SELECT id FROM lots WHERE id = $1 FOR UPDATE", [b.lot_id]);
+      await checkVersion(db, "lots", "lot", b.lot_id, (b as { expected_version?: number }).expected_version);
+      await setAllocation(db, by, b.lot_id, lineId, custId, amount, b.reason);
+      const [v] = (await db.query("SELECT row_version FROM lots WHERE id = $1", [b.lot_id])).rows;
+      return { ok: true, row_version: v.row_version };
+    });
   },
 );
 

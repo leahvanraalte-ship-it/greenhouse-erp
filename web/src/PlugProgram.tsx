@@ -4,6 +4,7 @@ import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./ap
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
 import { usePref } from "./prefs.ts";
+import { useAutoRefresh } from "./refresh.ts";
 
 export function PlugProgram({ lists }: { lists: Lists }) {
   const [lines, setLines] = useState<OrderLine[] | null>(null);
@@ -18,6 +19,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
 
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
+  useAutoRefresh(load);
 
   const months = useMemo(() => [...new Set((lines ?? []).map((l) => l.target_date.slice(0, 7)))].sort(), [lines]);
   const grid = useMemo(
