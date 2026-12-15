@@ -71,7 +71,40 @@ export function registerShippingRoutes(app: FastifyInstance, h: Helpers) {
           plugs -= take;
           lotsUsed.push(`${a.lot_code} (${fmt(trays)} ${trays === 1 ? "tray" : "trays"})`);
         }
-        report.push({ line: `${line.plant} ${line.size}`, plugs: Number(x.plugs), lots: lotsUsed, notFromLots: Math.max(0, Math.round(plugs * 10) / 10) });
+        // Plugs not allotted to a lot come off this variety's lots on the floor: their spare
+        // plugs (not allotted to other orders), same size first, oldest first.
+        if (plugs > 0.001) {
+          const spareLots = (await db.query(
+            `SELECT * FROM (
+               SELECT lot.id, lot.lot_code, lot.started_on, COALESCE(st.to_size, lot.upsize_size, lot.initial_size) AS size,
+                      COALESCE(st.trays, lot.flats, 0) + COALESCE((SELECT SUM(e.trays_change) FROM lot_events e WHERE e.lot_id = lot.id AND e.stage = COALESCE(st.step_no, 0)), 0) AS trays,
+                      COALESCE((SELECT SUM(a.plugs) FROM allocations a WHERE a.lot_id = lot.id AND a.order_line_id IS NOT NULL), 0) AS allotted
+               FROM lots lot LEFT JOIN LATERAL (SELECT * FROM lot_steps s WHERE s.lot_id = lot.id ORDER BY step_no DESC LIMIT 1) st ON TRUE
+               WHERE lot.plant_id = $1 AND lot.status IN ('growing', 'saleable')) lot
+             WHERE lot.trays > 0
+             ORDER BY (lot.size = $2) DESC, lot.started_on NULLS LAST, lot.id`,
+            [line.plant_id, line.size])).rows;
+          for (const l of spareLots) {
+            if (plugs <= 0.001) break;
+            const c = cells(l.size);
+            // A plug can fill an order of its own size or a smaller one (a 38 can go out as a 72),
+            // never a bigger one (a 128 seed tray is not a 72).
+            if (!c || (cells(line.size) && c > cells(line.size)!)) continue;
+            // Whole plugs: trays are kept to 2 decimals, so 1.94 × 72 is really 140, not 139.68.
+            const spare = Math.round(Number(l.trays) * c - Number(l.allotted));
+            if (spare <= 0.001) continue;
+            const take = Math.min(plugs, spare);
+            const trays = Math.round((take / c) * 100) / 100;
+            await addEvent(db, h, by, l.id, {
+              happened_on: b.shipped_on, kind: "shipped", trays, order_line_id: line.id, notes: `${fmt(take)} plugs (not allotted beforehand)`,
+            }, ship.id);
+            plugs -= take;
+            lotsUsed.push(`${l.lot_code} (${fmt(trays)} ${trays === 1 ? "tray" : "trays"}, spare)`);
+          }
+        }
+        if (plugs > 0.001)
+          throw bad(`Not enough ${line.plant} on the floor: ${fmt(Math.ceil(plugs))} plugs can't be found in any lot. Check the lots for it on the Lots screen first.`);
+        report.push({ line: `${line.plant} ${line.size}`, plugs: Number(x.plugs), lots: lotsUsed, notFromLots: 0 });
       }
 
       // The shipment is shipped once every line is; partly shipped = in progress.
