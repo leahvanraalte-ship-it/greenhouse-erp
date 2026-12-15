@@ -35,10 +35,12 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   const [cover, setCover] = usePref("orders", "cover", "");
   const [showMillgrove, setShowMillgrove] = usePref("orders", "millgrove", true);
   const [showCancelled, setShowCancelled] = usePref("orders", "cancelled", false);
-  // Plug season (Sept 1 to Aug 31): "current" follows the calendar, so on Sept 1 it moves on by itself.
-  const [season, setSeason] = usePref("orders", "season", "current");
+  // Plug season (Dec 1 to Nov 30): "current" follows the calendar, so on Dec 1 it moves on by itself.
+  const [seasonPick, setSeason] = usePref("orders", "season", "current");
+  // People who can't view past seasons (Staff) always see this season and what carried over into it.
+  const season = can("past_seasons", "view") ? seasonPick : "current";
   const [seasons, setSeasons] = useState<SeasonRow[]>([]);
-  useEffect(() => { api.seasons().then(setSeasons).catch(() => setSeasons([])); }, []);
+  useEffect(() => { if (can("past_seasons", "view")) api.seasons().then(setSeasons).catch(() => setSeasons([])); }, []);
   const seasonYear = season === "all" ? null : season === "current" ? currentSeason().startYear : Number(season);
   const closedYears = useMemo(() => new Set(seasons.filter((x) => x.closed_at).map((x) => x.start_year)), [seasons]);
   const [editing, setEditing] = useState<OrderLine | null>(null);
@@ -132,13 +134,13 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
         {can("order_new") && <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>}
-        <label>Plug season
-          <select value={season} onChange={(e) => setSeason(e.target.value)} title="Sept 1 to Aug 31. Unfinished orders from earlier seasons carry over.">
+        {can("past_seasons", "view") && <label>Plug season
+          <select value={season} onChange={(e) => setSeason(e.target.value)} title="Dec 1 to Nov 30. Unfinished orders from earlier seasons carry over.">
             <option value="current">This season ({currentSeason().label})</option>
             {seasons.filter((x) => !x.current && x.order_lines > 0).map((x) => <option key={x.start_year} value={String(x.start_year)}>{x.label}</option>)}
             <option value="all">All seasons</option>
           </select>
-        </label>
+        </label>}
         <label>Group by
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
             <option value="customer">Customer and ship date</option>

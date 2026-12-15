@@ -36,7 +36,7 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
   { tab: "names", label: "Plant names", perm: () => can("names_tab", "view") },
   { tab: "spray", label: "Spray records", perm: () => can("spray_tab", "view") },
   { tab: "reports", label: "Reports", perm: () => can("reports_tab", "view") },
-  { tab: "seasons", label: "Seasons", perm: () => true }, // everyone can see past seasons; closing needs "new_season"
+  { tab: "seasons", label: "Seasons", perm: () => can("past_seasons", "view") }, // closing needs "new_season", counting needs "tray_log"
   { tab: "users", label: "Users", perm: () => can("users", "view") || can("permissions", "view") || can("licence") || can("sign_in_history", "view") },
 ];
 

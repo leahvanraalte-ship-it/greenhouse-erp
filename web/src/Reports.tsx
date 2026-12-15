@@ -7,7 +7,7 @@ import { DateBox } from "./Combo.tsx";
 import { sprayApi, type SprayApp, type SprayProduct } from "./sprayApi.ts";
 import { ListBars, TimeBars, addDays, fmtInt, timeBuckets } from "./charts.tsx";
 import { PlugSalesReport } from "./PlugSalesReport.tsx";
-import { currentSeason, seasonOf, seasonStarting } from "./season.ts";
+import { SEASON_RUNS, currentSeason, seasonOf, seasonStarting } from "./season.ts";
 
 // ---------- time ranges ----------
 
@@ -235,7 +235,7 @@ export function Reports({ lists }: { lists: Lists }) {
       <div className="bar">
         <div style={{ flex: "1 1 260px" }}>
           <h1>Reports</h1>
-          <p className="sub" style={{ margin: "4px 0 0" }}>Pick a time range; everything below follows it. A plug season runs September 1 to August 31.</p>
+          <p className="sub" style={{ margin: "4px 0 0" }}>Pick a time range; everything below follows it. A plug season runs {SEASON_RUNS}.</p>
         </div>
         <button className="btn no-print" onClick={() => window.print()}>Print</button>
       </div>
@@ -262,7 +262,7 @@ export function Reports({ lists }: { lists: Lists }) {
             <label>To<DateBox value={to} onChange={setTo} ariaLabel="To" width={140} /></label>
           </>
         )}
-        <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}{f.endsWith("-09-01") && t.endsWith("-08-31") && Number(t.slice(0, 4)) === Number(f.slice(0, 4)) + 1 ? ` · plug season ${seasonOf(f).label}${closed.has(seasonOf(f).startYear) ? " (closed, read-only)" : ""}` : ""}</span>
+        <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}{seasonOf(f).start === f && seasonOf(f).end === t ? ` · plug season ${seasonOf(f).label}${closed.has(seasonOf(f).startYear) ? " (closed, read-only)" : ""}` : ""}</span>
       </div>
       {error && <div className="banner err">{error}</div>}
       {!SECTIONS.length && <p className="muted">There are no reports you're allowed to see yet.</p>}

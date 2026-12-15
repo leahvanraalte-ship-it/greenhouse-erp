@@ -105,18 +105,20 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 /** One plug season (Sept 1 to Aug 31) as the Seasons tab shows it. */
 export type SeasonRow = {
   start_year: number; label: string; start: string; end: string; current: boolean; ended: boolean;
-  order_lines: number; plugs_ordered: number; plugs_shipped: number; open_lines: number; lots: number; open_lots: number; spray_records: number;
+  order_lines: number; plugs_ordered: number; plugs_shipped: number; open_lines: number; lots: number; open_lots: number;
   closed_at: string | null; closed_by: string | null; notes: string | null;
 };
 export type SeasonTotals = { name: string; ordered: number; shipped: number };
 export type SeasonSummary = {
   season: string; closed_on: string; closed_by: string; plugs_ordered: number; plugs_shipped: number; lots: number; trays_dumped: number;
   carried_forward: { order_lines: number; lots: number; tasks: number };
+  inventory?: { lots_counted: number; lots_not_counted: number; trays_in_app: number; trays_counted: number; differences: { lot_code: string; plant: string; before: number; counted: number }[] };
   customers: SeasonTotals[]; varieties: SeasonTotals[]; genera: SeasonTotals[];
 };
 export type LooseEnds = {
   lines: { id: number; customer: string; target_date: string; plant: string; size: string; qty_plugs: number; shipped: number }[];
-  lots: { id: number; lot_code: string; plant: string; status: string; size: string; trays: number; location: string | null }[];
+  lots: { id: number; lot_code: string; plant: string; status: string; size: string; trays: number; location: string | null;
+    count: { before: number; counted: number; by: string; on: string } | null }[];
   tasks: { id: number; kind: string; planned_for: string; plant: string; size: string | null; trays: number | null }[];
 };
 
@@ -125,7 +127,9 @@ export const api = {
   seasons: () => call<SeasonRow[]>("GET", "/api/seasons"),
   looseEnds: (y: number) => call<LooseEnds>("GET", `/api/seasons/${y}/loose-ends`),
   seasonSummary: (y: number) => call<SeasonSummary | null>("GET", `/api/seasons/${y}/summary`),
-  closeSeason: (y: number, notes: string) => call<{ ok: boolean; summary: SeasonSummary; saved_to: string | null }>("POST", `/api/seasons/${y}/close`, { notes }),
+  closeSeason: (y: number, notes: string, without_full_count: boolean) =>
+    call<{ ok: boolean; summary: SeasonSummary; saved_to: string | null }>("POST", `/api/seasons/${y}/close`, { notes, without_full_count }),
+  countLot: (y: number, lot_id: number, trays: string) => call<{ before: number; counted: number }>("POST", `/api/seasons/${y}/count`, { lot_id, trays }),
   reopenSeason: (y: number, reason: string) => call("POST", `/api/seasons/${y}/reopen`, { reason }),
   orderLines: () => call<OrderLine[]>("GET", "/api/order-lines"),
   updateOrderLine: (id: number, body: object) => call<OrderLine>("PATCH", `/api/order-lines/${id}`, body),
