@@ -4,14 +4,13 @@ import "./style.css";
 import { api, currentUser, type Lists } from "./api.ts";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
-import { NewLot } from "./NewLot.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
 import { Allocate } from "./Allocate.tsx";
 import { ToDo } from "./ToDo.tsx";
 import { loadPrefs } from "./prefs.ts";
 import { LeadTimes, type LeadQuery } from "./LeadTimes.tsx";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "new" | "leadtimes";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes";
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -21,6 +20,7 @@ function App() {
   const scanned = location.pathname.match(/^\/lot\/(L-\d+)$/)?.[1] ?? "";
   const [tab, setTab] = useState<Tab>(scanned ? "lots" : "orders");
   const [openLot, setOpenLot] = useState(scanned);
+  const [newLot, setNewLot] = useState(0); // "+ New lot" opens Lots with the new-lot row ready
   // A start-by date clicked anywhere opens the Lead times screen with that plant filled in.
   const [leadQuery, setLeadQuery] = useState<LeadQuery | null>(null);
   useEffect(() => {
@@ -51,7 +51,7 @@ function App() {
           <button className={`tab ${tab === "allocate" ? "on" : ""}`} onClick={() => setTab("allocate")}>Allocate</button>
           <button className={`tab ${tab === "lots" ? "on" : ""}`} onClick={() => setTab("lots")}>Lots</button>
           <button className={`tab ${tab === "leadtimes" ? "on" : ""}`} onClick={() => setTab("leadtimes")}>Lead times</button>
-          <button className={`tab ${tab === "new" ? "on" : ""}`} onClick={() => setTab("new")}>+ New lot</button>
+          <button className="tab" onClick={() => { setTab("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
         </nav>
         <label className="who">
           Who's working?
@@ -68,9 +68,8 @@ function App() {
         {ready && tab === "grid" && <PlugProgram key={user} lists={lists} />}
         {ready && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && tab === "allocate" && <Allocate key={user} lists={lists} />}
-        {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} />}
+        {ready && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
         {ready && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
-        {ready && tab === "new" && <NewLot key={user} lists={lists} onSaved={() => setTab("lots")} />}
       </main>
     </>
   );

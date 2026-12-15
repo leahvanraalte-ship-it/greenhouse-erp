@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pool, query } from "./db.ts";
 import { buildWorkbook } from "./export.ts";
+import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./lots.ts";
 import { registerLeadTimeRoutes } from "./leadTimes.ts";
 
 const app = Fastify({ logger: true });
@@ -125,7 +126,7 @@ const LOTS_SQL = `
          lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
          lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.intended_customer, lot.notes,
          -- Expected take: once transplanted the plants are counted, so 100%.
-         CASE WHEN lot.upsize_size IS NOT NULL THEN 100
+         CASE WHEN st.step_no IS NOT NULL OR lot.upsize_size IS NOT NULL THEN 100
               WHEN lot.method = 'seed' THEN COALESCE(p.take_seed_pct, (SELECT value::numeric FROM app_settings WHERE key = 'take_seed_pct'), 100)
               ELSE COALESCE(p.take_cutting_pct, (SELECT value::numeric FROM app_settings WHERE key = 'take_cutting_pct'), 100) END AS take_pct,
          COALESCE((SELECT json_agg(json_build_object(
@@ -137,11 +138,15 @@ const LOTS_SQL = `
                    LEFT JOIN shipments s2 ON s2.id = l2.shipment_id
                    LEFT JOIN customers c2 ON c2.id = s2.customer_id
                    WHERE a.lot_id = lot.id), '[]') AS allocations,
+         ${LOT_COLUMNS},
          (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'lot' AND h.entity_id = lot.id) AS changes
   FROM lots lot
   LEFT JOIN plants p ON p.id = lot.plant_id
   LEFT JOIN suppliers sup ON sup.id = lot.supplier_id
-  LEFT JOIN locations loc ON loc.id = lot.location_id`;
+  LEFT JOIN locations loc ON loc.id = lot.location_id
+  ${LOT_JOINS}`;
+
+registerLotRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
 
@@ -159,8 +164,8 @@ async function createLot(db: Client, by: string, b: NewLot): Promise<number> {
   const code = `L-${String(n).padStart(4, "0")}`;
   const [lot] = (await db.query(
     `INSERT INTO lots (lot_code, plant_id, started_on, method, supplier_id, supplier_month, initial_size, flats, per_cell,
-                       trays_remaining, location_id, status, notes, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,'growing',$11,$12) RETURNING id`,
+                       trays_remaining, location_id, status, notes, created_by, start_per_cell)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,'growing',$11,$12,$9) RETURNING id`,
     [code, b.plant_id, b.started_on, b.method, b.supplier_id, b.supplier_month, b.initial_size, b.flats, b.per_cell, b.location_id, b.notes, by],
   )).rows;
   await logChange(db, by, "lot", lot.id, null, null, null, `Lot ${code} started`);
@@ -269,14 +274,10 @@ app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?
       const size = b.size || t.size;
       let lotId: number;
       if (t.kind === "transplanting") {
-        const [lot] = (await db.query("SELECT * FROM lots WHERE id = $1 FOR UPDATE", [t.source_lot_id])).rows;
-        lotId = lot.id;
-        const changes: [string, unknown][] = [["upsize_on", b.done_on], ["upsize_size", size], ["upsize_flats", b.trays], ["trays_remaining", b.trays]];
-        if (b.location_id) changes.push(["location_id", b.location_id]);
-        for (const [f, v] of changes) await logChange(db, by, "lot", lot.id, f, lot[f], v, "Transplanting job done");
-        if (b.per_cell) await logChange(db, by, "lot", lot.id, "per_cell", lot.per_cell, b.per_cell, "Transplanting job done");
-        await db.query("UPDATE lots SET upsize_on = $2, upsize_size = $3, upsize_flats = $4, trays_remaining = $4, location_id = COALESCE($5, location_id), per_cell = COALESCE($6, per_cell) WHERE id = $1",
-          [lot.id, b.done_on, size, b.trays, b.location_id || null, b.per_cell || null]);
+        // Recorded as a transplant step on the lot (a lot can be transplanted more than once).
+        lotId = await addStep(db, { logChange }, by, t.source_lot_id, {
+          done_on: b.done_on, to_size: size, trays: Number(b.trays), per_cell: b.per_cell || null, location_id: b.location_id || null, notes: b.notes || null,
+        }, "Transplanting job done");
       } else {
         const method = t.kind === "seeding" ? "seed" : t.kind === "cuttings" ? "cuttings" : "split";
         lotId = await createLot(db, by, {
@@ -301,8 +302,18 @@ app.patch<{ Params: { id: string }; Body: { status?: string; location_id?: numbe
     const by = who(req);
     const id = Number(req.params.id);
     return inTransaction(async (db) => {
-      const [old] = (await db.query("SELECT * FROM lots WHERE id = $1 FOR UPDATE", [id])).rows;
-      if (!old) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
+      const [old0] = (await db.query("SELECT * FROM lots WHERE id = $1 FOR UPDATE", [id])).rows;
+      if (!old0) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
+      // Location and trays left go through the tray log, so they keep a dated history.
+      const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
+      const [nowRow] = (await db.query(`${LOTS_SQL} WHERE lot.id = $1`, [id])).rows;
+      if ("location_id" in req.body && req.body.location_id && Number(req.body.location_id) !== Number(old0.location_id))
+        await addEvent(db, { logChange }, by, id, { happened_on: day, kind: "moved", location_id: Number(req.body.location_id), notes: req.body.reason || null });
+      if ("trays_remaining" in req.body && req.body.trays_remaining !== null && Math.abs(Number(req.body.trays_remaining) - Number(nowRow.current_trays)) > 0.001)
+        await addEvent(db, { logChange }, by, id, { happened_on: day, kind: "counted", trays: Number(req.body.trays_remaining), notes: req.body.reason || null });
+      const [old] = (await db.query("SELECT * FROM lots WHERE id = $1", [id])).rows;
+      delete req.body.trays_remaining;
+      if (req.body.location_id === Number(old.location_id)) delete req.body.location_id;
       const next = { ...old, ...req.body };
       if (req.body.status === "saleable" && !next.saleable_on) next.saleable_on = new Date().toISOString().slice(0, 10);
       // Any update by a person counts as checking the lot.
