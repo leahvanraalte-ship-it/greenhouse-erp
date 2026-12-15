@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, today, type LineStartBy, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
 import { StartByChips } from "./StartBy.tsx";
 import { usePref } from "./prefs.ts";
-import { cellsOf, fmtInt, perPlug, sparePlants } from "./plants.ts";
+import { cellsOf, fmtInt, perPlug, sparePlants, stillNeeds } from "./plants.ts";
 
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const ACTIVE = ["growing", "saleable"];
@@ -35,6 +35,12 @@ export function taskPlants(lists: Lists, t: Pick<Task, "kind" | "plant_id" | "si
 
 const LEAD_METHOD: Record<TaskKind, string> = { seeding: "Seed", cuttings: "Cuttings", splitting: "Split", transplanting: "" };
 
+/** Plants -> plugs for a row, using its orders' average #/ per plug (people think in plugs, not plants). */
+const asPlugs = (r: Row, plants: number) => {
+  const plugs = r.lines.reduce((s, x) => s + x.short, 0);
+  return r.plantsNeeded > 0 ? (plants * plugs) / r.plantsNeeded : plants;
+};
+
 type Row = {
   plantId: number; plant: string; lines: { line: OrderLine; short: number; per: number; startBy: LineStartBy | null }[];
   startBy: LineStartBy | null; // earliest start-by among its orders, for this list's method
@@ -63,7 +69,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
       // Ships inside the window, or (when ticked) ships later but has to be started inside it.
       if (l.target_date > cutoff && !(byStart && sb?.lastStart && sb.lastStart <= cutoff)) continue;
       if (!allMethods && !kindsForProp(l.prop_method).includes(kind)) continue;
-      const short = l.qty_plugs - Number(l.plugs_covered);
+      const short = stillNeeds(l);
       if (short <= 0) continue;
       let r = by.get(l.plant_id);
       if (!r) by.set(l.plant_id, (r = { plantId: l.plant_id, plant: l.plant ?? "?", lines: [], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 }));
@@ -103,7 +109,8 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
         <label className="check"><input type="checkbox" checked={allMethods} onChange={(e) => setAllMethods(e.target.checked)} /> All prop codes</label>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
-        Plants needed = plugs still needed × #/ from Plant List Reference. Spare plants on the floor and jobs already on a list are taken off.
+        Counts are in plugs. Spare trays on the floor and jobs already on a list are taken off (worked out with each order's #/ from Plant List Reference
+        and expected germination).
         Start by = the last possible start date from your lead time history (grade A to E shows how much history it's based on); the list is sorted by it.
         Click a plant to see the orders and ways to start it.
       </p>
@@ -111,7 +118,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
         <div className="scroll" style={{ maxHeight: 560, overflowY: "auto" }}>
           <table className="t">
             <thead><tr>
-              <th>Plant</th><th title="Last possible start date for the earliest order, from the lead time history">Start by</th><th>First ship</th><th>Plugs still needed</th><th className="num">Plants needed</th>
+              <th>Plant</th><th title="Last possible start date for the earliest order, from the lead time history">Start by</th><th>First ship</th><th>Plugs still needed</th>
               <th className="num">Spare on floor</th><th className="num">On a list</th><th className="num">Still to start</th><th></th>
             </tr></thead>
             <tbody>
@@ -122,14 +129,13 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
                     <td>{startBy ? <StartByChips list={r.startBy ? [r.startBy] : []} quiet={r.toStart <= 0} /> : "…"}</td>
                     <td style={{ whiteSpace: "nowrap" }}>{fmtDate(r.lines[0].line.target_date)}</td>
                     <td>{summarizeSizes(r)}</td>
-                    <td className="num">{fmtInt(r.plantsNeeded)}</td>
-                    <td className="num">{r.spare >= 1 ? <span className="chip grow" title="Allocate these first on the Allocate screen">{fmtInt(r.spare)}</span> : "0"}</td>
-                    <td className="num">{fmtInt(r.planned) || "0"}</td>
-                    <td className="num">{r.toStart > 0 ? <span className="chip short">{fmtInt(r.toStart)}</span> : <span className="chip ok">covered</span>}</td>
+                    <td className="num">{r.spare >= 1 ? <span className="chip grow" title="Plugs' worth of spare trays on the floor: allocate these first on the Allocate screen">{fmtInt(asPlugs(r, r.spare))}</span> : "0"}</td>
+                    <td className="num">{fmtInt(asPlugs(r, r.planned)) || "0"}</td>
+                    <td className="num">{r.toStart > 0 ? <span className="chip short">{fmtInt(asPlugs(r, r.toStart))}</span> : <span className="chip ok">covered</span>}</td>
                     <td><button className="btn small">{open === r.plantId ? "Close" : "Ways to start"}</button></td>
                   </tr>
                   {open === r.plantId && (
-                    <tr><td colSpan={9} style={{ background: "#fafbf9" }}>
+                    <tr><td colSpan={8} style={{ background: "#fafbf9" }}>
                       <StartOptions r={r} kind={kind} lists={lists} onAdded={() => { setOpen(null); onAdded(); }} reloadLists={reloadLists} />
                     </td></tr>
                   )}
@@ -225,10 +231,10 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
             {Number(takeEdit) !== take && <button className="btn small" onClick={saveTake}>Save</button>}
           </span>
         </label>
-        <div className="muted" style={{ alignSelf: "center" }}>Still to start: <b>{fmtInt(need)} plants</b></div>
+        <div className="muted" style={{ alignSelf: "center" }}>Still to start: <b>{fmtInt(asPlugs(r, need))} plugs</b></div>
       </div>
       <table className="t" style={{ marginBottom: 12 }}>
-        <thead><tr><th>Way to start</th><th className="num">Trays</th><th className="num">Makes about</th><th className="num">Extra</th><th></th></tr></thead>
+        <thead><tr><th>Way to start</th><th className="num">Trays</th><th className="num">Covers about</th><th className="num">Extra plugs</th><th></th></tr></thead>
         <tbody>
           {options.map((o) => {
             const trays = traysFor(o.size, o.per);
@@ -237,8 +243,8 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
               <tr key={`${o.size}|${o.per}`}>
                 <td>{fmtNum(trays)} × {o.size}, {fmtNum(o.per)} per cell {o.saved && <span className="chip none">saved</span>}</td>
                 <td className="num">{fmtNum(trays)}</td>
-                <td className="num">{fmtInt(m)} plants</td>
-                <td className="num">{fmtInt(m - need)}</td>
+                <td className="num">{fmtInt(asPlugs(r, m))} plugs</td>
+                <td className="num">{fmtInt(asPlugs(r, m - need))}</td>
                 <td><button className="btn small primary" disabled={busy} onClick={() => add(o.size, o.per, trays)}>Add to {kind} list</button></td>
               </tr>
             );
@@ -253,8 +259,8 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
               </span>
             </td>
             <td className="num">{fmtNum(customTrays)}</td>
-            <td className="num">{fmtInt(makes(cSize, Number(cPer) || 1, customTrays))} plants</td>
-            <td className="num">{fmtInt(makes(cSize, Number(cPer) || 1, customTrays) - need)}</td>
+            <td className="num">{fmtInt(asPlugs(r, makes(cSize, Number(cPer) || 1, customTrays)))} plugs</td>
+            <td className="num">{fmtInt(asPlugs(r, makes(cSize, Number(cPer) || 1, customTrays) - need))}</td>
             <td>
               <label className="check" style={{ fontSize: 12 }}><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember for this plant</label>
               <button className="btn small primary" disabled={busy || !(customTrays > 0)} onClick={() => add(cSize, Number(cPer) || 1, customTrays, remember)}>Add to {kind} list</button>
@@ -264,7 +270,7 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
       </table>
       <div className="muted" style={{ marginBottom: 4 }}>Orders this covers, earliest first</div>
       <table className="t">
-        <thead><tr><th>Ships</th><th>Start by</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs still needed</th><th className="num">#/ per plug</th><th className="num">Plants</th></tr></thead>
+        <thead><tr><th>Ships</th><th>Start by</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs still needed</th><th className="num">#/ per plug</th></tr></thead>
         <tbody>
           {r.lines.map((x) => (
             <tr key={x.line.id}>
@@ -275,7 +281,6 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
               <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>
               <td className="num">{fmtInt(x.short)}</td>
               <td className="num">{fmtNum(x.per)}{x.line.per_seed === null && x.line.per_cutting === null ? <span className="muted" title="Not in Plant List Reference; counted as 1"> ?</span> : ""}</td>
-              <td className="num">{fmtInt(x.short * x.per)}</td>
             </tr>
           ))}
         </tbody>

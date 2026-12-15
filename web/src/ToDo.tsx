@@ -8,7 +8,7 @@ import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
 import { StartSummary, kindsForProp, takePct, weekOf } from "./StartSummary.tsx";
-import { cellsOf, fmtInt, perPlug, plugsFromPlants } from "./plants.ts";
+import { cellsOf, fmtInt, perPlug, plugsFromPlants, stillNeeds } from "./plants.ts";
 
 const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
   { kind: "seeding", label: "Seeding", verb: "Seeded" },
@@ -63,7 +63,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
   return (
     <>
       <h1>To do</h1>
-      <p className="sub">Build each list yourself. "What needs starting" shows plants with orders shipping within your window that still need plugs, after spare plants on the floor and jobs already on a list.</p>
+      <p className="sub">Build each list yourself. "What needs starting" shows plants with orders shipping within your window that still need plugs, after spare trays on the floor and jobs already on a list.</p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
         {KINDS.map((k) => (
@@ -261,7 +261,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
 
   // Orders for this plant still short of plugs, earliest first.
   const open = useMemo(() => lines
-    .filter((l) => l.plant_id === task.plant_id && !l.cancelled && l.customer_kind !== "internal" && l.qty_plugs - Number(l.plugs_covered) > 0)
+    .filter((l) => l.plant_id === task.plant_id && !l.cancelled && l.customer_kind !== "internal" && stillNeeds(l) > 0)
     .sort((a, b) => a.target_date.localeCompare(b.target_date)), [lines, task.plant_id]);
   const earliestFirst = () => {
     let plants = expected;
@@ -269,7 +269,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
     // A job made for one order goes to that order first.
     const ordered = task.order_line_id ? [...open.filter((l) => l.id === task.order_line_id), ...open.filter((l) => l.id !== task.order_line_id)] : open;
     for (const l of ordered) {
-      const give = Math.max(0, Math.min(l.qty_plugs - Number(l.plugs_covered), plugsFromPlants(plants, l, method)));
+      const give = Math.max(0, Math.min(stillNeeds(l), plugsFromPlants(plants, l, method)));
       out[l.id] = give ? String(give) : "";
       plants -= give * perPlug(l, method);
     }
@@ -277,6 +277,11 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
   };
   const [fills, setFills] = useState<Record<number, string>>(() => earliestFirst());
   const usedPlants = open.reduce((s, l) => s + (Number(fills[l.id]) || 0) * perPlug(l, method), 0);
+  // Shown to users in trays, not plants.
+  const perTray = (cellsOf(size) ?? 0) * (Number(perCell) || 1) * (take / 100);
+  const usedTrays = perTray > 0 ? usedPlants / perTray : 0;
+  const trayCount = Number(trays) || 0;
+  const fmtTrays = (n: number) => fmtNum(Math.round(n * 4) / 4);
 
   async function save() {
     try {
@@ -314,7 +319,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
       {!transplant && (
         <>
           <p style={{ marginBottom: 6 }}>
-            Expected: about <b>{fmtInt(expected)} plants</b>{take < 100 ? ` (${take}% ${task.kind === "seeding" ? "germination" : "rooting"})` : ""}.
+            <b>{fmtTrays(trayCount)} {trayCount === 1 ? "tray" : "trays"} of {size}</b>{take < 100 ? `, planned at ${take}% ${task.kind === "seeding" ? "germination" : "rooting"}` : ""}.
             {" "}Which orders should it fill? Earliest first is filled in; change any number.
           </p>
           {open.length === 0 ? <p className="muted">No orders for this plant are short. The lot will be spare until you allocate it.</p> : (
@@ -326,7 +331,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
                     <td style={{ whiteSpace: "nowrap" }}>{fmtDate(l.target_date)}</td>
                     <td>{l.customer}</td>
                     <td className="num">{l.size} <span className="muted">({fmtNum(perPlug(l, method))}/plug)</span></td>
-                    <td className="num">{fmtInt(l.qty_plugs - Number(l.plugs_covered))}</td>
+                    <td className="num">{fmtInt(stillNeeds(l))}</td>
                     <td className="num"><input type="number" min={0} value={fills[l.id] ?? ""} onChange={(e) => setFills({ ...fills, [l.id]: e.target.value })} style={{ width: 90, textAlign: "right" }} /></td>
                   </tr>
                 ))}
@@ -334,7 +339,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
             </table>
           )}
           <div className="row-end" style={{ justifyContent: "space-between", alignItems: "center" }}>
-            <span className={usedPlants > expected + 0.5 ? "chip bad" : "muted"}>Uses about {fmtInt(usedPlants)} of {fmtInt(expected)} plants{usedPlants > expected + 0.5 ? ": more than expected" : `, ${fmtInt(expected - usedPlants)} spare`}</span>
+            <span className={usedPlants > expected + 0.5 ? "chip bad" : "muted"}>Uses about {fmtTrays(usedTrays)} of {fmtTrays(trayCount)} trays{usedPlants > expected + 0.5 ? ": more than you have" : `, ${fmtTrays(Math.max(0, trayCount - usedTrays))} spare`}</span>
             <button className="btn small" onClick={() => setFills(earliestFirst())}>Refill earliest first</button>
           </div>
           <label className="field" style={{ marginTop: 14 }}>Notes for the lot<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>

@@ -69,7 +69,8 @@ const ORDER_LINES_SQL = `
          s.target_date, s.date_kind, s.date_note, s.status AS shipment_status,
          l.plant_id, p.name AS plant, l.size, l.prop_method, l.qty_plugs, l.status, l.production_notes,
          sup.code AS supplier, l.supplier_month, l.cancelled,
-         CASE WHEN l.size ~ '^[0-9]+$' THEN ROUND(l.qty_plugs::numeric / l.size::int, 2) END AS trays_needed,
+         -- Trays still needed: plugs not yet shipped, in trays of this size.
+         CASE WHEN l.size ~ '^[0-9]+$' THEN ROUND(GREATEST(l.qty_plugs - COALESCE((SELECT SUM(x.plugs) FROM line_shipments x WHERE x.order_line_id = l.id), 0), 0)::numeric / l.size::int, 2) END AS trays_needed,
          COALESCE((SELECT SUM(a.trays) FROM allocations a WHERE a.order_line_id = l.id), 0) AS trays_covered,
          COALESCE((SELECT SUM(a.plugs) FROM allocations a WHERE a.order_line_id = l.id), 0) AS plugs_covered,
          -- Plugs already shipped (line_shipments); allotments shrink as plugs ship.

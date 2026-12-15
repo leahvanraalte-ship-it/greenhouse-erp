@@ -52,3 +52,29 @@ export function sparePlants(lot: Lot, lines: Map<number, LineInfo>): number | nu
 export const plugsFromPlants = (plants: number, line: LineInfo, method: string | null) => Math.floor(plants / perPlug(line, method));
 
 export const fmtInt = (n: number | null | undefined) => (n === null || n === undefined ? "" : Math.round(n).toLocaleString("en-US"));
+
+// People think in trays and plugs, not plants, so screens turn plant counts back into
+// trays of the lot's current size (allowing for expected germination or rooting).
+
+/** Plants one tray of this lot is expected to give (null when the size isn't a cell count). */
+export function plantsPerTray(lot: Lot): number | null {
+  const cells = cellsOf(lot.current_size ?? lot.upsize_size ?? lot.initial_size);
+  if (!cells) return null;
+  return cells * (num(lot.current_per_cell ?? lot.per_cell) || 1) * (Number(lot.take_pct ?? 100) / 100);
+}
+
+/** Plants -> trays of this lot (rounded to a tenth). */
+export function traysOf(lot: Lot, plants: number | null): number | null {
+  const per = plantsPerTray(lot);
+  return per && plants !== null ? r1(plants / per) : null;
+}
+
+/** Plugs an order line still needs from lots: ordered, minus shipped, minus already allotted. */
+export function stillNeeds(l: Pick<OrderLine, "qty_plugs" | "shipped_plugs" | "plugs_covered">): number {
+  return Math.max(0, l.qty_plugs - (Number(l.shipped_plugs) || 0) - (Number(l.plugs_covered) || 0));
+}
+
+/** Plugs not shipped yet. */
+export function unshipped(l: Pick<OrderLine, "qty_plugs" | "shipped_plugs">): number {
+  return Math.max(0, l.qty_plugs - (Number(l.shipped_plugs) || 0));
+}
