@@ -87,7 +87,7 @@ export const ITEMS: Item[] = [
   { key: "undo_own", n: 46, area: "Change log and undo", label: "Undo or redo own changes", covers: "Undo and Redo buttons for your own changes", options: YN, start: s("yes", "yes", "yes"), later: true },
   { key: "undo_others", n: 47, area: "Change log and undo", label: "Undo other people's changes", covers: "Undo something someone else changed", options: YN, start: s("yes", "no", "no"), later: true },
   // Plug season (Dec 1 to Nov 30): closing a season, and who can look at past ones.
-  { key: "new_season", n: 49, area: "Plug season", label: "Close a plug season", covers: "Seasons tab: close an ended season after the inventory count (finished records become read-only), reopen one", options: YN, start: s("no", "no", "no") },
+  { key: "new_season", n: 49, area: "Plug season", label: "Close a plug season", covers: "Seasons tab: the guided close of an ended season (inventory count, loose ends, close; finished records become read-only), reopen one", options: YN, start: s("yes", "no", "no") },
   { key: "past_seasons", n: 50, area: "Plug season", label: "View past seasons", covers: "Seasons tab, earlier seasons on Orders, a season's Excel copy; counting plugs to close a season also needs Tray log", options: VN, start: s("view", "view", "none") },
   { key: "sign_in_history", n: 48, area: "Change log and undo", label: "Sign-in history", covers: "Who signed in and when, failed sign-ins", options: VN, start: s("none", "none", "none") },
 ];

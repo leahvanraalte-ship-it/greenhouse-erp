@@ -3,7 +3,7 @@
 // then the Owner or Administrator closes it by hand: its finished records become read-only, totals
 // are saved, and an Excel copy goes to the backups folder. Anything still open carries forward.
 // Spray and test records are one ongoing log and don't follow seasons.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { api, fmtDate, fmtNum, type LooseEnds, type SeasonRow, type SeasonSummary } from "./api.ts";
 import { can } from "./auth.ts";
 import { Modal } from "./parts.tsx";
@@ -101,63 +101,98 @@ function CloseSeason({ season, onClose, onDone }: { season: SeasonRow; onClose: 
   const notCounted = loose ? loose.lots.filter((l) => !l.count).length : 0;
   const counted = loose ? loose.lots.filter((l) => l.count) : [];
   const diffs = counted.filter((l) => Math.abs(l.count!.counted - l.count!.before) > 0.001);
+  const [step, setStep] = useState(0);
   if (counting) return <InventoryCount season={season} onClose={() => { setCounting(false); loadLoose(); }} />;
+  const STEPS = ["Start", "Orders", "Inventory", "To-dos", "Close"];
+  const nav = (
+    <div className="actions" style={{ marginTop: 14 }}>
+      {step > 0 && <button className="btn" onClick={() => setStep(step - 1)}>← Back</button>}
+      {step < STEPS.length - 1 && <button className="btn primary" disabled={!loose} onClick={() => setStep(step + 1)}>Next →</button>}
+      {step === STEPS.length - 1 && <button className="btn primary" disabled={!loose || busy || (notCounted > 0 && !withoutCount)} onClick={save}>{busy ? "Closing…" : `Close ${season.label}`}</button>}
+      <button className="btn" onClick={onClose}>{step === STEPS.length - 1 ? "Cancel" : "Finish later"}</button>
+    </div>
+  );
+  const table = (rows: ReactElement[]) => <div className="scroll" style={{ maxHeight: 280 }}><table className="t"><tbody>{rows}</tbody></table></div>;
   return (
     <Modal title={`Close the ${season.label} season`} onClose={onClose} wide>
-      <p>Closing makes the season's finished records read-only: shipped and cancelled order lines, lots that are shipped, dumped or potted up,
-        and done to-dos. Totals are saved and an Excel copy goes to the backups folder. Nothing is deleted, and the Owner can reopen it.</p>
-      {error && <div className="banner err">{error}</div>}
-      {!loose && !error && <p>Checking for loose ends…</p>}
-      {loose && loose.lots.length > 0 && (
-        <div className={`banner ${notCounted ? "err" : "ok"}`}>
-          <b>1. Inventory:</b>{" "}
-          {notCounted
-            ? <>{notCounted} of {loose.lots.length} lots still on the floor haven't been counted. Growers count the trays left so the app can be reconciled before closing.{" "}
-                {can("tray_log") && <button className="btn small" onClick={() => setCounting(true)}>Take the inventory</button>}</>
-            : <>All {loose.lots.length} lots counted. {diffs.length ? `${diffs.length} differed from the app (now corrected in each lot's tray log): ${n(counted.reduce((t, l) => t + l.count!.counted - l.count!.before, 0))} trays overall.` : "Every count matched the app."}{" "}
-                {can("tray_log") && <button className="btn small" onClick={() => setCounting(true)}>Review counts</button>}</>}
-        </div>
-      )}
-      {loose && count === 0 && <div className="banner ok">No loose ends: everything in {season.label} is shipped, finished or cancelled.</div>}
-      {loose && count > 0 && (
-        <>
-          <p><b>These are still open and will carry forward</b> into the next season, staying editable. If any should have been finished (shipped, dumped, cancelled),
-            fix them first on the Orders, Lots or To do tabs.</p>
-          <div className="scroll" style={{ maxHeight: 300 }}>
-            <table className="t">
-              <tbody>
-                {loose.lines.length > 0 && <tr className="group"><td colSpan={4}>Order lines not fully shipped ({loose.lines.length})</td></tr>}
-                {loose.lines.map((l) => (
-                  <tr key={`l${l.id}`}><td>{fmtDate(l.target_date)} · {l.customer}</td><td>{l.plant}</td><td>{l.size}s</td>
-                    <td className="num">{fmtNum(l.shipped)} of {fmtNum(l.qty_plugs)} shipped</td></tr>
-                ))}
-                {floorLots.length > 0 && <tr className="group"><td colSpan={4}>Lots still on the floor ({floorLots.length})</td></tr>}
-                {floorLots.map((l) => (
-                  <tr key={`t${l.id}`}><td>{l.lot_code} · {l.status}</td><td>{l.plant}</td><td>{l.size}s</td>
-                    <td className="num">{fmtNum(l.trays)} {l.trays === 1 ? "tray" : "trays"}{l.location ? ` · ${l.location}` : ""}</td></tr>
-                ))}
-                {loose.tasks.length > 0 && <tr className="group"><td colSpan={4}>To-dos still planned ({loose.tasks.length})</td></tr>}
-                {loose.tasks.map((t) => (
-                  <tr key={`k${t.id}`}><td>{fmtDate(t.planned_for)} · {t.kind}</td><td>{t.plant}</td><td>{t.size ? `${t.size}s` : ""}</td>
-                    <td className="num">{t.trays ? `${fmtNum(t.trays)} trays` : ""}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-      <label style={{ display: "block", marginTop: 10 }}>Note (optional)
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Closed after the December count" style={{ width: "100%" }} />
-      </label>
-      {notCounted > 0 && (
-        <label className="check" style={{ display: "block", marginTop: 8 }}>
-          <input type="checkbox" checked={withoutCount} onChange={(e) => setWithoutCount(e.target.checked)} /> Close without a full count ({notCounted} lots not counted)
-        </label>
-      )}
-      <div className="actions" style={{ marginTop: 12 }}>
-        <button className="btn primary" disabled={!loose || busy || (notCounted > 0 && !withoutCount)} onClick={save}>{busy ? "Closing…" : `Close ${season.label}`}</button>
-        <button className="btn" onClick={onClose}>Cancel</button>
+      <div className="steps" style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+        {STEPS.map((s, i) => (
+          <button key={s} className={`btn small ${i === step ? "primary" : ""}`} onClick={() => setStep(i)}>{i + 1}. {s}</button>
+        ))}
       </div>
+      {error && <div className="banner err">{error}</div>}
+      {!loose && !error && <p>Checking the season…</p>}
+
+      {step === 0 && <>
+        <p>This walks you through closing {season.label} ({fmtDate(season.start)} to {fmtDate(season.end)}). You can stop at any step and come back later; nothing is closed until the last step.</p>
+        <ol>
+          <li><b>Orders:</b> check the order lines that aren't fully shipped. Ship or cancel any that are really done; the rest carry over.</li>
+          <li><b>Inventory:</b> walk the floor and count the trays left in every lot from this season. The app corrects each lot to your count.</li>
+          <li><b>To-dos:</b> check the seeding, cuttings and transplanting still planned.</li>
+          <li><b>Close:</b> finished records become read-only, totals are saved, and an Excel copy goes to the backups folder.</li>
+        </ol>
+        <p className="muted">Everything still open (orders, lots with trays, planned to-dos) carries into the next season and stays editable, so delayed jobs aren't lost. Nothing is deleted, and a closed season can be reopened.</p>
+      </>}
+
+      {step === 1 && loose && <>
+        <h3>Step 2: Orders not fully shipped ({loose.lines.length})</h3>
+        {loose.lines.length === 0 ? <div className="banner ok">Every order line in {season.label} is shipped or cancelled.</div> : <>
+          <p>These carry over to the next season. If one was actually shipped or won't happen, fix it on the <b>Orders</b> tab (Ship this order, or Edit → Cancel this line), then come back. Delayed jobs can stay as they are.</p>
+          {table(loose.lines.map((l) => (
+            <tr key={l.id}><td>{fmtDate(l.target_date)} · {l.customer}</td><td>{l.plant}</td><td>{l.size}s</td><td className="num">{fmtNum(l.shipped)} of {fmtNum(l.qty_plugs)} shipped</td></tr>)))}
+          <button className="btn small" style={{ marginTop: 6 }} onClick={loadLoose}>Check again</button>
+        </>}
+      </>}
+
+      {step === 2 && loose && <>
+        <h3>Step 3: Inventory count</h3>
+        {loose.lots.length === 0 ? <div className="banner ok">No lots from {season.label} are on the floor, so there's nothing to count.</div> : <>
+          <div className={`banner ${notCounted ? "err" : "ok"}`}>
+            {notCounted
+              ? <>{notCounted} of {loose.lots.length} lots haven't been counted yet.</>
+              : <>All {loose.lots.length} lots counted. {diffs.length ? `${diffs.length} differed from the app and were corrected (${n(counted.reduce((t, l) => t + l.count!.counted - l.count!.before, 0))} trays overall).` : "Every count matched the app."}</>}
+          </div>
+          <p>Open the count list, walk the houses, and type the trays left for each lot (0 if it's gone). Each count is saved in the lot's tray log so the app matches the floor; lots counted at 0 are finished.</p>
+          {can("tray_log") ? <button className="btn primary" onClick={() => setCounting(true)}>{notCounted ? "Open the count list" : "Review counts"}</button>
+            : <p className="muted">Counting needs the Tray log permission.</p>}
+          {diffs.length > 0 && <>
+            <h4 style={{ marginTop: 12 }}>Differences to reconcile</h4>
+            <p className="muted">Lots where the floor didn't match the app. Look for missed tray log entries (shipped, dumped, potted up) if a difference seems large.</p>
+            {table(diffs.map((l) => (
+              <tr key={l.id}><td>{l.lot_code}</td><td>{l.plant}</td><td className="num">app {fmtNum(l.count!.before)}</td><td className="num">counted {fmtNum(l.count!.counted)}</td>
+                <td className="num"><b>{l.count!.counted - l.count!.before > 0 ? "+" : ""}{fmtNum(l.count!.counted - l.count!.before)}</b></td></tr>)))}
+          </>}
+        </>}
+      </>}
+
+      {step === 3 && loose && <>
+        <h3>Step 4: To-dos still planned ({loose.tasks.length})</h3>
+        {loose.tasks.length === 0 ? <div className="banner ok">No planned to-dos left in {season.label}.</div> : <>
+          <p>These carry over. Mark any that were done, or cancel ones that won't happen, on the <b>To do</b> tab.</p>
+          {table(loose.tasks.map((t) => (
+            <tr key={t.id}><td>{fmtDate(t.planned_for)} · {t.kind}</td><td>{t.plant}</td><td>{t.size ? `${t.size}s` : ""}</td><td className="num">{t.trays ? `${fmtNum(t.trays)} trays` : ""}</td></tr>)))}
+          <button className="btn small" style={{ marginTop: 6 }} onClick={loadLoose}>Check again</button>
+        </>}
+      </>}
+
+      {step === 4 && loose && <>
+        <h3>Step 5: Close {season.label}</h3>
+        <ul>
+          <li>{loose.lines.length} order lines, {floorLots.length} lots with trays and {loose.tasks.length} to-dos carry into the next season, still editable.</li>
+          <li>Inventory: {loose.lots.length - notCounted} of {loose.lots.length} lots counted{diffs.length ? `, ${diffs.length} corrected` : ""}.</li>
+          <li>Shipped and cancelled order lines, finished lots and done to-dos become read-only.</li>
+          <li>Totals (customers, varieties, genera, inventory) are saved and an Excel copy goes to the backups folder.</li>
+        </ul>
+        {notCounted > 0 && (
+          <label className="check" style={{ display: "block", marginTop: 8 }}>
+            <input type="checkbox" checked={withoutCount} onChange={(e) => setWithoutCount(e.target.checked)} /> Close without a full count ({notCounted} lots not counted)
+          </label>
+        )}
+        <label style={{ display: "block", marginTop: 10 }}>Note (optional)
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Closed after the December count" style={{ width: "100%" }} />
+        </label>
+      </>}
+      {nav}
     </Modal>
   );
 }
