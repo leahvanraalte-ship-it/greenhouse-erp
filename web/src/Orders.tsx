@@ -21,7 +21,8 @@ export function Orders({ lists }: { lists: Lists }) {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [customer, setCustomer] = usePref("orders", "customer", "");
-  const [month, setMonth] = usePref("orders", "month", "");
+  const [shipFrom, setShipFrom] = usePref("orders", "shipFrom", "");
+  const [shipTo, setShipTo] = usePref("orders", "shipTo", "");
   const [cover, setCover] = usePref("orders", "cover", "");
   const [showMillgrove, setShowMillgrove] = usePref("orders", "millgrove", true);
   const [showCancelled, setShowCancelled] = usePref("orders", "cancelled", false);
@@ -49,7 +50,6 @@ export function Orders({ lists }: { lists: Lists }) {
     return m;
   }, [lots]);
 
-  const months = useMemo(() => [...new Set((lines ?? []).map((l) => l.target_date.slice(0, 7)))].sort(), [lines]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -57,11 +57,12 @@ export function Orders({ lists }: { lists: Lists }) {
       (showMillgrove || l.customer_kind !== "internal") &&
       (showCancelled || !l.cancelled) &&
       (!customer || l.customer === customer) &&
-      (!month || l.target_date.startsWith(month)) &&
+      (!shipFrom || l.target_date >= shipFrom) &&
+      (!shipTo || l.target_date <= shipTo) &&
       (!cover || coverage(l).key === cover) &&
       (!startFilter || (coverage(l).key !== "covered" && !l.cancelled && matchesStartByFilter(startFilter, firstStartBy(startBy[l.id])?.lastStart))) &&
       (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
-  }, [lines, search, customer, month, cover, showMillgrove, showCancelled, startFilter, startBy]);
+  }, [lines, search, customer, shipFrom, shipTo, cover, showMillgrove, showCancelled, startFilter, startBy]);
 
   // By customer: one group per shipment, in ship date order.
   // By variety: one group per plant A-Z, its lines by ship date, then customer.
@@ -97,12 +98,13 @@ export function Orders({ lists }: { lists: Lists }) {
             {lists.customers.filter((c) => c.kind !== "marker").map((c) => <option key={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <label>Ship month
-          <select value={month} onChange={(e) => setMonth(e.target.value)}>
-            <option value="">All</option>
-            {months.map((m) => <option key={m} value={m}>{fmtDate(`${m}-01`).replace(/ 1,/, "")}</option>)}
-          </select>
+        <label>Ships from
+          <input type="date" value={shipFrom} max={shipTo || undefined} onChange={(e) => setShipFrom(e.target.value)} />
         </label>
+        <label>to
+          <input type="date" value={shipTo} min={shipFrom || undefined} onChange={(e) => setShipTo(e.target.value)} />
+        </label>
+        {(shipFrom || shipTo) && <button className="btn small" style={{ alignSelf: "end", marginBottom: 6 }} onClick={() => { setShipFrom(""); setShipTo(""); }}>All dates</button>}
         <label>Coverage
           <select value={cover} onChange={(e) => setCover(e.target.value)}>
             <option value="">All</option>
