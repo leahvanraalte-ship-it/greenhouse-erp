@@ -217,6 +217,12 @@ export function Reports({ lists }: { lists: Lists }) {
   // "All time" runs from the section's first record to its last (orders can be in the future).
   const [plugBounds, setPlugBounds] = useState<[string, string] | null>(null);
   const [first, last] = section === "plugs" ? plugBounds ?? [today(), today()] : [data?.applications.at(-1)?.applied_on ?? today(), today()];
+  // Closed seasons (locked, read-only) are marked in the season list.
+  const [closed, setClosed] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    fetch("/api/seasons").then((r) => (r.ok ? r.json() : [])).then((rows: { start_year: number; closed_at: string | null }[]) =>
+      setClosed(new Set(rows.filter((r) => r.closed_at).map((r) => r.start_year)))).catch(() => {});
+  }, []);
   const [pick, setPick] = useState(() => Number(localStorage.getItem("reports:season")) || currentSeason().startYear - 1);
   useEffect(() => { localStorage.setItem("reports:season", String(pick)); }, [pick]);
   const [f, t] = rangeOf(range, from, to, first, last, pick);
@@ -247,7 +253,7 @@ export function Reports({ lists }: { lists: Lists }) {
         <label>Plug season
           <select value={range === "season" ? pick : ""} onChange={(e) => { if (e.target.value) { setPick(Number(e.target.value)); setRange("season"); } }}>
             <option value="">Pick a season…</option>
-            {seasons.map((y) => <option key={y} value={y}>{seasonStarting(y).label}{y === currentSeason().startYear ? " (this season)" : ""}</option>)}
+            {seasons.map((y) => <option key={y} value={y}>{seasonStarting(y).label}{y === currentSeason().startYear ? " (this season)" : ""}{closed.has(y) ? " · closed" : ""}</option>)}
           </select>
         </label>
         {range === "custom" && (
@@ -256,7 +262,7 @@ export function Reports({ lists }: { lists: Lists }) {
             <label>To<DateBox value={to} onChange={setTo} ariaLabel="To" width={140} /></label>
           </>
         )}
-        <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}{f.endsWith("-09-01") && t.endsWith("-08-31") && Number(t.slice(0, 4)) === Number(f.slice(0, 4)) + 1 ? ` · plug season ${seasonOf(f).label}` : ""}</span>
+        <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}{f.endsWith("-09-01") && t.endsWith("-08-31") && Number(t.slice(0, 4)) === Number(f.slice(0, 4)) + 1 ? ` · plug season ${seasonOf(f).label}${closed.has(seasonOf(f).startYear) ? " (closed, read-only)" : ""}` : ""}</span>
       </div>
       {error && <div className="banner err">{error}</div>}
       {!SECTIONS.length && <p className="muted">There are no reports you're allowed to see yet.</p>}
