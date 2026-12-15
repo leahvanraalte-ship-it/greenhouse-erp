@@ -482,17 +482,55 @@ app.put<{ Body: Record<string, string> }>("/api/settings", async (req) => {
   return { ok: true };
 });
 
-app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null } }>("/api/plants/:id", async (req) => {
+app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null; name?: string; needs_review?: boolean } }>("/api/plants/:id", async (req) => {
   const by = who(req);
   const id = Number(req.params.id);
   await inTransaction(async (db) => {
     const [old] = (await db.query("SELECT * FROM plants WHERE id = $1 FOR UPDATE", [id])).rows;
     if (!old) throw Object.assign(new Error("Plant not found"), { statusCode: 404 });
+    if (req.body.name !== undefined) {
+      // Renamed: the old name is kept as an alias so imports and searches still find it.
+      const name = String(req.body.name).trim().replace(/\s+/g, " ");
+      if (name.length < 3) throw Object.assign(new Error("Type the new name."), { statusCode: 400 });
+      if (name !== old.name) {
+        const [dup] = (await db.query("SELECT name FROM plants WHERE lower(name) = lower($1) AND id <> $2", [name, id])).rows;
+        if (dup) throw Object.assign(new Error(`${dup.name} is already a separate plant. Pick a different name, or ask Claude to merge the two.`), { statusCode: 409 });
+        await db.query("UPDATE plants SET name = $2, genus = $3 WHERE id = $1", [id, name, name.split(/[\s-]/)[0]]);
+        await db.query("DELETE FROM plant_aliases WHERE lower(alias) = lower($1)", [name]);
+        await db.query("INSERT INTO plant_aliases (alias, plant_id) VALUES ($1, $2) ON CONFLICT (alias) DO UPDATE SET plant_id = $2", [old.name, id]);
+        await logChange(db, by, "plant", id, "name", old.name, name, "Name fixed");
+      }
+    }
+    if (req.body.needs_review !== undefined && !!req.body.needs_review !== old.needs_review) {
+      await db.query("UPDATE plants SET needs_review = $2 WHERE id = $1", [id, !!req.body.needs_review]);
+      await logChange(db, by, "plant", id, "needs_review", old.needs_review, !!req.body.needs_review, null);
+    }
     for (const f of ["take_seed_pct", "take_cutting_pct"] as const) {
       if (!(f in req.body)) continue;
       const v = req.body[f] === null || (req.body[f] as unknown) === "" ? null : Number(req.body[f]);
       await logChange(db, by, "plant", id, f, old[f], v, null);
       await db.query(`UPDATE plants SET ${f} = $2 WHERE id = $1`, [id, v]);
+    }
+  });
+  return { ok: true };
+});
+
+app.patch<{ Params: { id: string }; Body: { name?: string; needs_review?: boolean } }>("/api/customers/:id", async (req) => {
+  const by = who(req);
+  const id = Number(req.params.id);
+  await inTransaction(async (db) => {
+    const [old] = (await db.query("SELECT * FROM customers WHERE id = $1 FOR UPDATE", [id])).rows;
+    if (!old) throw Object.assign(new Error("Customer not found"), { statusCode: 404 });
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name).trim().replace(/\s+/g, " ");
+      if (name.length < 2) throw Object.assign(new Error("Type the new name."), { statusCode: 400 });
+      const [dup] = (await db.query("SELECT name FROM customers WHERE lower(name) = lower($1) AND id <> $2", [name, id])).rows;
+      if (dup) throw Object.assign(new Error(`${dup.name} is already a separate customer.`), { statusCode: 409 });
+      if (name !== old.name) { await db.query("UPDATE customers SET name = $2 WHERE id = $1", [id, name]); await logChange(db, by, "customer", id, "name", old.name, name, "Name fixed"); }
+    }
+    if (req.body.needs_review !== undefined && !!req.body.needs_review !== old.needs_review) {
+      await db.query("UPDATE customers SET needs_review = $2 WHERE id = $1", [id, !!req.body.needs_review]);
+      await logChange(db, by, "customer", id, "needs_review", old.needs_review, !!req.body.needs_review, null);
     }
   });
   return { ok: true };

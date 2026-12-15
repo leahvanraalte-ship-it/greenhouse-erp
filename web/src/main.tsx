@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useState } from "react";
+import { FixNames, namesToFixCount } from "./FixNames.tsx";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { api, currentUser, type Lists } from "./api.ts";
@@ -15,7 +16,7 @@ import { WorkBar } from "./WorkBar.tsx";
 import { Transplanting } from "./Transplanting.tsx";
 import { setWorkMode, useWork } from "./work.ts";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names";
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -73,6 +74,7 @@ function App() {
           <button className={`tab ${!transplanting && tab === "allocate" ? "on" : ""}`} onClick={() => { setAllocPlant(""); go("allocate"); }}>Allocate</button>
           <button className={`tab ${!transplanting && tab === "lots" ? "on" : ""}`} onClick={() => go("lots")}>Lots</button>
           <button className={`tab ${!transplanting && tab === "leadtimes" ? "on" : ""}`} onClick={() => go("leadtimes")}>Lead times</button>
+          {lists && namesToFixCount(lists) > 0 && <button className={`tab ${!transplanting && tab === "names" ? "on" : ""}`} onClick={() => go("names")}>Names to fix ({namesToFixCount(lists)})</button>}
           <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
         </nav>
         <OthersInApp />
@@ -93,6 +95,7 @@ function App() {
         {ready && !transplanting && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && !transplanting && tab === "allocate" && <Allocate key={`${user}:${allocPlant}`} lists={lists} startPlant={allocPlant} />}
         {ready && !transplanting && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
+        {ready && !transplanting && tab === "names" && <FixNames key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
       </main>
