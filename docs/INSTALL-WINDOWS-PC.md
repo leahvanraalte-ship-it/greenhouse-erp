@@ -59,11 +59,13 @@ section).
 
 ## 5. Load the spreadsheets (first time only)
 
-1. Copy these three files into `C:\greenhouse-erp\import` (names must match
+1. Copy these files into `C:\greenhouse-erp\import` (names must match
    exactly):
    - `Master lists v2.xlsx`
    - `Liner Sales 2027.xlsm`
    - `2026-27 Plug Program Master Records .xlsm`
+   - `Lead Time Database.xlsm` (optional: your lead time history for start-by
+     dates; re-running the import updates it and keeps records you left out)
 2. In the command window, type:
 
    ```

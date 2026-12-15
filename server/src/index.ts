@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pool, query } from "./db.ts";
 import { buildWorkbook } from "./export.ts";
 import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./lots.ts";
+import { registerLeadTimeRoutes } from "./leadTimes.ts";
 
 const app = Fastify({ logger: true });
 
@@ -41,6 +42,7 @@ async function inTransaction<T>(fn: (db: Client) => Promise<T>): Promise<T> {
 }
 
 app.get("/api/health", async () => ({ ok: true }));
+registerLeadTimeRoutes(app, who);
 
 // ---------- lists for dropdowns ----------
 

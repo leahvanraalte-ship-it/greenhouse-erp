@@ -1,6 +1,7 @@
 // Orders: every shipment and its lines, with how many trays of lots cover each line.
 import { useEffect, useMemo, useState } from "react";
-import { api, fmtDate, fmtNum, num, supplierLabel, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
 import { History, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 
@@ -20,7 +21,8 @@ export function Orders({ lists }: { lists: Lists }) {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [customer, setCustomer] = usePref("orders", "customer", "");
-  const [month, setMonth] = usePref("orders", "month", "");
+  const [shipFrom, setShipFrom] = usePref("orders", "shipFrom", "");
+  const [shipTo, setShipTo] = usePref("orders", "shipTo", "");
   const [cover, setCover] = usePref("orders", "cover", "");
   const [showMillgrove, setShowMillgrove] = usePref("orders", "millgrove", true);
   const [showCancelled, setShowCancelled] = usePref("orders", "cancelled", false);
@@ -28,7 +30,14 @@ export function Orders({ lists }: { lists: Lists }) {
   const [editShip, setEditShip] = useState<OrderLine | null>(null);
   const [hist, setHist] = useState<OrderLine | null>(null);
 
-  const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
+  const [startBy, setStartBy] = useState<Record<number, LineStartBy[]>>({});
+  const [startFilter, setStartFilter] = usePref("orders", "startBy", "");
+  const [groupBy, setGroupBy] = usePref<"customer" | "variety">("orders", "groupBy", "customer");
+  const byVariety = groupBy === "variety";
+  const load = () => {
+    api.startBy().then(setStartBy).catch(() => setStartBy({}));
+    return Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
+  };
   useEffect(() => { load(); }, []);
 
   // Lots grown for a customer but not yet matched to one of its order lines.
@@ -41,7 +50,6 @@ export function Orders({ lists }: { lists: Lists }) {
     return m;
   }, [lots]);
 
-  const months = useMemo(() => [...new Set((lines ?? []).map((l) => l.target_date.slice(0, 7)))].sort(), [lines]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -49,16 +57,25 @@ export function Orders({ lists }: { lists: Lists }) {
       (showMillgrove || l.customer_kind !== "internal") &&
       (showCancelled || !l.cancelled) &&
       (!customer || l.customer === customer) &&
-      (!month || l.target_date.startsWith(month)) &&
+      (!shipFrom || l.target_date >= shipFrom) &&
+      (!shipTo || l.target_date <= shipTo) &&
       (!cover || coverage(l).key === cover) &&
+      (!startFilter || (coverage(l).key !== "covered" && !l.cancelled && matchesStartByFilter(startFilter, firstStartBy(startBy[l.id])?.lastStart))) &&
       (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
-  }, [lines, search, customer, month, cover, showMillgrove, showCancelled]);
+  }, [lines, search, customer, shipFrom, shipTo, cover, showMillgrove, showCancelled, startFilter, startBy]);
 
+  // By customer: one group per shipment, in ship date order.
+  // By variety: one group per plant A-Z, its lines by ship date, then customer.
   const groups = useMemo(() => {
-    const g = new Map<number, OrderLine[]>();
-    for (const l of shown) g.set(l.shipment_id, [...(g.get(l.shipment_id) ?? []), l]);
-    return [...g.values()];
-  }, [shown]);
+    const g = new Map<string, OrderLine[]>();
+    for (const l of shown) {
+      const k = byVariety ? l.plant ?? "(plant not matched)" : String(l.shipment_id);
+      g.set(k, [...(g.get(k) ?? []), l]);
+    }
+    if (!byVariety) return [...g.values()];
+    return [...g.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([, ls]) => ls.sort((a, b) => a.target_date.localeCompare(b.target_date) || a.customer.localeCompare(b.customer)));
+  }, [shown, byVariety]);
 
   const totalPlugs = shown.reduce((s, l) => s + (l.cancelled ? 0 : l.qty_plugs), 0);
 
@@ -68,6 +85,12 @@ export function Orders({ lists }: { lists: Lists }) {
       <p className="sub">Each line shows whether lots are growing to cover it. {lines && `${shown.length} lines, ${totalPlugs.toLocaleString("en-US")} plugs shown.`}</p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
+        <label>Group by
+          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
+            <option value="customer">Customer and ship date</option>
+            <option value="variety">Variety (A-Z)</option>
+          </select>
+        </label>
         <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant, customer or note" /></label>
         <label>Customer
           <select value={customer} onChange={(e) => setCustomer(e.target.value)}>
@@ -75,18 +98,25 @@ export function Orders({ lists }: { lists: Lists }) {
             {lists.customers.filter((c) => c.kind !== "marker").map((c) => <option key={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <label>Ship month
-          <select value={month} onChange={(e) => setMonth(e.target.value)}>
-            <option value="">All</option>
-            {months.map((m) => <option key={m} value={m}>{fmtDate(`${m}-01`).replace(/ 1,/, "")}</option>)}
-          </select>
+        <label>Ships from
+          <input type="date" value={shipFrom} max={shipTo || undefined} onChange={(e) => setShipFrom(e.target.value)} />
         </label>
+        <label>to
+          <input type="date" value={shipTo} min={shipFrom || undefined} onChange={(e) => setShipTo(e.target.value)} />
+        </label>
+        {(shipFrom || shipTo) && <button className="btn small" style={{ alignSelf: "end", marginBottom: 6 }} onClick={() => { setShipFrom(""); setShipTo(""); }}>All dates</button>}
         <label>Coverage
           <select value={cover} onChange={(e) => setCover(e.target.value)}>
             <option value="">All</option>
             <option value="none">Not started</option>
             <option value="short">Short</option>
             <option value="covered">Covered</option>
+          </select>
+        </label>
+        <label>Start by
+          <select value={startFilter} onChange={(e) => setStartFilter(e.target.value)} title="Only lines not yet covered by lots">
+            <option value="">All</option>
+            {Object.entries(START_BY_FILTERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={showMillgrove} onChange={(e) => setShowMillgrove(e.target.checked)} /> Show Millgrove</label>
@@ -98,17 +128,27 @@ export function Orders({ lists }: { lists: Lists }) {
           <table className="t">
             <thead>
               <tr>
-                <th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Supplier</th>
-                <th>Status</th><th>Allotted from lots</th><th>Notes</th><th></th>
+                <th>{byVariety ? "Ships · Customer" : "Plant"}</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
+                <th>Allotted from lots</th><th>Notes</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th></th>
               </tr>
             </thead>
             {groups.map((g) => {
               const s = g[0];
               const loose = s.customer_kind === "internal" ? 0 : unmatched.get(s.customer) ?? 0;
               return (
-                <tbody key={s.shipment_id}>
+                <tbody key={byVariety ? `v-${s.plant}` : s.shipment_id}>
+                  {byVariety ? (
                   <tr className="group">
-                    <td colSpan={9}>
+                    <td colSpan={10}>
+                      {s.plant ?? "(plant not matched)"}{" "}
+                      <span className="muted">
+                        · {g.length} lines · {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
+                      </span>
+                    </td>
+                  </tr>
+                  ) : (
+                  <tr className="group">
+                    <td colSpan={10}>
                       {s.customer} · {fmtDate(s.target_date)}{" "}
                       <span className="muted">
                         {DATE_KINDS[s.date_kind]}{s.date_note ? ` (${s.date_note})` : ""} · {g.length} lines ·{" "}
@@ -118,20 +158,24 @@ export function Orders({ lists }: { lists: Lists }) {
                       <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>
                     </td>
                   </tr>
+                  )}
                   {g.map((l) => {
                     const c = coverage(l);
                     return (
                       <tr key={l.id} className={l.cancelled ? "cancelled" : ""}>
-                        <td>{l.plant}</td>
+                        <td>{byVariety
+                          ? <><span style={{ whiteSpace: "nowrap" }}>{fmtDate(l.target_date)}</span> · {l.customer}</>
+                          : l.plant}</td>
                         <td className="num">{l.size}</td>
                         <td>{l.prop_method}</td>
                         <td className="num">{l.qty_plugs.toLocaleString("en-US")}</td>
-                        <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
                         <td>{l.status}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{supplierLabel(l.supplier, l.supplier_month)}</td>
                         <td><span className={`chip ${c.cls}`}>{c.text}</span></td>
                         <td>{l.production_notes}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{l.cancelled ? null : <StartByChips list={startBy[l.id]} quiet={c.key === "covered"} line={l} />}</td>
                         <td>
-                          <div className="actions">
+                          <div className="actions" style={{ flexWrap: "nowrap" }}>
                             <button className="btn small" onClick={() => setEditing(l)}>Edit</button>
                             <button className="btn small" onClick={() => setHist(l)}>History{Number(l.changes) ? ` (${l.changes})` : ""}</button>
                           </div>

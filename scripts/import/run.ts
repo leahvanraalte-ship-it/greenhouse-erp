@@ -3,7 +3,8 @@
 //   npm run import -- <folder holding the spreadsheets>
 //
 // Reads: "Master lists v2.xlsx", "Liner Sales 2027.xlsm",
-//        "2026-27 Plug Program Master Records .xlsm".
+//        "2026-27 Plug Program Master Records .xlsm",
+//        and "Lead Time Database.xlsm" if it is in the folder.
 // Columns are found by their header text, not their position, so moved
 // columns still import. Nothing in the spreadsheets is changed.
 // Safe to re-run: it empties the tables it fills first.
@@ -254,6 +255,52 @@ try {
     // in the app (Allocate screen), earliest orders first.
   }
   report.push(`Lots: ${lotNo} lots, none allotted yet (Master Records' intended customer is kept as a note). ${toCheck} lots are ready to sell but show 0 trays left, so they're flagged to confirm whether they're gone.`);
+
+  // ----- lead time history (optional file) -----
+  // Leah's Lead Time Database.xlsm: HistoricalData rows become lead_time_records.
+  // Re-running updates the same records (by RecordID) and never removes any, so
+  // records left out on the Lead times screen stay left out.
+  const plantFor = (name: string) => {
+    const tries = [name, name.replace(/\([^)]*\)/g, " "), name.replace(/^Digitalis grandiflora- Dalmatian/i, "Digitalis purpurea- Dalmatian")];
+    for (const t of tries) { const id = plantId.get(key(t)) ?? plantId.get(key(t).replace(/\s+/g, "")); if (id) return id; }
+    for (const [k, id] of plantId) if (k.replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, "") === key(name).replace(/\s+/g, "")) return id;
+    return null;
+  };
+  const ltPath = join(dir, "Lead Time Database.xlsm");
+  if (existsSync(ltPath)) {
+    const lt = await openBook(ltPath);
+    let added = 0, noPlant = 0;
+    for (const r of rowsOf(sheet(lt, "HistoricalData"))) {
+      const id = text(r["RecordID"]);
+      const started = date(r["StartDate"]);
+      const lead = num(r["LeadTimeDays"]);
+      const method = text(r["PropagationMethod"]);
+      if (!id || !started || !lead || lead <= 0 || !method) continue;
+      const name = text(r["CanonicalPlantName"]) ?? text(r["PlantName"])!;
+      const pid = plantFor(name);
+      if (!pid) noPlant++;
+      await client.query(
+        `INSERT INTO lead_time_records (source_ref, record_hash, source_file, source_row, plant_id, plant_name_raw, genus, species, cultivar, method,
+                                        initial_size, final_size, effective_size, started_on, saleable_on, lead_days, supplier)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+         ON CONFLICT (source_ref) DO UPDATE SET record_hash = EXCLUDED.record_hash, plant_id = EXCLUDED.plant_id, plant_name_raw = EXCLUDED.plant_name_raw,
+           genus = EXCLUDED.genus, species = EXCLUDED.species, cultivar = EXCLUDED.cultivar, method = EXCLUDED.method, initial_size = EXCLUDED.initial_size,
+           final_size = EXCLUDED.final_size, effective_size = EXCLUDED.effective_size, started_on = EXCLUDED.started_on, saleable_on = EXCLUDED.saleable_on,
+           lead_days = EXCLUDED.lead_days, supplier = EXCLUDED.supplier`,
+        [`LTD ${id}`, text(r["RecordHash"]), text(r["SourceWorkbook"]), num(r["SourceRow"]), pid, name,
+          text(r["CanonicalGenus"]) ?? text(r["Genus"]), text(r["CanonicalSpecies"]) ?? text(r["Species"]) ?? "UNSPECIFIED",
+          text(r["CanonicalCultivar"]) ?? text(r["Cultivar"]) ?? "", method, text(r["InitialPlugSize"]), text(r["FinalPlugSize"]),
+          text(r["EffectivePlugSize"]), started, date(r["SaleableDate"]), lead, text(r["Supplier"])],
+      );
+      added++;
+    }
+    report.push(`Lead times: ${added} history records from Lead Time Database.xlsm${noPlant ? `, ${noPlant} with a plant name not in the master list (still used, under their own name)` : ""}.`);
+  } else {
+    // Plant ids start again on every import, so point the stored history at the new ones.
+    const { rows } = await client.query("SELECT id, plant_name_raw FROM lead_time_records");
+    for (const r of rows) await client.query("UPDATE lead_time_records SET plant_id = $1 WHERE id = $2", [plantFor(r.plant_name_raw), r.id]);
+    report.push(`Lead times: Lead Time Database.xlsm not in the folder; kept the ${rows.length} history records already in the app.`);
+  }
 
   await client.query("COMMIT");
 } catch (e) {
