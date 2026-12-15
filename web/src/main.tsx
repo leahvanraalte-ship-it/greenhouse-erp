@@ -14,10 +14,11 @@ import { startAutoRefresh } from "./refresh.ts";
 import { OthersInApp, setScreen, startPresence } from "./presence.tsx";
 import { LeadTimes, type LeadQuery } from "./LeadTimes.tsx";
 import { WorkBar } from "./WorkBar.tsx";
+import { Spray } from "./Spray.tsx";
 import { Transplanting } from "./Transplanting.tsx";
 import { setWorkMode, useWork } from "./work.ts";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray";
 
 function App() {
   const [lists, setLists] = useState<Lists | null>(null);
@@ -76,6 +77,7 @@ function App() {
           <button className={`tab ${!transplanting && tab === "lots" ? "on" : ""}`} onClick={() => go("lots")}>Lots</button>
           <button className={`tab ${!transplanting && tab === "leadtimes" ? "on" : ""}`} onClick={() => go("leadtimes")}>Lead times</button>
           <button className={`tab ${!transplanting && tab === "names" ? "on" : ""}`} onClick={() => go("names")}>Plant names{lists && namesToFixCount(lists) > 0 ? ` (${namesToFixCount(lists)} to fix)` : ""}</button>
+          <button className={`tab ${!transplanting && tab === "spray" ? "on" : ""}`} onClick={() => go("spray")}>Spray records</button>
           <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
         </nav>
         <OthersInApp />
@@ -98,6 +100,7 @@ function App() {
         {ready && !transplanting && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
         {ready && !transplanting && tab === "names" && <PlantNames key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
+        {ready && !transplanting && tab === "spray" && <Spray key={user} lists={lists} />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
       </main>
     </>
