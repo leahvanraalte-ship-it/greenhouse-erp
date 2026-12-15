@@ -9,6 +9,7 @@ import { Allocate } from "./Allocate.tsx";
 import { ToDo } from "./ToDo.tsx";
 import { loadPrefs } from "./prefs.ts";
 import { startAutoRefresh } from "./refresh.ts";
+import { OthersInApp, setScreen, startPresence } from "./presence.tsx";
 import { LeadTimes, type LeadQuery } from "./LeadTimes.tsx";
 
 type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes";
@@ -25,6 +26,8 @@ function App() {
   // A start-by date clicked anywhere opens the Lead times screen with that plant filled in.
   const [leadQuery, setLeadQuery] = useState<LeadQuery | null>(null);
   useEffect(() => startAutoRefresh(), []);
+  useEffect(() => { startPresence(); }, []);
+  useEffect(() => { setScreen(tab); }, [tab, user]);
   useEffect(() => {
     const h = (e: Event) => { setLeadQuery((e as CustomEvent<LeadQuery>).detail); setTab("leadtimes"); };
     window.addEventListener("open-lead-time", h);
@@ -55,6 +58,7 @@ function App() {
           <button className={`tab ${tab === "leadtimes" ? "on" : ""}`} onClick={() => setTab("leadtimes")}>Lead times</button>
           <button className="tab" onClick={() => { setTab("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>
         </nav>
+        <OthersInApp />
         <label className="who">
           Who's working?
           <select value={user} onChange={(e) => pickUser(e.target.value)}>

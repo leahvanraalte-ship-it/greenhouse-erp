@@ -8,6 +8,7 @@ import { buildWorkbook } from "./export.ts";
 import { LOT_COLUMNS, LOT_JOINS, addEvent, addStep, registerLotRoutes } from "./lots.ts";
 import { registerLeadTimeRoutes } from "./leadTimes.ts";
 import { checkVersion } from "./versions.ts";
+import { registerPresenceRoutes } from "./presence.ts";
 
 const app = Fastify({ logger: true });
 
@@ -44,6 +45,7 @@ async function inTransaction<T>(fn: (db: Client) => Promise<T>): Promise<T> {
 
 app.get("/api/health", async () => ({ ok: true }));
 registerLeadTimeRoutes(app, who);
+registerPresenceRoutes(app);
 
 // ---------- lists for dropdowns ----------
 

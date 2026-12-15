@@ -186,7 +186,7 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
   }
 
   return (
-    <Modal title={task.id ? "Change this job" : "Add to a list"} onClose={onClose}>
+    <Modal title={task.id ? "Change this job" : "Add to a list"} onClose={onClose} item={task.id ? `task:${task.id}` : undefined}>
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
         <label className="field">List
@@ -290,7 +290,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
   }
 
   return (
-    <Modal title={`Done: ${task.plant}`} onClose={onClose}>
+    <Modal title={`Done: ${task.plant}`} onClose={onClose} item={`task:${task.id}`}>
       <p className="muted" style={{ marginTop: 0 }}>
         {transplant ? `This records the upsize on ${task.source_lot}.` : "This creates the lot and gives you its tag to print."} Change the numbers if what you actually did was different.
       </p>

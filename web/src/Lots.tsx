@@ -8,6 +8,7 @@ import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, 
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
+import { OthersHere } from "./presence.tsx";
 import { sparePlants, lotPlants, fmtInt } from "./plants.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { NewLotRow, locationOptions, perPlug, sizeOptions } from "./NewLot.tsx";
@@ -290,6 +291,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
         </div>
         <button className="btn small" onClick={onClose} aria-label="Close">Esc</button>
       </div>
+      <OthersHere item={`lot:${lot.id}`} />
       <div className="actions" style={{ margin: "8px 0 12px" }}>
         {btn("transplant", "T", "ransplant")}{btn("log", "L", "og trays")}{btn("grown", "G", "rown for")}
         {btn("update", "U", "pdate")}{btn("history", "H", "istory")}<button className="btn small" onClick={() => onAction("tag")}>Tag (<u>P</u>)</button>
@@ -375,7 +377,7 @@ function Transplant({ lot, lists, onClose, onSaved }: { lot: Lot; lists: Lists; 
   }
   const keys = useFormKeys(save);
   return (
-    <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose}>
+    <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
       <div onKeyDown={keys}>
         <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}. Enter moves to the next box, Ctrl+Enter saves.</p>
         {error && <div className="banner err">{error}</div>}
@@ -438,7 +440,7 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
   const after = kind === "counted" ? num(trays) : kind === "other" ? Number(lot.current_trays) + (num(trays) ?? 0)
     : kind === "moved" ? Number(lot.current_trays) : Number(lot.current_trays) - (num(trays) ?? 0);
   return (
-    <Modal title={`Log trays: ${lot.lot_code}, ${lot.plant}`} onClose={onClose}>
+    <Modal title={`Log trays: ${lot.lot_code}, ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
       <div onKeyDown={keys}>
         <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}. Type the first letter: s shipped, d dumped, p potted up, m moved, c counted.</p>
         {error && <div className="banner err">{error}</div>}
@@ -473,7 +475,7 @@ function UpdateLot({ lot, onClose, onSaved }: { lot: Lot; onClose: () => void; o
   }
   const keys = useFormKeys(save);
   return (
-    <Modal title={`${lot.lot_code}: ${lot.plant}`} onClose={onClose}>
+    <Modal title={`${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
       <div onKeyDown={keys}>
         {error && <div className="banner err">{error}</div>}
         {lot.needs_check && <div className="banner info">{lot.check_reason ? `To check: ${lot.check_reason}. ` : ""}Saving this confirms the lot's state and clears the "check" flag.</div>}
@@ -519,7 +521,7 @@ function MoveTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: L
   }
   const keys = useFormKeys(save);
   return (
-    <Modal title={`Who ${lot.lot_code} is grown for`} onClose={onClose}>
+    <Modal title={`Who ${lot.lot_code} is grown for`} onClose={onClose} item={`lot:${lot.id}`}>
       <div onKeyDown={keys}>
         {error && <div className="banner err">{error}</div>}
         <p className="muted">Move trays to a specific order, or to a customer. The Allocate screen does this for all lots of a plant at once.</p>

@@ -213,7 +213,7 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
     } catch (e) { setError((e as Error).message); }
   }
   return (
-    <Modal title={`${line.customer} · ${fmtDate(line.target_date)}: ${line.plant}`} onClose={onClose}>
+    <Modal title={`${line.customer} · ${fmtDate(line.target_date)}: ${line.plant}`} onClose={onClose} item={`order_line:${line.id}`}>
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
         <label className="field">Plugs<input type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
@@ -241,7 +241,7 @@ function EditShipment({ line, onClose, onSaved }: { line: OrderLine; onClose: ()
     } catch (e) { setError((e as Error).message); }
   }
   return (
-    <Modal title={`${line.customer} shipment`} onClose={onClose}>
+    <Modal title={`${line.customer} shipment`} onClose={onClose} item={`shipment:${line.shipment_id}`}>
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
         <label className="field">Ship target<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

@@ -8,6 +8,7 @@ import { api, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts
 import { lotTrays, shortDate } from "../../shared/plugProgram.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh } from "./refresh.ts";
+import { OthersHere } from "./presence.tsx";
 import { allocPlants, cellsOf, fmtInt, lotPlants, perPlug, plugsFromPlants, r1, sparePlants } from "./plants.ts";
 
 const ACTIVE = ["growing", "saleable"];
@@ -186,6 +187,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
   return (
     <>
       <h2 style={{ margin: "0 0 4px" }}>{p.name}</h2>
+      <OthersHere item={`allocate:${p.name}`} />
       <p className="muted" style={{ marginTop: 0 }}>
         Numbers under an order are its plugs. A lot is counted in plants: trays × cells × seeds or cuttings per cell × expected take
         (seed {lists.settings.take_seed_pct ?? 90}%, cuttings {lists.settings.take_cutting_pct ?? 100}% unless set for this plant; 100% once transplanted).
