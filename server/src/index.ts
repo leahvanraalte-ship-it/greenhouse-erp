@@ -13,11 +13,8 @@ import { keepOldName, registerPlantNameRoutes } from "./plantNames.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
-<<<<<<< HEAD
 import { registerAuth } from "./auth.ts";
-=======
 import { registerReportRoutes } from "./reports.ts";
->>>>>>> origin/main
 
 const app = Fastify({ logger: true });
 
