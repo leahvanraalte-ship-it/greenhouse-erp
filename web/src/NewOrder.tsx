@@ -3,7 +3,7 @@
 // Lines go onto the customer's existing order for that date if there is one.
 import { useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
-import { lookAlikes, plantNameProblem } from "./similar.ts";
+import { lookAlikes, plantNameProblem, suggestPlantName } from "./similar.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { Modal } from "./parts.tsx";
 
@@ -179,24 +179,24 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
           </label>
           <label className="field">Ship date
             <div ref={dateRef}><DateBox value={date} onChange={setDate} future ariaLabel="Ship date" onEnter={() => rows[0] && plantRefs.current.get(rows[0].key)?.focus()} /></div>
+            {cust && theirs.length > 0 && (
+              <span className="their-dates">
+                Already has:{" "}
+                {theirs.map((t) => (
+                  <button key={t.date} tabIndex={-1} className={`linkish ${t.date === date ? "on" : ""}`} onClick={(e) => { e.preventDefault(); setDate(t.date); }}>
+                    {fmtDate(t.date).replace(/, \d{4}$/, "")} ({t.lines.length})
+                  </button>
+                ))}
+              </span>
+            )}
           </label>
-          <label className="field">Date type
+          <label className="field" title="Fixed = ships that day; Window = around then (say the range in the note); After last frost; Not set">Date type
             <Combo value={kind || joining?.kind || ""} options={DATE_KINDS} onChange={setKind} ariaLabel="Date type" placeholder="f, w, a or n" />
           </label>
           <label className="field">Date note <span className="muted">(optional)</span>
             <input value={dateNote} onChange={(e) => setDateNote(e.target.value)} placeholder={joining?.note ?? "e.g. any time in April"} />
           </label>
         </div>
-        {cust && theirs.length > 0 && (
-          <div className="muted" style={{ margin: "8px 0" }}>
-            {cust.name}'s orders:{" "}
-            {theirs.map((t) => (
-              <button key={t.date} className={`btn small ${t.date === date ? "primary" : ""}`} style={{ marginRight: 4 }} onClick={() => setDate(t.date)}>
-                {fmtDate(t.date)} ({t.lines.length})
-              </button>
-            ))}
-          </div>
-        )}
         {adding && (
           <AddNew lists={lists} adding={adding} aliasesOf={aliasesOf} onCancel={() => setAdding(null)}
             onPicked={async (id, isNew) => {
@@ -279,6 +279,7 @@ function AddNew({ lists, adding, aliasesOf, onCancel, onPicked }: {
     ? lookAlikes(name, lists.plants, (p) => [p.name, ...(aliasesOf.get(p.id) ?? [])]).map((x) => ({ id: x.item.id, name: x.item.name, via: x.matched !== x.item.name ? x.matched : "", score: x.score }))
     : lookAlikes(name, lists.customers, (c) => [c.name], 0.7).map((x) => ({ id: x.item.id, name: x.item.name, via: "", score: x.score })), [name, plant, lists, aliasesOf]);
   const problem = plant ? plantNameProblem(name) : null;
+  const fixed = plant ? suggestPlantName(name) : null;
   const first = useRef<HTMLInputElement>(null);
   async function add() {
     setBusy(true); setError("");
@@ -294,10 +295,14 @@ function AddNew({ lists, adding, aliasesOf, onCancel, onPicked }: {
       {error && <div className="banner err">{error}</div>}
       <div className="bar" style={{ marginTop: 6 }}>
         <label style={{ flex: 1 }}>Name<input ref={first} autoFocus value={name} onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); if (!alikes.length || window.confirm(`Add "${name}" even though it looks like ${alikes[0].name}?`)) add(); } }} /></label>
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); if (problem) return; if (!alikes.length || window.confirm(`Add "${name}" even though it looks like ${alikes[0].name}?`)) add(); } }} /></label>
         {plant && <label className="check"><input type="checkbox" checked={native} onChange={(e) => setNative(e.target.checked)} /> Native</label>}
       </div>
-      {problem && <div className="muted" style={{ color: "#6b5000" }}>⚠ {problem}</div>}
+      {problem && (
+        <div className="banner err" style={{ margin: "6px 0" }}>
+          {problem}{fixed && <> <button className="btn small" onClick={() => setName(fixed)}>Use “{fixed}”</button></>}
+        </div>
+      )}
       {alikes.length > 0 ? (
         <div style={{ marginTop: 6 }}>
           <span className="chip warn">Looks like {alikes.length === 1 ? "this one" : "one of these"}. Is it a misspelling?</span>
@@ -312,7 +317,7 @@ function AddNew({ lists, adding, aliasesOf, onCancel, onPicked }: {
       ) : <div className="muted" style={{ marginTop: 4 }}>No similar {plant ? "plants" : "customers"} found.</div>}
       <div className="row-end" style={{ marginTop: 6 }}>
         <button className="btn" onClick={onCancel}>Cancel (Esc)</button>
-        <button className="btn primary" disabled={busy || name.trim().length < 2} onClick={add}>Add {plant ? "plant" : "customer"}{alikes.length ? " anyway" : ""}</button>
+        <button className="btn primary" disabled={busy || name.trim().length < 2 || !!problem} onClick={add}>Add {plant ? "plant" : "customer"}{alikes.length ? " anyway" : ""}</button>
       </div>
       <div className="muted" style={{ fontSize: 12 }}>It's added right away and marked "new, to check" so someone can confirm the spelling{plant ? " and fill in its Plant List sizes" : ""} later.</div>
     </div>

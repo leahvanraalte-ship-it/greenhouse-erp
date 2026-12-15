@@ -40,13 +40,33 @@ export function lookAlikes<T>(name: string, items: T[], label: (t: T) => string[
   return out.sort((a, b) => b.score - a.score).slice(0, max);
 }
 
-/** Plant names follow "Genus species- Cultivar" (cultivar optional). */
+/** Plant names must follow "Genus species- Cultivar" (species and cultivar optional:
+ *  "Genus species", "Genus- Cultivar"; hybrids "Genus x species"). */
+const PLANT_NAME = /^[A-Z][a-z]+(?: (?:[a-z][a-z.\-]*|x|×))*(?:- [^\s-].*)?$/;
+
 export function plantNameProblem(name: string): string | null {
   const n = name.trim();
-  if (/^[A-Z][a-z]+- \S/.test(n)) return null; // "Genus- Cultivar" (no species) is fine
-  if (!/^[A-Z][a-z]+(\s|$)/.test(n)) return "Start with the genus, capitalized (e.g. Rudbeckia).";
-  if (/\s-\s/.test(n) || /[a-z]-[A-Z]/.test(n)) return 'Put the dash right after the species, then a space: "Genus species- Cultivar".';
-  const [genus, rest] = [n.split(" ")[0], n.slice(n.indexOf(" ") + 1)];
-  if (n.includes(" ") && /^[A-Z]/.test(rest) && !rest.startsWith("x ") && genus) return 'The species is lower case: "Genus species- Cultivar".';
-  return null;
+  if (PLANT_NAME.test(n) && !/\s{2,}/.test(n)) return null;
+  if (!/^[A-Z][a-z]+/.test(n)) return "Start with the genus, capitalized: Rudbeckia, not rudbeckia.";
+  if (/\(|\)/.test(n)) return "No brackets: put other names or notes somewhere else.";
+  if (/ - |-[A-Za-z'"]/.test(n.replace(/^[A-Za-z]+ [a-z]+-[a-z]+/, ""))) return 'The dash goes right after the species, then one space: "Genus species- Cultivar".';
+  return 'Use "Genus species- Cultivar": genus capitalized, species lower case, then a dash and a space before the cultivar.';
+}
+
+/** Best guess at the same name in the right format, or null if it can't tell. */
+export function suggestPlantName(name: string): string | null {
+  let n = name.trim().replace(/\s+/g, " ").replace(/\s*-\s*(?=[A-Z'"0-9])/, "- ");
+  const words = n.split(" ");
+  if (!words[0]) return null;
+  words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1).toLowerCase();
+  n = words.join(" ");
+  if (!n.includes("- ")) {
+    // Genus, then lower-case species words, then the first capitalized word starts the cultivar.
+    const w = n.split(" ");
+    const at = w.findIndex((x, i) => i > 0 && /^[A-Z'"0-9]/.test(x) && x !== "x");
+    // A capitalized second word in a long name may be a misspelled species: don't guess.
+    if (at === 1 && w.length > 2 && /^[a-z]/.test(w[w.length - 1])) return null;
+    if (at > 0) n = `${w.slice(0, at).join(" ")}- ${w.slice(at).join(" ")}`;
+  }
+  return plantNameProblem(n) ? null : n === name.trim() ? null : n;
 }
