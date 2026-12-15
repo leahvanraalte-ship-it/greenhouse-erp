@@ -10,6 +10,7 @@ import { lotTrays } from "../../shared/plugProgram.ts";
 import { StartSummary, kindsForProp, takePct, weekOf } from "./StartSummary.tsx";
 import { cellsOf, fmtInt, perPlug, plugsFromPlants, stillNeeds } from "./plants.ts";
 import { NeedsTransplanting } from "./Transplants.tsx";
+import { workDate } from "./work.ts";
 
 const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
   { kind: "seeding", label: "Seeding", verb: "Seeded" },

@@ -5,7 +5,8 @@
 //   In a lot:    T transplant, L log trays, G grown for, U update, H history, P tag, Esc close
 //   Several:     Space marks a lot, Shift+↑↓ marks as you go, Ctrl+A marks all shown;
 //                then D dump, O pot up, M move, S status for all marked; Esc unmarks
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { workDate } from "./work.ts";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
@@ -279,7 +280,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
         onSaved={(updated, msg) => { replace(updated); setBulk(null); setMarked(new Set()); setFlash(msg); }} />}
       {popup && popupLot && (
         <>
-          {popup === "transplant" && <Transplant lot={popupLot} lots={lots ?? []} lists={lists} onClose={closePopup}
+          {popup === "transplant" && <Transplant lot={popupLot} lots={lots ?? []} lists={lists} startSize={transplantSize(popupLot, lineMap)} onClose={closePopup}
             onSaved={(r) => { load(); afterSave([r.lot, r.transplanted], r.lot.id !== r.transplanted.id ? `Split off ${r.transplanted.lot_code} and transplanted it.` : `${r.lot.lot_code} transplanted.`); }} />}
           {popup === "log" && <LogTrays lot={popupLot} lists={lists} lines={lines} onClose={closePopup} onSaved={(l) => afterSave([l])} />}
           {popup === "update" && <UpdateLot lot={popupLot} onClose={closePopup} onSaved={(l) => afterSave([l])} />}
@@ -410,12 +411,33 @@ const enterNext = (e: React.KeyboardEvent<HTMLElement>) => {
   if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.defaultPrevented) { e.preventDefault(); focusNext(e.currentTarget); }
 };
 
-function Transplant({ lot, lots, lists, onClose, onSaved }: {
+/** The size to transplant to: the earliest unshipped order this lot is allotted to that needs a
+ * bigger plug than it is now; otherwise the usual 128/288/72 → 38. Always editable. */
+export function transplantSize(lot: Lot, lineMap: Map<number, OrderLine>): string {
+  const cells = (s: string | null | undefined) => (s && /^\d+$/.test(s) ? Number(s) : null);
+  const now = cells(lot.current_size);
+  const orders = lot.allocations
+    .map((a) => (a.order_line_id ? lineMap.get(a.order_line_id) : undefined))
+    .filter((l): l is OrderLine => !!l && !l.cancelled && cells(l.size) !== null && (now === null || cells(l.size)! < now) && l.qty_plugs > Number(l.shipped_plugs ?? 0))
+    .sort((a, b) => a.target_date.localeCompare(b.target_date));
+  if (orders[0]) return orders[0].size;
+  return lot.current_size === "128" || lot.current_size === "288" || lot.current_size === "72" ? "38" : "";
+}
+
+export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side }: {
   lot: Lot; lots: Lot[]; lists: Lists; onClose: () => void; onSaved: (r: { lot: Lot; transplanted: Lot }) => void;
+  /** From the order the lot is grown for (transplantSize). */
+  startSize?: string;
+  /** Shown beside the form: the variety's orders, in Transplanting mode. */
+  side?: ReactNode;
 }) {
   const first = useRef<ComboHandle>(null);
-  const [date, setDate] = useState(today());
-  const [size, setSize] = useState(lot.current_size === "128" || lot.current_size === "288" ? "38" : lot.current_size === "72" ? "38" : "");
+  const [date, setDate] = useState(workDate);
+  const [size, setSizeNow] = useState(startSize ?? (lot.current_size === "128" || lot.current_size === "288" ? "38" : lot.current_size === "72" ? "38" : ""));
+  // Follows the order it's grown for (e.g. after changing allotments beside it) until someone types a size.
+  const sizeTouched = useRef(false);
+  const setSize = (v: string) => { sizeTouched.current = true; setSizeNow(v); };
+  useEffect(() => { if (startSize && !sizeTouched.current) setSizeNow(startSize); }, [startSize]);
   const [used, setUsed] = useState(fmtNum(lot.current_trays));
   const [made, setMade] = useState("");
   const suggested = perPlug(lists, lot.plant_id ?? undefined, size, lot.method ?? "seed");
@@ -465,9 +487,10 @@ function Transplant({ lot, lots, lists, onClose, onSaved }: {
   const sources = [`${used || 0} × ${lot.current_size} (${lot.lot_code})`, ...extra.filter((x) => x.lot && Number(x.used) > 0)
     .map((x) => `${x.used} × ${extraLot(x.lot)?.current_size} (${extraLot(x.lot)?.lot_code})`)];
   return (
-    <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
+    <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} wide={!!side}>
+      <div className={side ? "tp-dual" : ""}>
       <div onKeyDown={keys}>
-        <p className="muted">Enter moves to the next box, Ctrl+Enter saves.</p>
+        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}, started {short(lot.started_on)}. Enter moves to the next box, Ctrl+Enter saves.</p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">New size<Combo ref={first} value={size} options={sizeOptions} onChange={setSize} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
@@ -516,6 +539,8 @@ function Transplant({ lot, lots, lists, onClose, onSaved }: {
         <label className="field" style={{ marginTop: 12 }}>Notes<input value={notes} onChange={(e) => setNotes(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
         <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save transplant</button></div>
       </div>
+      {side && <div className="tp-side">{side}</div>}
+      </div>
     </Modal>
   );
 }
@@ -532,7 +557,7 @@ const LOG_KINDS: Option[] = [
 function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Lists; lines: OrderLine[]; onClose: () => void; onSaved: (l: Lot) => void }) {
   const first = useRef<ComboHandle>(null);
   const [kind, setKind] = useState("shipped");
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(workDate);
   const [trays, setTrays] = useState("");
   const [loc, setLoc] = useState("");
   const [forLine, setForLine] = useState("");
@@ -674,7 +699,7 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
 }) {
   const first = useRef<ComboHandle>(null);
   const [action, setAction] = useState<string>(start);
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(workDate);
   const [loc, setLoc] = useState("");
   const [status, setStatus] = useState("saleable");
   const [notes, setNotes] = useState("");

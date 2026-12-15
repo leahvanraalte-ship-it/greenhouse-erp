@@ -184,3 +184,16 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 .combine-row { display: flex; gap: 10px; align-items: end; width: 100%; }
 .combine-row .x { border: 0; background: none; color: #a33; cursor: pointer; font-size: 18px; padding: 8px; }
 .hover-count { cursor: help; }
+.workbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 28px; background: #eef4ef; border-bottom: 1px solid var(--line); font-size: 13px; }
+.workbar.back { background: #fff1c9; border-bottom-color: #e8c46a; }
+.workbar .wb-label { font-weight: 700; }
+.workbar .combo input { min-height: 30px; padding: 3px 8px; }
+.workbar .wb-note { color: #7a5200; }
+.workbar .wb-tip { margin-left: auto; font-size: 12px; }
+.workbar.moded .wb-label + .combo input, .workbar.moded > .combo input { font-weight: 700; }
+.tp-dual { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(380px, 1.1fr); gap: 24px; align-items: start; }
+.tp-dual .tp-side { border-left: 1px solid var(--line); padding-left: 20px; max-height: 70vh; overflow: auto; }
+.tp-dual .grid { grid-template-columns: 1fr 1fr; }
+.tp-orders input.tp-cell { width: 80px; text-align: right; min-height: 28px; padding: 2px 6px; }
+.tp-orders tr.mg td { background: #f1f7ee; }
+.tp-find { margin-top: 8px; }
