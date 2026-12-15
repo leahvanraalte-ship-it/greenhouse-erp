@@ -199,7 +199,7 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
           <label className="field" style={{ gridColumn: "span 2" }}>Lot to transplant
             <select value={sourceLot} onChange={(e) => { setSourceLot(e.target.value); const l = lots.find((x) => String(x.id) === e.target.value); if (l) setTrays(String(lotTrays(l))); }}>
               <option value="">Pick a lot</option>
-              {activeLots.slice(0, 300).map((l) => <option key={l.id} value={l.id}>{l.lot_code}: {l.plant}, {fmtNum(lotTrays(l))} × {l.upsize_size ?? l.initial_size}</option>)}
+              {activeLots.slice(0, 300).map((l) => <option key={l.id} value={l.id}>{l.lot_code}: {l.plant}, {fmtNum(lotTrays(l))} × {l.current_size ?? l.upsize_size ?? l.initial_size}</option>)}
             </select>
           </label>
         )}

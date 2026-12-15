@@ -74,8 +74,16 @@ section).
 
 3. It prints how many plants, orders and lots it loaded. Refresh the browser.
 
-Running it again replaces the orders, lots and to-do lists with what's in the spreadsheets,
-so don't run it again after you've started entering lots in the app.
+After the first time, the import won't overwrite the app. While Master Records is still
+being filled in, copy the newer Master Records file into the import folder and run
+
+```
+docker compose exec app npm run import -- /import --new-lots
+```
+
+It adds only the Prop Data rows that aren't in the app yet and leaves everything else
+alone. To wipe the app and start over from the spreadsheets (this loses anything entered
+in the app), add `--replace` instead.
 
 ## Updating to a new version
 

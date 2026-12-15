@@ -94,11 +94,15 @@ const ACTIVE = ["growing", "saleable"];
 type LotIn = {
   plant: string | null; initial_size: string | null; upsize_size: string | null; status: string;
   flats: string | number | null; upsize_flats: string | number | null; trays_remaining: string | number | null;
+  // From the lot's transplant steps and tray log (when the lot came from LOTS_SQL).
+  current_size?: string | null; current_trays?: string | number | null;
   allocations: { label: string; trays: string | number | null; order_line_id: number | null }[];
 };
 
 /** Trays a lot has now: the recorded count if there is one, else what was started (or upsized). */
 export function lotTrays(t: LotIn): number {
+  // Trays at the latest transplant step, less what the tray log says has gone since.
+  if (t.current_trays !== undefined && t.current_trays !== null) return Math.max(0, n(t.current_trays) ?? 0);
   return n(t.trays_remaining) || (t.upsize_size ? n(t.upsize_flats) : null) || n(t.flats) || 0;
 }
 
@@ -110,7 +114,7 @@ export function floorLots(lots: LotIn[], internal: Set<string>): FloorLot[] {
   const out: FloorLot[] = [];
   for (const t of lots) {
     if (!ACTIVE.includes(t.status)) continue;
-    const size = t.upsize_size ?? t.initial_size;
+    const size = t.current_size ?? t.upsize_size ?? t.initial_size;
     const linked = t.allocations.filter((a) => a.order_line_id);
     const loose = t.allocations.filter((a) => !a.order_line_id);
     if (!t.allocations.length) { out.push({ plant: t.plant, size, trays: lotTrays(t), forMillgrove: false }); continue; }

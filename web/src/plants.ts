@@ -19,9 +19,10 @@ export function perPlug(line: Pick<OrderLine, "per_seed" | "per_cutting"> | unde
 
 /** Plants a lot is expected to give (null when the tray size isn't a cell count). */
 export function lotPlants(lot: Lot): number | null {
-  const cells = cellsOf(lot.upsize_size ?? lot.initial_size);
+  // Current size, trays and plants per plug come from the lot's transplant steps and tray log.
+  const cells = cellsOf(lot.current_size ?? lot.upsize_size ?? lot.initial_size);
   if (!cells) return null;
-  return r1(lotTrays(lot) * cells * (num(lot.per_cell) || 1) * (Number(lot.take_pct ?? 100) / 100));
+  return r1(lotTrays(lot) * cells * (num(lot.current_per_cell ?? lot.per_cell) || 1) * (Number(lot.take_pct ?? 100) / 100));
 }
 
 /** Plants used by one allocation (null = the whole lot, set aside with no count). */

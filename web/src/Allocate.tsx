@@ -221,7 +221,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                     {t.needs_check && <div className="checknote">⚠ {t.check_reason ?? "Check this lot"}</div>}
                   </td>
                   <td style={{ textAlign: "right" }}>
-                    {fmtNum(lotTrays(t))} × {t.upsize_size ?? t.initial_size}{num(t.per_cell) && Number(t.per_cell) !== 1 ? `, ${fmtNum(t.per_cell)} per` : ""}
+                    {fmtNum(lotTrays(t))} × {t.current_size ?? t.upsize_size ?? t.initial_size}{num(t.current_per_cell ?? t.per_cell) && Number(t.current_per_cell ?? t.per_cell) !== 1 ? `, ${fmtNum(t.current_per_cell ?? t.per_cell)} per` : ""}
                     <div className="muted">{total === null ? "size?" : `≈ ${fmtInt(total)} plants${Number(t.take_pct) < 100 ? ` (${fmtNum(t.take_pct)}%)` : ""}`}</div>
                   </td>
                   {cols.map((c) => {

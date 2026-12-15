@@ -7,15 +7,22 @@
 //        and "Lead Time Database.xlsm" if it is in the folder.
 // Columns are found by their header text, not their position, so moved
 // columns still import. Nothing in the spreadsheets is changed.
-// Safe to re-run: it empties the tables it fills first.
+// First import: fills an empty app. After that, use
+//   npm run import -- <folder> --new-lots   to add new Master Records rows only
+//   npm run import -- <folder> --replace    to wipe everything and start again
 
 import readExcelFile from "read-excel-file/node";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { pool } from "../../server/src/db.ts";
+import { LOT_BACKFILL_SQL } from "../../server/src/lots.ts";
 
 const dir = process.argv[2];
-if (!dir) throw new Error("Give the folder that holds the spreadsheets.");
+if (!dir || dir.startsWith("--")) throw new Error("Give the folder that holds the spreadsheets.");
+// --new-lots: only add Master Records rows that aren't in the app yet; nothing else changes.
+// --replace:  wipe everything and import again (needed once the app has data).
+const NEW_LOTS = process.argv.includes("--new-lots");
+const REPLACE = process.argv.includes("--replace");
 const file = (name: string) => {
   const p = join(dir, name);
   if (!existsSync(p)) throw new Error(`Missing file: ${p}`);
@@ -83,14 +90,46 @@ const unmatched = new Map<string, number>();
 const client = await pool.connect();
 try {
   await client.query("BEGIN");
+  let plantId = new Map<string, number>(); // key(alias or name) -> id
+  let findPlant: (raw: string | null) => number | null;
+  let findSupplier: (raw: string | null) => { id: number | null; month: string | null };
+
+  if (NEW_LOTS) {
+    // Names and suppliers come from the app, so nothing already entered is touched.
+    for (const r of (await client.query("SELECT id, name AS n FROM plants UNION ALL SELECT plant_id, alias FROM plant_aliases")).rows) plantId.set(key(r.n), r.id);
+    findPlant = (raw) => {
+      if (!raw) return null;
+      const id = plantId.get(key(raw)) ?? null;
+      if (!id) unmatched.set(raw.trim(), (unmatched.get(raw.trim()) ?? 0) + 1);
+      return id;
+    };
+    const supplierId = new Map<string, number>();
+    for (const r of (await client.query("SELECT id, code FROM suppliers")).rows) supplierId.set(key(r.code), r.id);
+    if (existsSync(join(dir, "Master lists v2.xlsx"))) {
+      const ml = await openBook(join(dir, "Master lists v2.xlsx"));
+      for (const r of rowsOf(sheet(ml, "Suppliers"))) {
+        const id = supplierId.get(key(text(r["Code"]) ?? ""));
+        if (id) for (const old of (text(r["Names found in old files"]) ?? "").split(";")) if (old.trim()) supplierId.set(key(old.replace(MONTH_RE, "")), id);
+      }
+    }
+    findSupplier = (raw) => {
+      if (!raw) return { id: null, month: null };
+      const m = raw.trim().match(MONTH_RE);
+      return { id: supplierId.get(key(raw.replace(MONTH_RE, ""))) ?? null, month: m ? seasonMonth(m[1]) : null };
+    };
+  } else {
+  const { rows: [had] } = await client.query("SELECT (SELECT COUNT(*) FROM lots) + (SELECT COUNT(*) FROM order_lines) AS n");
+  if (Number(had.n) > 0 && !REPLACE) {
+    throw new Error("The app already has orders and lots. To add only new Master Records rows, run the import again with --new-lots. " +
+      "To wipe everything (including work done in the app) and import from scratch, add --replace.");
+  }
   await client.query(
-    "TRUNCATE change_log, tasks, allocations, lots, order_lines, shipments, plant_methods, plant_sizes, plant_aliases, plants, customers, suppliers, locations RESTART IDENTITY CASCADE",
+    "TRUNCATE change_log, tasks, allocations, lot_events, lot_steps, lots, order_lines, shipments, plant_methods, plant_sizes, plant_aliases, plants, customers, suppliers, locations RESTART IDENTITY CASCADE",
   );
 
   // ----- master lists -----
   const ml = await openBook(file("Master lists v2.xlsx"));
 
-  const plantId = new Map<string, number>(); // key(alias or name) -> id
   for (const r of rowsOf(sheet(ml, "Plants"))) {
     const name = text(r["Plant name"])!;
     const { rows } = await client.query(
@@ -106,7 +145,7 @@ try {
     plantId.set(key(alias), id);
     await client.query("INSERT INTO plant_aliases (alias, plant_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [alias, id]);
   }
-  const findPlant = (raw: string | null) => {
+  findPlant = (raw: string | null) => {
     if (!raw) return null;
     const id = plantId.get(key(raw)) ?? null;
     if (!id) unmatched.set(raw.trim(), (unmatched.get(raw.trim()) ?? 0) + 1);
@@ -132,7 +171,7 @@ try {
     for (const old of (text(r["Names found in old files"]) ?? "").split(";")) if (old.trim()) supplierId.set(key(old.replace(MONTH_RE, "")), rows[0].id);
   }
   /** "Darwin January" -> supplier Darwin + arrival month. */
-  const findSupplier = (raw: string | null) => {
+  findSupplier = (raw: string | null) => {
     if (!raw) return { id: null, month: null };
     const m = raw.trim().match(MONTH_RE);
     return { id: supplierId.get(key(raw.replace(MONTH_RE, ""))) ?? null, month: m ? seasonMonth(m[1]) : null };
@@ -227,34 +266,55 @@ try {
   }
   report.push(`Millgrove: ${mgLines} internal order lines.`);
 
+  } // end of the full import (master lists and orders)
+
   // ----- lots (Master Records, Prop Data) -----
+  // Each row is tagged with where it came from (lots.source_ref), so a row is only ever
+  // added once. A row that moved (rows inserted or sorted in Master Records) is also
+  // recognised by plant, start date, size and trays, so it isn't added twice either.
   const mr = await openBook(file("2026-27 Plug Program Master Records .xlsm"));
-  let lotNo = 0, toCheck = 0;
+  const { rows: [last] } = await client.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'");
+  let lotNo = Number(last.n), added = 0, skipped = 0, toCheck = 0;
+  const seen = new Set((await client.query(
+    "SELECT lower(plant_name_raw) || '|' || started_on || '|' || COALESCE(initial_size, '') || '|' || COALESCE(flats::text, '') AS k FROM lots",
+  )).rows.map((r) => r.k as string));
   for (const r of rowsOf(sheet(mr, "Prop Data"))) {
     const variety = text(r["Plant Name"]);
     if (!variety || !date(r["Date Started"])) continue;
-    lotNo++;
+    const sourceRef = `Master Records 2026-27 / Prop Data row ${r._row}`;
+    const flatsN = num(r["# of Flats"]);
+    const sameKey = `${variety.toLowerCase()}|${date(r["Date Started"])}|${text(r["Initial Plug Size"]) ?? ""}|${flatsN === null ? "" : Number(flatsN).toFixed(2)}`;
+    if (NEW_LOTS && seen.has(sameKey)) { skipped++; continue; }
+    seen.add(sameKey);
     const method = (text(r["Propagation Method"]) ?? "").toLowerCase();
     const sup = findSupplier(text(r["Source"]));
     const saleable = date(r["Saleable Date"]);
     const remaining = num(r["# Trays Remaining"]);
     const needsCheck = !!saleable && (remaining === null || remaining === 0);
-    if (needsCheck) toCheck++;
-    await client.query(
+    const ins = await client.query(
       `INSERT INTO lots (lot_code, plant_id, plant_name_raw, started_on, method, supplier_id, supplier_month, seed_received, initial_size, flats, per_cell,
-                         upsize_on, upsize_size, upsize_flats, saleable_on, trays_remaining, status, needs_check, notes, check_reason, intended_customer)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
-      [`L-${String(lotNo).padStart(4, "0")}`, findPlant(variety), variety, date(r["Date Started"]),
+                         upsize_on, upsize_size, upsize_flats, saleable_on, trays_remaining, status, needs_check, notes, check_reason, intended_customer,
+                         source_ref, start_per_cell, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$11,'import')
+       ON CONFLICT (source_ref) DO NOTHING RETURNING id`,
+      [`L-${String(lotNo + 1).padStart(4, "0")}`, findPlant(variety), variety, date(r["Date Started"]),
         ["seed", "cuttings", "split"].includes(method) ? method : null, sup.id, sup.month, text(r["Seed Received (mmm-yyyy)"]),
         text(r["Initial Plug Size"]), num(r["# of Flats"]), num(r["#/Cell"]), date(r["Upsize date (yyyy-mm-dd)"]),
         text(r["Upsize Plug Size"]), num(r["#Flats Upsized"]), saleable, remaining, saleable ? "saleable" : "growing", needsCheck, text(r["Notes"]),
         needsCheck ? "Ready to sell in Master Records, but trays left is 0 there: still on the floor, or all gone?" : null,
-        text(r["Intended customer(s)"])],
+        text(r["Intended customer(s)"]), sourceRef],
     );
+    if (ins.rowCount === 0) { skipped++; continue; }
+    lotNo++; added++;
+    if (needsCheck) toCheck++;
     // "Intended customer(s)" is kept as a note only: allocations are decided by people
     // in the app (Allocate screen), earliest orders first.
   }
-  report.push(`Lots: ${lotNo} lots, none allotted yet (Master Records' intended customer is kept as a note). ${toCheck} lots are ready to sell but show 0 trays left, so they're flagged to confirm whether they're gone.`);
+  // Transplants and trays used up become steps and tray-log lines, like lots entered in the app.
+  await client.query(LOT_BACKFILL_SQL);
+  report.push(NEW_LOTS
+    ? `Lots: ${added} new lots added from Master Records; ${skipped} rows were already in the app and were left alone.${toCheck ? ` ${toCheck} of the new lots are ready to sell but show 0 trays left (flagged to check).` : ""}`
+    : `Lots: ${added} lots, none allotted yet (Master Records' intended customer is kept as a note). ${toCheck} lots are ready to sell but show 0 trays left, so they're flagged to confirm whether they're gone.`);
 
   // ----- lead time history (optional file) -----
   // Leah's Lead Time Database.xlsm: HistoricalData rows become lead_time_records.
@@ -267,7 +327,9 @@ try {
     return null;
   };
   const ltPath = join(dir, "Lead Time Database.xlsm");
-  if (existsSync(ltPath)) {
+  if (NEW_LOTS) {
+    // Plants weren't changed, so the lead time history stays as it is.
+  } else if (existsSync(ltPath)) {
     const lt = await openBook(ltPath);
     let added = 0, noPlant = 0;
     for (const r of rowsOf(sheet(lt, "HistoricalData"))) {

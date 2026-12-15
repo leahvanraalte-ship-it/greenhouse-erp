@@ -68,8 +68,16 @@ spreadsheets are only read, never changed.
 5. It prints how many plants, orders and lots it loaded. Refresh the app in
    your browser.
 
-Running it again replaces the orders, lots and to-do lists in the app with what is in the
-spreadsheets, so only do it again before people start entering lots in the app.
+After the first time, the import won't overwrite the app. While Master Records is still
+being filled in, copy the newer Master Records file into the import folder and run
+
+```
+npm run import -- /import --new-lots
+```
+
+It adds only the Prop Data rows that aren't in the app yet and leaves everything else
+alone. To wipe the app and start over from the spreadsheets (this loses anything entered
+in the app), add `--replace` instead.
 
 ## 6. Off-site backups
 
