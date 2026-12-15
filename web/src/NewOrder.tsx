@@ -2,7 +2,8 @@
 // customer, ship date, then spreadsheet-style lines (plant, size, plugs, prop, notes).
 // Lines go onto the customer's existing order for that date if there is one.
 import { useMemo, useRef, useState } from "react";
-import { api, fmtDate, fmtNum, type Lists, type OrderLine } from "./api.ts";
+import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { lookAlikes, plantNameProblem } from "./similar.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { Modal } from "./parts.tsx";
 
@@ -35,8 +36,11 @@ export function parseQty(text: string, size: string): number | null {
   return Number.isInteger(n) ? n : null;
 }
 
-export function NewOrder({ lists, lines, start, onClose, onSaved }: {
-  lists: Lists; lines: OrderLine[]; start?: { customer_id: number; target_date: string } | null;
+type Adding = { kind: "plant" | "customer"; text: string; rowKey?: number };
+const METHOD_PROP: Record<string, string> = { seed: "s", cuttings: "c", split: "sp" };
+
+export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSaved }: {
+  lists: Lists; lines: OrderLine[]; lots: Lot[]; reloadLists: () => Promise<unknown>; start?: { customer_id: number; target_date: string } | null;
   onClose: () => void; onSaved: (msg: string) => void;
 }) {
   const [customer, setCustomer] = useState(start ? String(start.customer_id) : "");
@@ -46,12 +50,18 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
   const [rows, setRows] = useState<Row[]>([blankRow()]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState<Adding | null>(null);
   const custRef = useRef<ComboHandle>(null);
   const dateRef = useRef<HTMLDivElement>(null);
   const plantRefs = useRef(new Map<number, ComboHandle>());
 
-  const customers = useMemo<Option[]>(() => lists.customers.filter((c) => c.kind !== "marker").map((c) => ({ value: String(c.id), label: c.name })), [lists]);
-  const plants = useMemo<Option[]>(() => lists.plants.map((p) => ({ value: String(p.id), label: p.name })), [lists]);
+  const customers = useMemo<Option[]>(() => lists.customers.filter((c) => c.kind !== "marker").map((c) => ({ value: String(c.id), label: c.name, hint: c.needs_review ? "new, to check" : undefined })), [lists]);
+  const aliasesOf = useMemo(() => {
+    const m = new Map<number, string[]>();
+    for (const a of lists.plantAliases ?? []) m.set(a.plant_id, [...(m.get(a.plant_id) ?? []), a.alias]);
+    return m;
+  }, [lists]);
+  const plants = useMemo<Option[]>(() => lists.plants.map((p) => ({ value: String(p.id), label: p.name, keys: (aliasesOf.get(p.id) ?? []).join(" "), hint: p.needs_review ? "new, to check" : undefined })), [lists, aliasesOf]);
   const sizesBy = useMemo(() => {
     const m = new Map<number, Map<string, Lists["plantSizes"][number]>>();
     for (const s of lists.plantSizes) { if (!m.has(s.plant_id)) m.set(s.plant_id, new Map()); m.get(s.plant_id)!.set(s.size, s); }
@@ -75,20 +85,29 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
     const all = [...new Set([...own, ...SIZES])];
     return all.map((s) => ({ value: s, label: s, hint: own.includes(s) ? "in Plant List" : undefined }));
   };
-  /** Prop for a plant and size: Plant List first, then the last order for it. */
+  /** Prop for a plant and size: Plant List first, then past orders, then how its lots were started. */
   function propFor(plantId: number, size: string): string {
     const ps = sizesBy.get(plantId)?.get(size);
     if (ps?.prop) return ps.prop.toLowerCase();
-    const prev = [...lines].reverse().find((l) => l.plant_id === plantId && l.size === size && l.prop_method);
-    return prev?.prop_method ?? "";
+    const past = [...lines].reverse();
+    const prev = past.find((l) => l.plant_id === plantId && l.size === size && l.prop_method) ?? past.find((l) => l.plant_id === plantId && l.prop_method);
+    if (prev?.prop_method) return prev.prop_method;
+    const other = [...(sizesBy.get(plantId)?.values() ?? [])].find((x) => x.prop);
+    if (other?.prop) return other.prop.toLowerCase();
+    const lot = [...lots].filter((t) => t.plant_id === plantId && t.method).sort((a, b) => (b.started_on ?? "").localeCompare(a.started_on ?? ""))[0];
+    return lot?.method ? METHOD_PROP[lot.method] ?? "" : "";
   }
-  function perPlug(plantId: number, size: string, prop: string): string {
-    const ps = sizesBy.get(plantId)?.get(size);
-    if (!ps) return "";
-    if (prop === "sp") return "1";
+  /** #/ per plug: this size in the Plant List, else another size of the plant, else what its lots were started at. */
+  function perPlug(plantId: number, size: string, prop: string): { v: string; from?: string } {
+    if (prop === "sp") return { v: "1" };
     // Some Plant List rows keep the number in the other column, so fall back to it.
-    const v = prop === "c" ? ps.per_cutting ?? ps.per_seed : ps.per_seed ?? ps.per_cutting;
-    return v === null || v === undefined ? "" : fmtNum(v);
+    const pick = (ps: Lists["plantSizes"][number] | undefined) => (ps ? (prop === "c" ? ps.per_cutting ?? ps.per_seed : ps.per_seed ?? ps.per_cutting) : null);
+    const own = pick(sizesBy.get(plantId)?.get(size));
+    if (own !== null && own !== undefined) return { v: fmtNum(own) };
+    for (const [sz, ps] of sizesBy.get(plantId) ?? []) { const x = pick(ps); if (x !== null && x !== undefined) return { v: fmtNum(x), from: `Plant List, ${sz}` }; }
+    const lot = [...lots].filter((t) => t.plant_id === plantId && Number(t.start_per_cell ?? t.per_cell) > 0).sort((a, b) => (b.started_on ?? "").localeCompare(a.started_on ?? ""))[0];
+    if (lot) return { v: fmtNum(lot.start_per_cell ?? lot.per_cell), from: `started at this in ${lot.lot_code}` };
+    return { v: "" };
   }
   const dupOf = (r: Row) => {
     if (!r.plant || !date) return null;
@@ -155,6 +174,7 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
         <div className="grid" style={{ gridTemplateColumns: "2fr 1.2fr 1.2fr 2fr" }}>
           <label className="field">Customer
             <Combo ref={custRef} value={customer} options={customers} onChange={setCustomer} ariaLabel="Customer" placeholder="Start typing"
+              onCreate={(text) => setAdding({ kind: "customer", text })} createLabel="new customer"
               onEnter={() => dateRef.current?.querySelector("input")?.focus()} />
           </label>
           <label className="field">Ship date
@@ -176,6 +196,15 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
               </button>
             ))}
           </div>
+        )}
+        {adding && (
+          <AddNew lists={lists} adding={adding} aliasesOf={aliasesOf} onCancel={() => setAdding(null)}
+            onPicked={async (id, isNew) => {
+              if (isNew) await reloadLists();
+              if (adding.kind === "customer") { setCustomer(String(id)); setTimeout(() => dateRef.current?.querySelector("input")?.focus(), 0); }
+              else if (adding.rowKey) { update(adding.rowKey, { plant: String(id) }); setTimeout(() => plantRefs.current.get(adding.rowKey!)?.focus(), 0); }
+              setAdding(null);
+            }} />
         )}
         {joining && <div className="banner info">These lines will be added to {cust?.name}'s {fmtDate(date)} order, which has {joining.lines.length} lines already.</div>}
 
@@ -200,7 +229,8 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
                     <td className="muted">{i + 1}</td>
                     <td>
                       <Combo ref={(h) => { if (h) plantRefs.current.set(r.key, h); else plantRefs.current.delete(r.key); }} value={r.plant} options={plants}
-                        onChange={(v) => update(r.key, { plant: v })} ariaLabel={`Plant, line ${i + 1}`} placeholder="Start typing a plant" />
+                        onChange={(v) => update(r.key, { plant: v })} ariaLabel={`Plant, line ${i + 1}`} placeholder="Start typing a plant"
+                        onCreate={(text) => setAdding({ kind: "plant", text, rowKey: r.key })} createLabel="new plant" />
                       {dup && <div className="dupnote">Already on this order: {dup.qty_plugs.toLocaleString("en-US")} plugs</div>}
                     </td>
                     <td><Combo value={r.size} options={sizeOptions(pid)} onChange={(v) => update(r.key, { size: v })} ariaLabel={`Size, line ${i + 1}`} width={90} /></td>
@@ -210,7 +240,7 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
                       {q !== null && /t/i.test(r.qty) && <div className="muted" style={{ fontSize: 11 }}>{q.toLocaleString("en-US")} plugs</div>}
                     </td>
                     <td><Combo value={r.prop} options={PROPS} onChange={(v) => update(r.key, { prop: v })} ariaLabel={`Prop, line ${i + 1}`} width={70} /></td>
-                    <td className="num muted">{pid ? perPlug(pid, r.size, r.prop) : ""}</td>
+                    <td className="num muted">{pid ? (() => { const x = perPlug(pid, r.size, r.prop); return x.from ? <i title={`From past records: ${x.from}`}>{x.v}*</i> : x.v; })() : ""}</td>
                     <td>
                       <input data-last="1" value={r.notes} onChange={(e) => update(r.key, { notes: e.target.value })} aria-label={`Notes, line ${i + 1}`} style={{ width: "100%" }}
                         onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); addRowAfter(r.key); } }} />
@@ -233,5 +263,58 @@ export function NewOrder({ lists, lines, start, onClose, onSaved }: {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Adds a plant or customer on the spot, after showing look-alike names that may be the same one misspelled. */
+function AddNew({ lists, adding, aliasesOf, onCancel, onPicked }: {
+  lists: Lists; adding: Adding; aliasesOf: Map<number, string[]>; onCancel: () => void; onPicked: (id: number, isNew: boolean) => void;
+}) {
+  const plant = adding.kind === "plant";
+  const [name, setName] = useState(adding.text);
+  const [native, setNative] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const alikes = useMemo(() => plant
+    ? lookAlikes(name, lists.plants, (p) => [p.name, ...(aliasesOf.get(p.id) ?? [])]).map((x) => ({ id: x.item.id, name: x.item.name, via: x.matched !== x.item.name ? x.matched : "", score: x.score }))
+    : lookAlikes(name, lists.customers, (c) => [c.name], 0.7).map((x) => ({ id: x.item.id, name: x.item.name, via: "", score: x.score })), [name, plant, lists, aliasesOf]);
+  const problem = plant ? plantNameProblem(name) : null;
+  const first = useRef<HTMLInputElement>(null);
+  async function add() {
+    setBusy(true); setError("");
+    try {
+      const row = plant ? await api.addPlant({ name, is_native: native }) : await api.addCustomer({ name });
+      onPicked(row.id, true);
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  }
+  return (
+    <div className="addnew" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }}>
+      <b>Add a new {plant ? "plant" : "customer"}</b>
+      {error && <div className="banner err">{error}</div>}
+      <div className="bar" style={{ marginTop: 6 }}>
+        <label style={{ flex: 1 }}>Name<input ref={first} autoFocus value={name} onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); if (!alikes.length || window.confirm(`Add "${name}" even though it looks like ${alikes[0].name}?`)) add(); } }} /></label>
+        {plant && <label className="check"><input type="checkbox" checked={native} onChange={(e) => setNative(e.target.checked)} /> Native</label>}
+      </div>
+      {problem && <div className="muted" style={{ color: "#6b5000" }}>⚠ {problem}</div>}
+      {alikes.length > 0 ? (
+        <div style={{ marginTop: 6 }}>
+          <span className="chip warn">Looks like {alikes.length === 1 ? "this one" : "one of these"}. Is it a misspelling?</span>
+          <div style={{ marginTop: 4 }}>
+            {alikes.map((a) => (
+              <button key={a.id} className="btn small" style={{ margin: "0 6px 4px 0" }} onClick={() => onPicked(a.id, false)}>
+                Use {a.name}{a.via ? ` (old spelling: ${a.via})` : ""}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : <div className="muted" style={{ marginTop: 4 }}>No similar {plant ? "plants" : "customers"} found.</div>}
+      <div className="row-end" style={{ marginTop: 6 }}>
+        <button className="btn" onClick={onCancel}>Cancel (Esc)</button>
+        <button className="btn primary" disabled={busy || name.trim().length < 2} onClick={add}>Add {plant ? "plant" : "customer"}{alikes.length ? " anyway" : ""}</button>
+      </div>
+      <div className="muted" style={{ fontSize: 12 }}>It's added right away and marked "new, to check" so someone can confirm the spelling{plant ? " and fill in its Plant List sizes" : ""} later.</div>
+    </div>
   );
 }

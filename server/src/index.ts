@@ -53,11 +53,12 @@ registerPresenceRoutes(app);
 
 app.get("/api/lists", async () => ({
   users: await query("SELECT name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
-  plants: await query("SELECT id, name, is_native, category, take_seed_pct, take_cutting_pct FROM plants WHERE active ORDER BY name"),
+  plants: await query("SELECT id, name, is_native, category, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
+  plantAliases: await query("SELECT alias, plant_id FROM plant_aliases"),
   plantSizes: await query("SELECT plant_id, size, prop, per_seed, per_cutting FROM plant_sizes"),
   plantMethods: await query("SELECT id, plant_id, kind, tray_size, seeds_per_cell FROM plant_methods ORDER BY tray_size, seeds_per_cell"),
   settings: Object.fromEntries((await query("SELECT key, value FROM app_settings")).map((r) => [r.key, r.value])),
-  customers: await query("SELECT id, name, kind FROM customers WHERE active ORDER BY kind <> 'customer', name"),
+  customers: await query("SELECT id, name, kind, needs_review FROM customers WHERE active ORDER BY kind <> 'customer', name"),
   suppliers: await query("SELECT id, code, full_name FROM suppliers WHERE active ORDER BY code"),
   locations: await query("SELECT id, code, kind, holds_plugs FROM locations WHERE active ORDER BY holds_plugs DESC, id"),
 }));

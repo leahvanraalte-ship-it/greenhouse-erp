@@ -15,6 +15,9 @@ type Props = {
   disabled?: boolean;
   ariaLabel?: string;
   className?: string;
+  /** Optional: offers "+ Add …" for a typed name that isn't in the list. */
+  onCreate?: (text: string) => void;
+  createLabel?: string;
 };
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -43,7 +46,7 @@ export function rank(options: Option[], q: string): Option[] {
 export type ComboHandle = { focus: () => void };
 
 export const Combo = forwardRef<ComboHandle, Props>(function Combo(
-  { value, options, onChange, onEnter, placeholder, width, disabled, ariaLabel, className }, ref,
+  { value, options, onChange, onEnter, placeholder, width, disabled, ariaLabel, className, onCreate, createLabel = "new" }, ref,
 ) {
   const input = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -58,6 +61,10 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
   useEffect(() => { if (!typing) setText(selected?.label ?? ""); }, [value, selected?.label]);
 
   const matches = useMemo(() => (typing ? rank(options, text) : options).slice(0, 200), [options, text, typing]);
+  // "+ Add" sits after the matches when the typed text isn't an exact name.
+  const canCreate = !!onCreate && typing && text.trim().length > 1 && !options.some((o) => norm(o.label) === norm(text.trim()));
+  const last = matches.length - 1 + (canCreate ? 1 : 0);
+  function create() { const t = text.trim(); setTyping(false); setOpen(false); setText(selected?.label ?? ""); onCreate?.(t); }
   useEffect(() => { listRef.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" }); }, [hi, open]);
 
   function pick(o: Option | undefined) {
@@ -74,7 +81,7 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) { setOpen(true); setHi(Math.max(0, matches.findIndex((o) => o.value === value))); return; }
-      setHi((h) => Math.min(Math.max(h + (e.key === "ArrowDown" ? 1 : -1), 0), matches.length - 1));
+      setHi((h) => Math.min(Math.max(h + (e.key === "ArrowDown" ? 1 : -1), 0), last));
       return;
     }
     if (e.key === "Escape" && (open || typing)) {
@@ -82,6 +89,7 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
       return;
     }
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+      if (canCreate && (hi === matches.length || matches.length === 0)) { e.preventDefault(); create(); return; }
       if (open || typing) { e.preventDefault(); pick(matches[hi]); onEnter?.(); return; }
       if (onEnter) { e.preventDefault(); onEnter(); }
       return;
@@ -101,6 +109,12 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
     pick(exact);
   }
 
+  const addOpt = (
+    <div role="option" aria-selected={hi === matches.length || matches.length === 0} className={`combo-opt combo-add ${hi === matches.length || matches.length === 0 ? "on" : ""}`}
+      onMouseDown={(e) => { e.preventDefault(); create(); }} onMouseEnter={() => setHi(matches.length)}>
+      + Add “{text.trim()}” as a {createLabel}…
+    </div>
+  );
   let lastGroup: string | undefined;
   return (
     <div className={`combo ${className ?? ""}`} style={{ width }}>
@@ -138,9 +152,11 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
               </div>
             );
           })}
+          {canCreate && addOpt}
         </div>
       )}
-      {open && typing && matches.length === 0 && <div className="combo-list"><div className="combo-opt muted">No match. Esc to undo.</div></div>}
+      {open && canCreate && matches.length === 0 && <div className="combo-list">{addOpt}</div>}
+      {open && typing && matches.length === 0 && !canCreate && <div className="combo-list"><div className="combo-opt muted">No match. Esc to undo.</div></div>}
     </div>
   );
 });

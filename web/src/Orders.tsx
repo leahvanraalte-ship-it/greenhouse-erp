@@ -21,7 +21,7 @@ function coverage(l: OrderLine) {
 
 const DATE_KINDS: Record<string, string> = { fixed: "Fixed date", window: "Window", "after frost": "After last frost", "not set": "Date type not set" };
 
-export function Orders({ lists }: { lists: Lists }) {
+export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () => Promise<unknown> }) {
   const [lines, setLines] = useState<OrderLine[] | null>(null);
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
@@ -222,7 +222,7 @@ export function Orders({ lists }: { lists: Lists }) {
       {editShip && <EditShipment line={lines?.find((x) => x.id === editShip.id) ?? editShip} onClose={() => setEditShip(null)} onSaved={() => { setEditShip(null); load(); }} />}
       {shipping !== null && <ShipOrder lines={(lines ?? []).filter((l) => l.shipment_id === shipping)} lots={lots}
         onClose={() => setShipping(null)} onSaved={(msg) => { setShipping(null); setFlash(msg); load(); refreshNow(); }} />}
-      {entering !== false && <NewOrder lists={lists} lines={lines ?? []} start={entering} onClose={() => setEntering(false)}
+      {entering !== false && <NewOrder lists={lists} lines={lines ?? []} lots={lots} reloadLists={reloadLists} start={entering} onClose={() => setEntering(false)}
         onSaved={(msg) => { setFlash(msg); load(); refreshNow(); }} />}
       {hist && <History entity="order_line" id={hist.id} title={`${hist.customer}, ${hist.plant}`} onClose={() => setHist(null)} />}
     </>

@@ -2,11 +2,12 @@
 
 export type Lists = {
   users: { name: string; role: string; pesticide_licence: boolean }[];
-  plants: { id: number; name: string; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null }[];
+  plants: { id: number; name: string; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null; needs_review?: boolean }[];
+  plantAliases: { alias: string; plant_id: number }[];
   plantSizes: { plant_id: number; size: string; prop: string | null; per_seed: string | null; per_cutting: string | null }[];
   plantMethods: { id: number; plant_id: number; kind: string; tray_size: string; seeds_per_cell: string }[];
   settings: Record<string, string>;
-  customers: { id: number; name: string; kind: "customer" | "internal" | "marker" }[];
+  customers: { id: number; name: string; kind: "customer" | "internal" | "marker"; needs_review?: boolean }[];
   suppliers: { id: number; code: string; full_name: string }[];
   locations: { id: number; code: string; kind: string; holds_plugs: boolean }[];
 };
@@ -120,6 +121,8 @@ export const api = {
   updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),
   taskDone: (id: number, body: object) => call<Lot>("POST", `/api/tasks/${id}/done`, body),
   startBy: () => call<Record<number, LineStartBy[]>>("GET", "/api/start-by"),
+  addPlant: (body: { name: string; is_native?: boolean }) => call<{ id: number; name: string }>("POST", "/api/plants", body),
+  addCustomer: (body: { name: string }) => call<{ id: number; name: string }>("POST", "/api/customers", body),
   createOrder: (body: object) => call<{ shipment_id: number; new_shipment: boolean; line_ids: number[] }>("POST", "/api/orders", body),
   transplantLead: () => call<TransplantLead>("GET", "/api/transplant-lead"),
   leadLookup: (q: { plant: string; method: string; size: string; need_by?: string; month?: number }) =>

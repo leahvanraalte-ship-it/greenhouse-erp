@@ -20,6 +20,37 @@ export type OrderBody = {
 };
 
 export function registerOrderEntryRoutes(app: FastifyInstance, h: Helpers) {
+  /** A plant added while entering an order; flagged so the spelling gets checked later. */
+  app.post<{ Body: { name: string; is_native?: boolean } }>("/api/plants", async (req) => {
+    const by = h.who(req);
+    const name = (req.body.name ?? "").trim().replace(/\s+/g, " ").replace(/\s*-\s+/, "- ");
+    if (name.length < 3) throw bad("Type the plant's name.");
+    return h.inTransaction(async (db) => {
+      const [dup] = (await db.query(
+        "SELECT p.id, p.name FROM plants p WHERE lower(p.name) = lower($1) UNION SELECT a.plant_id, p.name FROM plant_aliases a JOIN plants p ON p.id = a.plant_id WHERE lower(a.alias) = lower($1)", [name])).rows;
+      if (dup) throw Object.assign(new Error(`${dup.name} is already in the plant list.`), { statusCode: 409, plant_id: dup.id });
+      const [row] = (await db.query(
+        "INSERT INTO plants (name, genus, is_native, needs_review, added_by) VALUES ($1, $2, $3, true, $4) RETURNING id, name",
+        [name, name.split(/[\s-]/)[0], !!req.body.is_native, by])).rows;
+      await h.logChange(db, by, "plant", row.id, null, null, null, "Added while entering an order");
+      return row;
+    });
+  });
+
+  /** A customer added while entering an order; flagged for a check like plants. */
+  app.post<{ Body: { name: string } }>("/api/customers", async (req) => {
+    const by = h.who(req);
+    const name = (req.body.name ?? "").trim().replace(/\s+/g, " ");
+    if (name.length < 2) throw bad("Type the customer's name.");
+    return h.inTransaction(async (db) => {
+      const [dup] = (await db.query("SELECT id, name FROM customers WHERE lower(name) = lower($1)", [name])).rows;
+      if (dup) throw Object.assign(new Error(`${dup.name} is already a customer.`), { statusCode: 409 });
+      const [row] = (await db.query("INSERT INTO customers (name, needs_review, added_by) VALUES ($1, true, $2) RETURNING id, name", [name, by])).rows;
+      await h.logChange(db, by, "customer", row.id, null, null, null, "Added while entering an order");
+      return row;
+    });
+  });
+
   /** Lines already on this customer's orders for these plants, to warn about duplicates. */
   app.get<{ Querystring: { customer_id: string } }>("/api/orders/existing", async (req) => {
     return query(

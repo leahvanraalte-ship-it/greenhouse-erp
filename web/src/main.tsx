@@ -88,7 +88,7 @@ function App() {
       <main>
         {error && <div className="banner err">Can't reach the app server: {error}</div>}
         {!user && <div className="banner info">Pick your name at the top right before making changes, so the history shows who did what.</div>}
-        {ready && !transplanting && tab === "orders" && <Orders key={user} lists={lists} />}
+        {ready && !transplanting && tab === "orders" && <Orders key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && !transplanting && tab === "grid" && <PlugProgram key={user} lists={lists} />}
         {ready && !transplanting && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
         {ready && !transplanting && tab === "allocate" && <Allocate key={`${user}:${allocPlant}`} lists={lists} startPlant={allocPlant} />}
