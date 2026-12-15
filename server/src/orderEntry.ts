@@ -27,7 +27,7 @@ export function registerOrderEntryRoutes(app: FastifyInstance, h: Helpers) {
     if (name.length < 3) throw bad("Type the plant's name.");
     return h.inTransaction(async (db) => {
       const [dup] = (await db.query(
-        "SELECT p.id, p.name FROM plants p WHERE lower(p.name) = lower($1) UNION SELECT a.plant_id, p.name FROM plant_aliases a JOIN plants p ON p.id = a.plant_id WHERE lower(a.alias) = lower($1)", [name])).rows;
+        "SELECT p.id, p.name FROM plants p WHERE lower(p.name) = lower($1) UNION SELECT a.plant_id, p.name FROM plant_aliases a JOIN plants p ON p.id = a.plant_id WHERE lower(a.alias) = lower($1) AND a.active", [name])).rows;
       if (dup) throw Object.assign(new Error(`${dup.name} is already in the plant list.`), { statusCode: 409, plant_id: dup.id });
       const [row] = (await db.query(
         "INSERT INTO plants (name, genus, is_native, needs_review, added_by) VALUES ($1, $2, $3, true, $4) RETURNING id, name",
