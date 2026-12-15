@@ -82,7 +82,20 @@ export type LineStartBy = { method: string; lastStart: string | null; working: n
 
 const slim = (r: LeadResult) => ({ ...r, contributors: [] });
 
+/** Days before shipping to transplant into each size: median of past lots (transplant date to
+ *  saleable date), once at least 5 lots of that size have both dates; otherwise 6 weeks. */
+export const TRANSPLANT_DEFAULT_DAYS = 42;
+
 export function registerLeadTimeRoutes(app: FastifyInstance, who: (req: FastifyRequest) => string) {
+  app.get("/api/transplant-lead", async () => {
+    const rows = await query<{ size: string; n: string; days: string }>(
+      `SELECT upsize_size AS size, COUNT(*) AS n, percentile_cont(0.5) WITHIN GROUP (ORDER BY saleable_on - upsize_on) AS days
+       FROM lots WHERE upsize_on IS NOT NULL AND saleable_on > upsize_on AND upsize_size IS NOT NULL GROUP BY upsize_size`);
+    const out: Record<string, { days: number; n: number; fromHistory: boolean }> = {};
+    for (const r of rows) if (Number(r.n) >= 5) out[r.size] = { days: Math.round(Number(r.days)), n: Number(r.n), fromHistory: true };
+    return { bySize: out, defaultDays: TRANSPLANT_DEFAULT_DAYS };
+  });
+
   /** Start-by date for every open order line, per method its prop code allows. */
   app.get("/api/start-by", async () => {
     const [recs, s, lines] = await Promise.all([

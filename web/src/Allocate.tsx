@@ -9,6 +9,7 @@ import { lotTrays, shortDate } from "../../shared/plugProgram.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh } from "./refresh.ts";
 import { OthersHere } from "./presence.tsx";
+import { lotSize, needsMoveUp } from "./Transplants.tsx";
 import { allocPlants, cellsOf, fmtInt, lotPlants, perPlug, plantsPerTray, plugsFromPlants, r1, sparePlants, stillNeeds, traysOf, unshipped } from "./plants.ts";
 
 const ACTIVE = ["growing", "saleable"];
@@ -248,6 +249,9 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                         <input defaultValue={v} key={v} inputMode="numeric" aria-label={`${c.kind === "line" ? "Plugs" : "Trays"} of ${t.lot_code} for ${c.title} ${c.sub}`}
                           onBlur={(e) => setCell(t, c, e.target.value, v)}
                           onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+                        {v && c.kind === "line" && needsMoveUp(lotSize(t), c.line.size) && (
+                          <div className="swap" title={`${t.lot_code} is in ${lotSize(t)}s; it needs transplanting to ${c.line.size}s for this order. It's on To do > Transplanting.`}>{lotSize(t)} → {c.line.size}</div>
+                        )}
                       </td>
                     );
                   })}

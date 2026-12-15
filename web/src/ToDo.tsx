@@ -9,6 +9,7 @@ import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
 import { StartSummary, kindsForProp, takePct, weekOf } from "./StartSummary.tsx";
 import { cellsOf, fmtInt, perPlug, plugsFromPlants, stillNeeds } from "./plants.ts";
+import { NeedsTransplanting } from "./Transplants.tsx";
 
 const KINDS: { kind: TaskKind; label: string; verb: string }[] = [
   { kind: "seeding", label: "Seeding", verb: "Seeded" },
@@ -77,6 +78,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
         <StartSummary kind={kind} lists={lists} lines={lines} lots={lots} tasks={tasks} weeks={Number(weeks)} setWeeks={setWeeks}
           allMethods={allMethods} setAllMethods={setAllMethods} onAdded={load} reloadLists={reloadLists} />
       )}
+      {kind === "transplanting" && tasks && <NeedsTransplanting lots={lots} lines={lines} tasks={tasks} onAdded={load} />}
 
       <section className={`card ${printing ? "print-area" : ""}`} style={{ marginTop: 16 }}>
         <div className="bar" style={{ marginBottom: 8 }}>
@@ -132,7 +134,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
       </section>
 
       {editing && <EditTask task={(editing.id && tasks?.find((x) => x.id === editing.id)) || editing} lists={lists} lines={lines} lots={lots} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
-      {finishing && <FinishTask task={tasks?.find((x) => x.id === finishing.id) ?? finishing} lists={lists} lines={lines} onClose={() => setFinishing(null)} onDone={(lot) => { setFinishing(null); load(); if (finishing.kind !== "transplanting") setTag(lot); }} />}
+      {finishing && <FinishTask task={tasks?.find((x) => x.id === finishing.id) ?? finishing} lists={lists} lines={lines} lots={lots} onClose={() => setFinishing(null)} onDone={(lot) => { setFinishing(null); load(); if (finishing.kind !== "transplanting") setTag(lot); }} />}
       {hist && <History entity="task" id={hist.id} title={`${hist.plant} (${hist.kind})`} onClose={() => setHist(null)} />}
       {tag && <LotTag lot={tag} onClose={() => setTag(null)} />}
     </>
@@ -208,7 +210,7 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
         <label className="field">{kind === "transplanting" ? "Up to size" : "Tray size"}
           <select value={size} onChange={(e) => setSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
-        <label className="field">Trays<input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
+        <label className="field">{kind === "transplanting" ? "Trays made" : "Trays"}<input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
         {kind !== "transplanting" && <label className="field">Per cell<input type="number" min={0} step={0.5} value={perCell} onChange={(e) => setPerCell(e.target.value)} placeholder="optional" /></label>}
         {kind === "cuttings" && (
           <>
@@ -246,13 +248,23 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
   );
 }
 
-function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists: Lists; lines: OrderLine[]; onClose: () => void; onDone: (lot: Lot) => void }) {
+function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task; lists: Lists; lines: OrderLine[]; lots: Lot[]; onClose: () => void; onDone: (lot: Lot) => void }) {
   const transplant = task.kind === "transplanting";
   const [date, setDate] = useState(today());
   const [trays, setTrays] = useState(task.trays ? String(Number(task.trays)) : "");
   const [size, setSize] = useState(task.size ?? "72");
   const [perCell, setPerCell] = useState(task.per_cell ? String(Number(task.per_cell)) : "1");
   const [loc, setLoc] = useState("");
+  // Transplanting: how many trays of the lot were used; the rest stays as the old lot.
+  const src = transplant ? lots.find((l) => l.id === task.source_lot_id) : undefined;
+  const srcSize = src ? (src.current_size ?? src.upsize_size ?? src.initial_size) : null;
+  const srcTrays = src ? lotTrays(src) : 0;
+  const guessUsed = () => {
+    const a = cellsOf(srcSize), b = cellsOf(task.size);
+    if (!src || !a || !b || !task.trays) return srcTrays;
+    return Math.min(srcTrays, Math.ceil((Number(task.trays) * b) / a * 4 - 1e-6) / 4);
+  };
+  const [used, setUsed] = useState(() => String(guessUsed()));
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const method = task.kind === "seeding" ? "seed" : "cuttings";
@@ -287,7 +299,7 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
     try {
       const lot = await api.taskDone(task.id, {
         expected_version: task.row_version,
-        done_on: date, trays: Number(trays), size, per_cell: Number(perCell) || null, location_id: loc ? Number(loc) : null, notes: notes || null,
+        done_on: date, trays: Number(trays), trays_used: transplant && src ? Number(used) : undefined, size, per_cell: Number(perCell) || null, location_id: loc ? Number(loc) : null, notes: notes || null,
         fills: transplant ? undefined : open.filter((l) => Number(fills[l.id]) > 0).map((l) => ({ order_line_id: l.id, plugs: Number(fills[l.id]) })),
       });
       onDone(lot);
@@ -300,13 +312,22 @@ function FinishTask({ task, lists, lines, onClose, onDone }: { task: Task; lists
         {transplant ? `This records the upsize on ${task.source_lot}.` : "This creates the lot and gives you its tag to print."} Change the numbers if what you actually did was different.
       </p>
       {error && <div className="banner err">{error}</div>}
+      {transplant && src && Number(used) > srcTrays + 0.001 && <div className="banner err">{src.lot_code} only has {fmtNum(srcTrays)} trays of {srcSize}s.</div>}
+      {transplant && src && Number(used) > 0 && Number(used) < srcTrays - 0.001 && (
+        <p className="muted">The {fmtNum(Number(used))} trays moved up become a new lot, and the orders needing the bigger plugs go with them. The other {fmtNum(srcTrays - Number(used))} trays stay as {src.lot_code} in {srcSize}s.</p>
+      )}
       <div className="grid">
         <label className="field">Date done<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="field">Trays<input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
+        {transplant && src && (
+          <label className="field">Trays of {srcSize}s used <span className="muted">(of {fmtNum(srcTrays)})</span>
+            <input type="number" min={0.25} max={srcTrays} step={0.25} value={used} onChange={(e) => setUsed(e.target.value)} />
+          </label>
+        )}
+        <label className="field">{transplant ? "Trays made" : "Trays"}<input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
         <label className="field">{transplant ? "Up to size" : "Tray size"}
           <select value={size} onChange={(e) => setSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
-        <label className="field">{transplant ? "Plants per plug" : task.kind === "seeding" ? "Seeds per cell" : "Cuttings per cell"}
+        <label className="field">{transplant ? "Per plug (2 = 2 per cell)" : task.kind === "seeding" ? "Seeds per cell" : "Cuttings per cell"}
           <input type="number" min={0.5} step={0.5} value={perCell} onChange={(e) => setPerCell(e.target.value)} />
         </label>
         <label className="field">Location

@@ -276,7 +276,7 @@ app.patch<{ Params: { id: string }; Body: TaskBody }>("/api/tasks/:id", async (r
 
 // Mark a job done: seeding / cuttings / splitting create the lot (linked to the
 // job's order); transplanting records the upsize on the existing lot.
-app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?: string; per_cell?: number | null; location_id?: number | null; notes?: string | null; fills?: { order_line_id: number; plugs: number }[] } }>(
+app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; trays_used?: number | null; size?: string; per_cell?: number | null; location_id?: number | null; notes?: string | null; fills?: { order_line_id: number; plugs: number }[] } }>(
   "/api/tasks/:id/done",
   async (req) => {
     const by = who(req);
@@ -292,9 +292,21 @@ app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; size?
       let lotId: number;
       if (t.kind === "transplanting") {
         // Recorded as a transplant step on the lot (a lot can be transplanted more than once).
+        const [src] = (await db.query("SELECT COALESCE(upsize_size, initial_size) AS size FROM lots WHERE id = $1", [t.source_lot_id])).rows;
+        const used = b.trays_used === null || b.trays_used === undefined ? null : Number(b.trays_used);
         lotId = await addStep(db, { logChange }, by, t.source_lot_id, {
-          done_on: b.done_on, to_size: size, trays: Number(b.trays), per_cell: b.per_cell || null, location_id: b.location_id || null, notes: b.notes || null,
+          done_on: b.done_on, to_size: size, trays: Number(b.trays), trays_used: used, split: used !== null,
+          per_cell: b.per_cell || null, location_id: b.location_id || null, notes: b.notes || null,
         }, "Transplanting job done");
+        // Part of the lot went up as its own lot: the orders that needed the bigger plug
+        // follow those trays; orders of the old size stay with what's left.
+        if (lotId !== t.source_lot_id && /^[0-9]+$/.test(src?.size ?? "")) {
+          const moved = (await db.query(
+            `UPDATE allocations a SET lot_id = $2 FROM order_lines l
+             WHERE a.lot_id = $1 AND a.order_line_id = l.id AND l.size ~ '^[0-9]+$' AND l.size::int < $3 RETURNING a.order_line_id`,
+            [t.source_lot_id, lotId, Number(src.size)])).rows;
+          if (moved.length) await logChange(db, by, "lot", lotId, null, null, null, `Took over ${moved.length} order allotment${moved.length === 1 ? "" : "s"} for bigger plugs from the parent lot`);
+        }
       } else {
         const method = t.kind === "seeding" ? "seed" : t.kind === "cuttings" ? "cuttings" : "split";
         lotId = await createLot(db, by, {

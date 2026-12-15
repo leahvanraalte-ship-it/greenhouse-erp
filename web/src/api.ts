@@ -55,6 +55,8 @@ export type HistoryRow = { changed_at: string; changed_by: string; field: string
 
 // ---------- lead times ----------
 
+export type TransplantLead = { bySize: Record<string, { days: number; n: number; fromHistory: boolean }>; defaultDays: number };
+
 export type LineStartBy = { method: string; lastStart: string | null; working: number | null; grade: string; calc: string; month: number | null };
 export type LeadRecordRow = {
   ref: string; source: "history" | "lot"; plant: string; plantId: number | null; lotCode?: string; genus: string; species: string; cultivar: string;
@@ -117,6 +119,7 @@ export const api = {
   updateTask: (id: number, body: object) => call<Task>("PATCH", `/api/tasks/${id}`, body),
   taskDone: (id: number, body: object) => call<Lot>("POST", `/api/tasks/${id}/done`, body),
   startBy: () => call<Record<number, LineStartBy[]>>("GET", "/api/start-by"),
+  transplantLead: () => call<TransplantLead>("GET", "/api/transplant-lead"),
   leadLookup: (q: { plant: string; method: string; size: string; need_by?: string; month?: number }) =>
     call<LeadLookup>("GET", `/api/lead-times/lookup?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`),
   leadRecords: (genus?: string) => call<LeadRecords>("GET", `/api/lead-times/records${genus ? `?genus=${encodeURIComponent(genus)}` : ""}`),
