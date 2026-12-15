@@ -1,4 +1,5 @@
 // Orders: every shipment and its lines, with how many trays of lots cover each line.
+import { HelpTip, Term } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
@@ -129,19 +130,19 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   return (
     <>
       <h1>Orders</h1>
-      <p className="sub">Each line shows whether lots are growing to cover it. {lines && `${shown.length} lines, ${totalPlugs.toLocaleString("en-US")} plugs shown.`}</p>
+      <p className="sub">Each line shows whether <Term id="lot">lots</Term> are growing to cover it. {lines && `${shown.length} lines, ${totalPlugs.toLocaleString("en-US")} plugs shown.`}</p>
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
         {can("order_new") && <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>}
-        {can("past_seasons", "view") && <label>Plug season
+        {can("past_seasons", "view") && <label><span>Plug season<HelpTip id="ordersSeason" /></span>
           <select value={season} onChange={(e) => setSeason(e.target.value)} title="Dec 1 to Nov 30. Unfinished orders from earlier seasons carry over.">
             <option value="current">This season ({currentSeason().label})</option>
             {seasons.filter((x) => !x.current && x.order_lines > 0).map((x) => <option key={x.start_year} value={String(x.start_year)}>{x.label}</option>)}
             <option value="all">All seasons</option>
           </select>
         </label>}
-        <label>Group by
+        <label><span>Group by<HelpTip id="ordersGroupBy" /></span>
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
             <option value="customer">Customer and ship date</option>
             <option value="variety">Variety (A-Z)</option>
@@ -154,14 +155,14 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
             {lists.customers.filter((c) => c.kind !== "marker").map((c) => <option key={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <label>Ships from
+        <label><span>Ships from<HelpTip id="ordersDates" /></span>
           <input type="date" value={shipFrom} max={shipTo || undefined} onChange={(e) => setShipFrom(e.target.value)} />
         </label>
         <label>to
           <input type="date" value={shipTo} min={shipFrom || undefined} onChange={(e) => setShipTo(e.target.value)} />
         </label>
         {(shipFrom || shipTo) && <button className="btn small" style={{ alignSelf: "end", marginBottom: 6 }} onClick={() => { setShipFrom(""); setShipTo(""); }}>All dates</button>}
-        <label>Coverage
+        <label><span>Coverage<HelpTip id="ordersCoverage" /></span>
           <select value={cover} onChange={(e) => setCover(e.target.value)}>
             <option value="">All</option>
             <option value="none">Not started</option>
@@ -169,7 +170,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
             <option value="covered">Covered</option>
           </select>
         </label>
-        <label>Start by
+        <label><span>Start by<HelpTip id="ordersStartBy" /></span>
           <select value={startFilter} onChange={(e) => setStartFilter(e.target.value)} title="Only lines not yet covered by lots">
             <option value="">All</option>
             {Object.entries(START_BY_FILTERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -285,7 +286,7 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
     } catch (e) { setError((e as Error).message); }
   }
   return (
-    <Modal title={`${line.customer} · ${fmtDate(line.target_date)}: ${line.plant}`} onClose={onClose} item={`order_line:${line.id}`}>
+    <Modal title={`${line.customer} · ${fmtDate(line.target_date)}: ${line.plant}`} onClose={onClose} item={`order_line:${line.id}`} help="orders">
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
         <label className="field">Plugs<input type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
@@ -319,7 +320,7 @@ function EditShipment({ line, onClose, onSaved }: { line: OrderLine; onClose: ()
     } catch (e) { setError((e as Error).message); }
   }
   return (
-    <Modal title={`${line.customer} shipment`} onClose={onClose} item={`shipment:${line.shipment_id}`}>
+    <Modal title={`${line.customer} shipment`} onClose={onClose} item={`shipment:${line.shipment_id}`} help="orders">
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
         <label className="field">Ship target<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

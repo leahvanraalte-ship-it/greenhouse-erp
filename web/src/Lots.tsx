@@ -5,6 +5,7 @@
 //   In a lot:    T transplant, L log trays, G grown for, U update, H history, P tag, Esc close
 //   Several:     Space marks a lot, Shift+↑↓ marks as you go, Ctrl+A marks all shown;
 //                then D dump, O pot up, M move, S status for all marked; Esc unmarks
+import { HelpTip, Term } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { workDate } from "./work.ts";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
@@ -181,7 +182,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
   return (
     <div className={openLot ? "with-panel" : ""}>
       <h1>Lots</h1>
-      <p className="sub">Every lot, entered once. <Keys /></p>
+      <p className="sub">Every <Term id="lot" />, entered once.</p>
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <NewLotRow lists={lists} lines={lines} lastLot={lastSaved ?? (lots?.[0] ?? null)} focusSignal={newFocus}
@@ -193,10 +194,10 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
         </div>
       )}
       <div className="bar">
-        <label style={{ flex: "1 1 340px" }}>Search <span className="muted">(Ctrl+F or /) any words: plant, lot, supplier, size, customer, place, notes</span>
+        <label style={{ flex: "1 1 340px" }}><span>Search <span className="muted">any words: plant, lot, supplier, size, customer, place, notes</span><HelpTip id="lotsSearch" /></span>
           <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. echinacea 38 darwin" />
         </label>
-        <label>Status
+        <label><span>Status<HelpTip id="lotsStatus" /></span>
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="open">On the floor</option>
             <option value="">All</option>
@@ -214,13 +215,13 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
       </div>
       {marked.size > 0 && (
         <div className="bulk-bar">
-          <b>{marked.size} {marked.size === 1 ? "lot" : "lots"} marked</b>
+          <b>{marked.size} {marked.size === 1 ? "lot" : "lots"} <Term id="marked">marked</Term></b>
           <span className="muted">{fmtNum([...marked].reduce((n, id) => n + (Number(byId.get(id)?.current_trays) || 0), 0))} trays</span>
-          <button className="btn small" onClick={() => setBulk("dumped")}><kbd>D</kbd> Dump</button>
-          <button className="btn small" onClick={() => setBulk("potted up")}><kbd>O</kbd> Pot up</button>
-          <button className="btn small" onClick={() => setBulk("moved")}><kbd>M</kbd> Move</button>
-          <button className="btn small" onClick={() => setBulk("status")}><kbd>S</kbd> Status</button>
-          <button className="btn small" onClick={() => setMarked(new Set())}><kbd>Esc</kbd> Unmark</button>
+          <button className="btn small" title="Shortcut: D" onClick={() => setBulk("dumped")}>Dump</button>
+          <button className="btn small" title="Shortcut: O" onClick={() => setBulk("potted up")}>Pot up</button>
+          <button className="btn small" title="Shortcut: M" onClick={() => setBulk("moved")}>Move</button>
+          <button className="btn small" title="Shortcut: S" onClick={() => setBulk("status")}>Status</button>
+          <button className="btn small" title="Shortcut: Esc" onClick={() => setMarked(new Set())}>Unmark</button>
         </div>
       )}
       {!lots && !error && <p>Loading…</p>}
@@ -234,8 +235,8 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
                     onChange={(e) => setMarked(e.target.checked ? new Set(shown.map((l) => l.id)) : new Set())} />
                 </th>
                 {th("lot", "Lot")}{th("plant", "Plant")}{th("started", "Started")}<th>Method</th><th>Supplier</th>
-                <th>Started in</th><th className="num">Per cell</th><th>Transplants</th>{th("size", "Now", "num")}{th("left", "Trays left", "num")}
-                {th("where", "Where")}{th("status", "Status")}<th>Grown for</th><th>Notes</th>
+                <th>Started in</th><th className="num"><Term id="perCell">Per cell</Term></th><th>Transplants</th>{th("size", "Now", "num")}{th("left", "Trays left", "num")}
+                {th("where", "Where")}{th("status", "Status")}<th><Term id="grownFor">Grown for</Term></th><th>Notes</th>
               </tr>
             </thead>
             <tbody>
@@ -293,16 +294,6 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
   );
 }
 
-function Keys() {
-  return (
-    <span className="keys">
-      <kbd>Ctrl</kbd>+<kbd>F</kbd> search · <kbd>N</kbd> new lot · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> open ·
-      {" "}<kbd>T</kbd> transplant · <kbd>L</kbd> log trays · <kbd>G</kbd> grown for · <kbd>A</kbd> allocate · <kbd>U</kbd> update · <kbd>H</kbd> history · <kbd>P</kbd> tag ·
-      {" "}<kbd>Space</kbd> mark several, then <kbd>D</kbd> dump · <kbd>O</kbd> pot up · <kbd>M</kbd> move · <kbd>S</kbd> status
-    </span>
-  );
-}
-
 /** "2 × 128 at 3/cell = 768 seeds sown, about 691 expected to come up (90%)": shown on hover only. */
 function startCount(l: Lot): string {
   const cells = Number(l.initial_size);
@@ -343,12 +334,12 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
           <div className="lp-code">{lot.lot_code} <span className={`chip ${statusChip(lot.status)}`}>{lot.status}</span></div>
           <div className="lp-plant">{lot.plant ?? "Plant not matched"}</div>
         </div>
-        <button className="btn small" onClick={onClose} aria-label="Close">Esc</button>
+        <button className="btn small" onClick={onClose} aria-label="Close" title="Close (Esc)">×</button>
       </div>
       <OthersHere item={`lot:${lot.id}`} />
       <div className="actions" style={{ margin: "8px 0 12px" }}>
         {btn("transplant", "T", "ransplant")}{btn("log", "L", "og trays")}{btn("grown", "G", "rown for")}
-        {btn("update", "U", "pdate")}<button className="btn small" onClick={() => openAllocate(lot)}><u>A</u>llocate</button>{btn("history", "H", "istory")}<button className="btn small" onClick={() => onAction("tag")}>Tag (<u>P</u>)</button>
+        {btn("update", "U", "pdate")}<button className="btn small" onClick={() => openAllocate(lot)}><u>A</u>llocate</button>{btn("history", "H", "istory")}<button className="btn small" onClick={() => onAction("tag")}><u>P</u>rint tag</button>
       </div>
       {lot.needs_check && <div className="banner info">To check: {lot.check_reason ?? "confirm this lot's state"}. Update (U) clears it.</div>}
       <dl className="facts">
@@ -487,10 +478,10 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
   const sources = [`${used || 0} × ${lot.current_size} (${lot.lot_code})`, ...extra.filter((x) => x.lot && Number(x.used) > 0)
     .map((x) => `${x.used} × ${extraLot(x.lot)?.current_size} (${extraLot(x.lot)?.lot_code})`)];
   return (
-    <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} wide={!!side}>
+    <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} wide={!!side} help="transplant">
       <div className={side ? "tp-dual" : ""}>
       <div onKeyDown={keys}>
-        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}, started {short(lot.started_on)}. Enter moves to the next box, Ctrl+Enter saves.</p>
+        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}, started {short(lot.started_on)}.</p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">New size<Combo ref={first} value={size} options={sizeOptions} onChange={setSize} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
@@ -501,7 +492,7 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
             {partial && (
               <div className="field-note">
                 <label className="check-inline"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-                  {" "}Only {used} of {fmtNum(available)}: these become a new lot.</label>
+                  {" "}Only {used} of {fmtNum(available)}: these become a new lot.</label><HelpTip id="transplantPart" />
                 <div className="muted">{split ? `The other ${fmtNum(available - Number(used))} stay as ${lot.current_size}s in ${lot.lot_code}.` : `The other ${fmtNum(available - Number(used))} are counted as used up.`}</div>
               </div>
             )}
@@ -531,7 +522,7 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
             );
           })}
           {candidates.length > 0
-            ? <button className="btn small" onClick={addRow}>+ Add another lot to this job <span className="muted">(Alt+N)</span></button>
+            ? <button className="btn small" onClick={addRow}>+ Add another lot to this job </button>
             : <span className="muted">No other {lot.plant} lots with trays left to combine.</span>}
           {extra.some((x) => x.lot) && <p className="muted">Using {sources.join(" + ")}. They become one lot ({partial && split ? "a new lot" : lot.lot_code}).</p>}
         </div>
@@ -582,9 +573,9 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
   const after = kind === "counted" ? num(trays) : kind === "other" ? Number(lot.current_trays) + (num(trays) ?? 0)
     : kind === "moved" ? Number(lot.current_trays) : Number(lot.current_trays) - (num(trays) ?? 0);
   return (
-    <Modal title={`Log trays: ${lot.lot_code}, ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
+    <Modal title={`Log trays: ${lot.lot_code}, ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} help="logTrays">
       <div onKeyDown={keys}>
-        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}. Type the first letter: s shipped, d dumped, p potted up, m moved, c counted.</p>
+        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}.<HelpTip id="logTraysKinds" /></p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">What happened<Combo ref={first} value={kind} options={LOG_KINDS} onChange={setKind} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
@@ -617,7 +608,7 @@ function UpdateLot({ lot, onClose, onSaved }: { lot: Lot; onClose: () => void; o
   }
   const keys = useFormKeys(save);
   return (
-    <Modal title={`${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`}>
+    <Modal title={`${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} help="lots">
       <div onKeyDown={keys}>
         {error && <div className="banner err">{error}</div>}
         {lot.needs_check && <div className="banner info">{lot.check_reason ? `To check: ${lot.check_reason}. ` : ""}Saving this confirms the lot's state and clears the "check" flag.</div>}
@@ -666,7 +657,7 @@ function MoveTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: L
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
   };
   return (
-    <Modal title={`Who ${lot.lot_code} is grown for`} onClose={onClose} item={`lot:${lot.id}`}>
+    <Modal title={`Who ${lot.lot_code} is grown for`} onClose={onClose} item={`lot:${lot.id}`} help="lots">
       <div onKeyDown={keys}>
         {error && <div className="banner err">{error}</div>}
         <div className="banner info">
@@ -725,7 +716,7 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
   }
   const keys = useFormKeys(save);
   return (
-    <Modal title={`Change ${lots.length} marked ${lots.length === 1 ? "lot" : "lots"}`} onClose={onClose} wide>
+    <Modal title={`Change ${lots.length} marked ${lots.length === 1 ? "lot" : "lots"}`} onClose={onClose} wide help="lots">
       <div onKeyDown={keys}>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
@@ -755,7 +746,6 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
         </div>
         {allotted.length > 0 && <p className="over-note">{allotted.map((l) => l.lot_code).join(", ")} {allotted.length === 1 ? "is" : "are"} allotted to orders. Those orders will need covering from another lot (Allocate).</p>}
         <div className="row-end">
-          <span className="muted" style={{ alignSelf: "center" }}>Ctrl+Enter saves all {lots.length}</span>
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={saving || (action === "moved" && !loc)} onClick={save}>
             {out ? `${action === "dumped" ? "Dump" : "Pot up"} ${fmtNum(totalTrays)} trays` : action === "moved" ? `Move ${lots.length} lots` : `Set ${lots.length} lots to ${status}`}

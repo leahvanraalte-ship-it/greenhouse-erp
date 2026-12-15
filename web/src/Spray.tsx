@@ -6,6 +6,7 @@
 // In the form: Enter moves to the next box, Ctrl+Enter saves, Esc closes.
 // Picking a product fills its PCP#, group, rate and re-entry time. The last line of the
 // tank mix is always empty: pick a product there to add another; Enter on it moves on.
+import { HelpTip, Term } from "./help/Help.tsx";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { currentUser, fmtDate, today, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
@@ -288,7 +289,6 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
     <section className="nl spray-form" onKeyDown={keys}>
       <div className="nl-head">
         <b>{editing ? `Correct the spray of ${fmtDate(editing.applied_on)}` : "New spray"}</b>
-        <span className="muted">Enter moves to the next box · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves · <kbd>Esc</kbd> closes</span>
         {editing?.check_reason && <span className="chip warn" title={editing.check_reason}>From the old sheet: {editing.check_reason}</span>}
       </div>
 
@@ -309,7 +309,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
           <MultiPick values={people} options={userOptions} onChange={setPeople} label={(v) => v} placeholder="Type a name" ariaLabel="Sprayed by" />
         </div>
         {needsLicensed && (
-          <div className="nl-cell" style={{ width: 200 }}>Licensed person with them
+          <div className="nl-cell" style={{ width: 200 }}><span>Licensed person with them<HelpTip id="sprayLicensed" /></span>
             <Combo value={licensedBy} options={licensedOptions} onChange={setLicensedBy} ariaLabel="Licensed person with them" onEnter={() => focusNext(document.activeElement)} />
           </div>
         )}
@@ -343,7 +343,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
           );
         })}
       </div>
-      {warnings.map((w) => <div key={w} className="banner warn-banner">{w}</div>)}
+      {warnings.map((w) => <div key={w} className="banner warn-banner">{w}<HelpTip id="sprayRotation" /></div>)}
 
       <div className="nl-row">
         <div className="nl-cell" style={{ width: 130 }}>Water volume (L)
@@ -353,7 +353,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
           <Combo value={target} options={targetOptions} onChange={setTarget} onCreate={(t) => { setTarget(t); setTimeout(() => focusNext(document.activeElement), 0); }} createLabel="new pest or disease"
             placeholder="spider mite" ariaLabel="Target pest or disease" onEnter={() => focusNext(document.activeElement)} />
         </div>
-        <div className="nl-cell" style={{ width: 120 }}>Re-entry (hours)
+        <div className="nl-cell" style={{ width: 120 }}><span><Term id="reEntry">Re-entry</Term> (hours)<HelpTip id="sprayReEntry" /></span>
           <input aria-label="Re-entry hours" inputMode="decimal" value={reEntry} onChange={(e) => { setReEntryTouched(true); setReEntry(e.target.value.replace(/[^\d.]/g, "")); }} onKeyDown={enterNext} />
         </div>
         <div className="nl-cell" style={{ alignSelf: "center", paddingTop: 14 }}>
@@ -387,7 +387,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
           onSaved={async (p) => { await onProductsChanged(); setLine(adding.line, { product_id: String(p.id), rate: p.label_rate ?? "" }); setAdding(null); }} />
       )}
       {confirmDelete && editing && (
-        <Modal title="Remove this spray record?" onClose={() => setConfirmDelete(false)}>
+        <Modal title="Remove this spray record?" onClose={() => setConfirmDelete(false)} help="spray">
           <p>Spray records are never really deleted. It stays in the log, shaded red, with your reason, and no longer counts in reports or rotation warnings.</p>
           <label className="field">Why is it being removed?
             <input autoFocus value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} placeholder="Entered twice by mistake"
@@ -417,7 +417,7 @@ function ProductForm({ start, onClose, onSaved }: { lists: Lists; start: Partial
     } catch (e) { setError((e as Error).message); }
   }
   return (
-    <Modal title={p.id ? `Product: ${start.name}` : "New spray product"} onClose={onClose}>
+    <Modal title={p.id ? `Product: ${start.name}` : "New spray product"} onClose={onClose} help="sprayProducts">
       <div onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }} className="spray-product-form">
         <label className="field">Name (as on the label)<input autoFocus value={p.name ?? ""} onChange={(e) => set("name", e.target.value)} onKeyDown={enterNext} /></label>
         <div className="nl-row">
@@ -446,8 +446,8 @@ function Products({ lists, products, onClose, onChanged }: { lists: Lists; produ
   const [sel, setSel] = useState(0);
   const kindLabel = (k: string) => KINDS.find((o) => o.value === k)?.label.replace(/ \(.*/, "") ?? k;
   return (
-    <Modal title="Spray products" onClose={() => !edit && !hist && onClose()} wide>
-      <p className="muted" style={{ marginTop: 0 }}>Picking a product in a spray fills these in. Correct a PCP#, group or rate here and it's used from now on; past records keep what was written at the time. <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> edit · <kbd>N</kbd> new</p>
+    <Modal title="Spray products" onClose={() => !edit && !hist && onClose()} wide help="sprayProducts">
+      <p className="muted" style={{ marginTop: 0 }}>Picking a product in a spray fills these in. Correct a PCP#, group or rate here and it's used from now on; past records keep what was written at the time.</p>
       <div className="scroll" style={{ maxHeight: "60vh" }} tabIndex={0} autoFocus
         onKeyDown={(e) => {
           if (edit || hist) return;
@@ -569,8 +569,8 @@ export function Spray({ lists }: { lists: Lists }) {
           <h1>Spray records</h1>
           <p className="sub" style={{ margin: "4px 0 0" }}>Every pesticide application, newest first. Kept as a list, like the old sheet.</p>
         </div>
-        {can("spray_record") && <button className="btn primary" onClick={() => setForm("new")}>+ New spray <kbd>N</kbd></button>}
-        {can("spray_products", "view") && <button className="btn" onClick={() => setShowProducts(true)}>Products <kbd>P</kbd></button>}
+        {can("spray_record") && <button className="btn primary" onClick={() => setForm("new")} title="Shortcut: N">+ New spray</button>}
+        {can("spray_products", "view") && <button className="btn" onClick={() => setShowProducts(true)} title="Shortcut: P">Products</button>}
         <button className="btn" onClick={() => window.print()}>Print</button>
       </div>
       {error && <div className="banner err">{error}</div>}
@@ -589,7 +589,7 @@ export function Spray({ lists }: { lists: Lists }) {
       )}
 
       <div className="bar no-print">
-        <label style={{ flex: "1 1 340px" }}>Search <span className="muted">(Ctrl+F or /) product, PCP#, group, pest, place, person, notes</span>
+        <label style={{ flex: "1 1 340px" }}>Search <span className="muted">product, PCP#, group, pest, place, person, notes</span>
           <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="avid R4  ·  group 4  ·  hannah 2026" />
         </label>
         <label>Year
@@ -652,9 +652,6 @@ export function Spray({ lists }: { lists: Lists }) {
           </table>
         </div>
       )}
-      <p className="keys muted no-print">
-        {can("spray_record") && <><kbd>N</kbd> new spray · </>}<kbd>Ctrl</kbd>+<kbd>F</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · {can("spray_correct") && <><kbd>Enter</kbd> open to correct · </>}<kbd>H</kbd> history · <kbd>P</kbd> products
-      </p>
       {showProducts && <Products lists={lists} products={products} onClose={() => setShowProducts(false)} onChanged={load} />}
       {hist && <History entity="spray" id={hist.id} title={`spray of ${fmtDate(hist.applied_on)}`} onClose={() => setHist(null)} />}
     </>

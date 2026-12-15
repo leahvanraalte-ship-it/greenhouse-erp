@@ -86,7 +86,7 @@ export function ChangePassword({ forced, onClose }: { forced?: boolean; onClose?
     </form>
   );
   if (forced) return <div className="signin-page"><div className="signin"><div className="signin-brand">Plugs</div><h1>Set your password</h1>{body}</div></div>;
-  return <Modal title="Change your password" onClose={onClose!}>{body}</Modal>;
+  return <Modal title="Change your password" onClose={onClose!} help="start">{body}</Modal>;
 }
 
 /** Switch user: pick someone still signed in here (no password), or sign in someone else. */
@@ -105,7 +105,7 @@ export function SwitchUser({ me, onClose }: { me: Me; onClose: () => void }) {
     );
   }
   return (
-    <Modal title="Switch user" onClose={onClose}>
+    <Modal title="Switch user" onClose={onClose} help="start">
       <p className="sub" style={{ marginTop: 0 }}>{me.user.name} is working now.</p>
       <label className="check" style={{ marginBottom: 12 }}>
         <input type="checkbox" checked={signOutMe} onChange={(e) => setSignOutMe(e.target.checked)} />

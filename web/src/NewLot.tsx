@@ -1,6 +1,7 @@
 // New lot entry row: type straight across like a spreadsheet row, never touching the mouse.
 // Enter or Tab moves to the next box, Ctrl+Enter saves from anywhere, Ctrl+D copies the
 // box's value from the last lot entered, Esc clears the row.
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
@@ -161,8 +162,7 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
   return (
     <div className="nl" ref={wrap} onKeyDown={onKeyDown}>
       <div className="nl-head">
-        <b>New lot</b>
-        <span className="muted">Enter or Tab: next box · Ctrl+Enter: save · Ctrl+D: copy from the last lot · Esc: clear · Alt+↓: show the list</span>
+        <b>New lot</b><HelpTip id="newLotRow" />
       </div>
       <div className="nl-row">
         {cell("plant", "Plant", combo("plant", useMemo(() => plantOptions(lists), [lists]), "Start typing, e.g. aqu can"), 250)}
@@ -184,7 +184,7 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
       {similar && (
         <div className="banner info nl-msg">
           This looks like a lot that's already entered: {similar.map((s) => `${s.lot_code} (${s.plant}, ${s.initial_size}s × ${fmtNum(s.flats)}, started ${fmtDate(s.started_on)}, by ${s.created_by ?? "import"})`).join("; ")}.
-          {" "}Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> again to save it anyway, or <kbd>Esc</kbd> to clear.
+          {" "}Save again to keep it anyway, or Esc to clear.
         </div>
       )}
     </div>

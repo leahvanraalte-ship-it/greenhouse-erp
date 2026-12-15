@@ -3,9 +3,12 @@ import { OthersHere } from "./presence.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { api, fmtDate, type HistoryRow, type Lot } from "./api.ts";
+import { GuideLink, useHelpPage } from "./help/Help.tsx";
+import type { GuideId } from "./help/index.ts";
 
-/** item ("order_line:12", "lot:5" ...) shows who else has the same record open. */
-export function Modal({ title, onClose, children, item, wide }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean }) {
+/** item ("order_line:12", "lot:5" ...) shows who else has the same record open. help: the guide for this pop-up (a "?" by the title, and F1). */
+export function Modal({ title, onClose, children, item, wide, help }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean; help?: GuideId }) {
+  useHelpPage(help);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
@@ -14,7 +17,7 @@ export function Modal({ title, onClose, children, item, wide }: { title: string;
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-        <h2>{title}</h2>
+        <h2>{title}{help && <GuideLink id={help} />}</h2>
         {item && <OthersHere item={item} />}
         {children}
       </div>
@@ -32,7 +35,7 @@ export function History({ entity, id, onClose, title }: { entity: string; id: nu
   const [rows, setRows] = useState<HistoryRow[] | null>(null);
   useEffect(() => { api.history(entity, id).then(setRows).catch(() => setRows([])); }, [entity, id]);
   return (
-    <Modal title={`Change history: ${title}`} onClose={onClose}>
+    <Modal title={`Change history: ${title}`} onClose={onClose} help="start">
       {rows === null && <p>Loading…</p>}
       {rows?.length === 0 && <p className="muted">No changes recorded since the app started.</p>}
       {rows?.map((h, i) => (
@@ -58,7 +61,7 @@ export function LotTag({ lot, onClose }: { lot: Lot; onClose: () => void }) {
   }, [lot.lot_code]);
   const forText = lot.allocations.map((a) => a.label).join(", ") || "Extras";
   return (
-    <Modal title={`Tag for ${lot.lot_code}`} onClose={onClose}>
+    <Modal title={`Tag for ${lot.lot_code}`} onClose={onClose} help="lots">
       <div className="print-area">
         <div className="tag">
           {qr && <img src={qr} width={96} height={96} alt={`QR code for ${lot.lot_code}`} />}

@@ -3,6 +3,7 @@
 // then the Owner or Administrator closes it by hand: its finished records become read-only, totals
 // are saved, and an Excel copy goes to the backups folder. Anything still open carries forward.
 // Spray and test records are one ongoing log and don't follow seasons.
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { api, fmtDate, fmtNum, type LooseEnds, type SeasonRow, type SeasonSummary } from "./api.ts";
 import { can } from "./auth.ts";
@@ -27,7 +28,7 @@ export function Seasons() {
 
   return (
     <>
-      <h1>Plug seasons</h1>
+      <h1>Plug seasons<HelpTip id="seasonsHow" /></h1>
       <p className="sub">A plug season runs {SEASON_RUNS}. On December 1 the app moves to the new season by itself, and unfinished orders, lots and to-dos carry over.
         Once a season is over, the growers count the plugs left (inventory) and then it's closed: its finished records become read-only and an Excel copy is saved to the backups folder.
         Spray and test records are one ongoing log and aren't split by season.</p>
@@ -114,7 +115,7 @@ function CloseSeason({ season, onClose, onDone }: { season: SeasonRow; onClose: 
   );
   const table = (rows: ReactElement[]) => <div className="scroll" style={{ maxHeight: 280 }}><table className="t"><tbody>{rows}</tbody></table></div>;
   return (
-    <Modal title={`Close the ${season.label} season`} onClose={onClose} wide>
+    <Modal title={`Close the ${season.label} season`} onClose={onClose} wide help="closeSeason">
       <div className="steps" style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
         {STEPS.map((s, i) => (
           <button key={s} className={`btn small ${i === step ? "primary" : ""}`} onClick={() => setStep(i)}>{i + 1}. {s}</button>
@@ -205,7 +206,7 @@ function ReopenSeason({ season, onClose, onDone }: { season: SeasonRow; onClose:
     catch (e: any) { setError(e.message); }
   };
   return (
-    <Modal title={`Reopen ${season.label}`} onClose={onClose}>
+    <Modal title={`Reopen ${season.label}`} onClose={onClose} help="seasons">
       <p>Reopening lets people change {season.label}'s records again. It's logged with your name and reason.</p>
       {error && <div className="banner err">{error}</div>}
       <label style={{ display: "block" }}>Why?
@@ -233,7 +234,7 @@ function SeasonTotals({ season, onClose }: { season: SeasonRow; onClose: () => v
     </div>
   );
   return (
-    <Modal title={`${season.label} totals, saved when it was closed`} onClose={onClose} wide>
+    <Modal title={`${season.label} totals, saved when it was closed`} onClose={onClose} wide help="seasons">
       {s === undefined && <p>Loading…</p>}
       {s === null && <p>No totals were saved for this season.</p>}
       {s && (
@@ -288,7 +289,7 @@ function InventoryCount({ season, onClose }: { season: SeasonRow; onClose: () =>
   };
   const done = (loose?.lots ?? []).filter((l) => l.count).length;
   return (
-    <Modal title={`Inventory count to close ${season.label}`} onClose={onClose} wide>
+    <Modal title={`Inventory count to close ${season.label}`} onClose={onClose} wide help="closeSeason">
       <p>Count the trays left of each lot on the floor and type the number (0 if it's gone). Enter saves and moves down. Each count goes in the lot's tray log,
         so the app now matches the floor. Counted lots with trays left carry forward into the next season.</p>
       {error && <div className="banner err">{error}</div>}

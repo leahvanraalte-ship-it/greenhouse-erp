@@ -1,6 +1,7 @@
 // "What needs starting": one row per plant, for orders shipping within the chosen window.
 // The person decides how to start it; the app shows a few ways (1 x 128 at 2 per,
 // 2 x 128 at 1 per, 1 x 288 at 1 per, saved ones) and what each would make.
+import { HelpTip, Term } from "./help/Help.tsx";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, today, type LineStartBy, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
 import { StartByChips } from "./StartBy.tsx";
@@ -103,7 +104,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
     <section className="card">
       <div className="bar" style={{ marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 260px" }}>What needs starting <span className="muted">({shown.length} plants)</span></h2>
-        <label>Ships within (weeks)<input type="number" min={1} max={60} value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 16)} style={{ width: 90 }} /></label>
+        <label><span>Ships within (weeks)<HelpTip id="todoWindow" /></span><input type="number" min={1} max={60} value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 16)} style={{ width: 90 }} /></label>
         <label className="check" title="Uses the start-by dates from the lead time history"><input type="checkbox" checked={byStart} onChange={(e) => setByStart(e.target.checked)} /> Also later orders that must start within this time</label>
         <label className="check"><input type="checkbox" checked={onlyToStart} onChange={(e) => setOnlyToStart(e.target.checked)} /> Only plants still to start</label>
         <label className="check"><input type="checkbox" checked={allMethods} onChange={(e) => setAllMethods(e.target.checked)} /> All prop codes</label>
@@ -111,7 +112,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
       <p className="muted" style={{ marginTop: 0 }}>
         Counts are in plugs. Spare trays on the floor and jobs already on a list are taken off (worked out with each order's #/ from Plant List Reference
         and expected germination).
-        Start by = the last possible start date from your lead time history (grade A to E shows how much history it's based on); the list is sorted by it.
+        <Term id="startBy">Start by</Term> = the last possible start date from your lead time history (grade A to E shows how much history it's based on); the list is sorted by it.
         Click a plant to see the orders and ways to start it.
       </p>
       {shown.length === 0 ? <p className="muted">Nothing to start for orders shipping in the next {weeks} weeks.</p> : (
