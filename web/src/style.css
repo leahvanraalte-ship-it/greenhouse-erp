@@ -273,3 +273,33 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 .hbar:hover .hbar-fill { background: var(--green-dark); }
 .hbar-num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 @media print { .range-pills .btn:not(.primary) { display: none; } .report-grid { display: block; } }
+
+/* Spray records that were removed: kept in the log, shaded red, with the reason. */
+.t tr.removed td { background: #fbe3e3; color: #7a2a2a; }
+.removed-note { font-size: 12px; margin-top: 4px; max-width: 200px; white-space: normal; }
+
+/* ---------- sign in, user menu, Users screen ---------- */
+.signin-page { min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px; background: #f4f6f3; }
+.modal-back .signin-page { min-height: 0; background: transparent; padding: 0; }
+.signin { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px; width: min(400px, 100%); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 30px rgba(20,30,25,.08); }
+.signin h1 { font-size: 20px; }
+.signin .sub { margin: 0; }
+.signin .row-end { margin-top: 4px; }
+.signin-brand { color: var(--green); font-weight: 800; font-size: 20px; }
+.who { position: relative; }
+.who-btn { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.45); border-radius: 8px; padding: 7px 12px; cursor: pointer; min-height: 38px; }
+.who-role { opacity: .8; font-size: 12px; margin-left: 4px; }
+.who-menu { position: absolute; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(20,30,25,.18); min-width: 240px; padding: 6px; z-index: 30; }
+.who-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px; border-radius: 6px; cursor: pointer; color: var(--ink); }
+.who-menu button:hover, .who-menu button:focus { background: var(--soft); }
+.switch-list { display: flex; flex-direction: column; gap: 8px; }
+.switch-list .btn { text-align: left; }
+.subtabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.t.users tr.off td { color: #9aa3a0; }
+.t.users select { min-height: 32px; padding: 4px 8px; }
+.t.perms th.lvl, .t.perms td.lvl { text-align: center; width: 120px; }
+.t.perms td.lvl select { min-height: 30px; padding: 3px 6px; width: 92px; }
+.t.perms td.lvl-edit, .t.perms td.lvl-yes { background: #eef7f0; }
+.t.perms td.lvl-view { background: #f1f5fb; }
+.t.perms td.lvl-none, .t.perms td.lvl-no { background: #fafafa; color: #8a9390; }
+.lvl-fixed { font-weight: 600; }

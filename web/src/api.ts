@@ -1,7 +1,9 @@
-// Talks to the app server. Every change carries the name of the person making it.
+// Talks to the app server. The browser's sign-in cookie says who is making each change.
+import { signedOut } from "./auth.ts";
+export { currentUser } from "./auth.ts";
 
 export type Lists = {
-  users: { name: string; role: string; pesticide_licence: boolean }[];
+  users: { id: number; name: string; role: string; pesticide_licence: boolean }[];
   plants: { id: number; name: string; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null; needs_review?: boolean }[];
   plantAliases: { alias: string; plant_id: number }[];
   plantSizes: { plant_id: number; size: string; prop: string | null; per_seed: string | null; per_cutting: string | null }[];
@@ -86,17 +88,16 @@ export function firstStartBy(list: LineStartBy[] | undefined): LineStartBy | nul
   return ok[0] ?? null;
 }
 
-export const currentUser = () => localStorage.getItem("user") ?? "";
-
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
-    headers: body === undefined ? { "X-User": currentUser() } : { "Content-Type": "application/json", "X-User": currentUser() },
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
   // Someone else changed it first: reload every screen so people see the latest.
   if (res.status === 409) window.dispatchEvent(new Event("app-refresh"));
+  if (res.status === 401) signedOut();
   if (!res.ok) throw new Error(data.message ?? data.error ?? `Something went wrong (${res.status})`);
   return data as T;
 }

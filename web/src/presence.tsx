@@ -17,7 +17,7 @@ async function report() {
   if (!user) return;
   try {
     const res = await fetch("/api/presence", {
-      method: "PUT", headers: { "Content-Type": "application/json", "X-User": user },
+      method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tab: TAB, screen, item: items[items.length - 1] ?? null }),
     });
     if (res.ok) { others = await res.json(); listeners.forEach((f) => f()); }

@@ -1,4 +1,5 @@
 // Plug Program: the familiar grid of varieties down the side and shipments across the top.
+import { can } from "./auth.ts";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
@@ -61,7 +62,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
         </label>
         <label className="check"><input type="checkbox" checked={millgrove} onChange={(e) => setMillgrove(e.target.checked)} /> Show Millgrove</label>
         <label className="check"><input type="checkbox" checked={onlyToStart} onChange={(e) => setOnlyToStart(e.target.checked)} /> Only rows with trays to start</label>
-        <a className="btn" href={exportUrl} style={{ textDecoration: "none" }}>Download Excel</a>
+        {can("export") && <a className="btn" href={exportUrl} style={{ textDecoration: "none" }}>Download Excel</a>}
       </div>
       <div className="legend">
         <span><i style={{ background: "#e1f0e5" }} />Millgrove column</span>

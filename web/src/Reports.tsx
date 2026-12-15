@@ -1,5 +1,6 @@
 // Reports: one place for the app's reports: Plug sales and Spray so far; more come later.
 //   Pick a time range (this year, last 12 months, custom …); everything on the page follows it.
+import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { fmtDate, today, type Lists } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
@@ -195,18 +196,23 @@ function SprayReport({ apps, products, from, to }: { apps: SprayApp[]; products:
 
 // ---------- the Reports screen ----------
 
-const SECTIONS = [{ key: "plugs", label: "Plug sales" }, { key: "spray", label: "Spray" }];
+// Each section has its own permission (permissions list items 35 and 36).
+const ALL_SECTIONS = [{ key: "plugs", label: "Plug sales", perm: "report_plug_sales" }, { key: "spray", label: "Spray", perm: "report_spray" }];
 
 export function Reports({ lists }: { lists: Lists }) {
   void lists;
-  const [section, setSection] = useState(() => localStorage.getItem("reports:section") || "plugs");
+  const SECTIONS = ALL_SECTIONS.filter((x) => can(x.perm, "view"));
+  const [section, setSection] = useState(() => {
+    const saved = localStorage.getItem("reports:section");
+    return SECTIONS.some((x) => x.key === saved) ? saved! : SECTIONS[0]?.key ?? "";
+  });
   useEffect(() => { localStorage.setItem("reports:section", section); }, [section]);
   const [range, setRange] = useState<RangeKey>(() => (localStorage.getItem("reports:range") as RangeKey) || "this-season");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [data, setData] = useState<{ applications: SprayApp[]; products: SprayProduct[] } | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { sprayApi.all().then(setData, (e) => setError(e.message)); }, []);
+  useEffect(() => { if (can("report_spray", "view")) sprayApi.all().then(setData, (e) => setError(e.message)); }, []);
   useEffect(() => { localStorage.setItem("reports:range", range); }, [range]);
   // "All time" runs from the section's first record to its last (orders can be in the future).
   const [plugBounds, setPlugBounds] = useState<[string, string] | null>(null);
@@ -253,8 +259,9 @@ export function Reports({ lists }: { lists: Lists }) {
         <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}{f.endsWith("-09-01") && t.endsWith("-08-31") && Number(t.slice(0, 4)) === Number(f.slice(0, 4)) + 1 ? ` · plug season ${seasonOf(f).label}` : ""}</span>
       </div>
       {error && <div className="banner err">{error}</div>}
+      {!SECTIONS.length && <p className="muted">There are no reports you're allowed to see yet.</p>}
       {section === "plugs" && <PlugSalesReport from={f} to={t} onBounds={setPlugBounds} />}
-      {section === "spray" && (!data ? <p>Loading…</p> : <SprayReport apps={data.applications} products={data.products} from={f} to={t} />)}
+      {section === "spray" && (!data ? <p>Loading…</p> : <SprayReport apps={data.applications.filter((a) => !a.removed_at)} products={data.products} from={f} to={t} />)}
     </>
   );
 }

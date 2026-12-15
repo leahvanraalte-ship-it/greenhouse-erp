@@ -1,4 +1,5 @@
 // Orders: every shipment and its lines, with how many trays of lots cover each line.
+import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
@@ -42,7 +43,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key.toLowerCase() !== "n" || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector(".modal")) return;
+      if (e.key.toLowerCase() !== "n" || !can("order_new") || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector(".modal")) return;
       e.preventDefault(); setEntering(null);
     };
     window.addEventListener("keydown", key);
@@ -106,7 +107,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
-        <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>
+        {can("order_new") && <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>}
         <label>Group by
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
             <option value="customer">Customer and ship date</option>
@@ -263,8 +264,8 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
       </label>
       <div className="row-end" style={{ justifyContent: "space-between" }}>
         <span>
-          {!line.cancelled && <button className="btn" onClick={() => setLineCancelled(true)} title="Takes the line off the order and frees any lots allotted to it">Cancel this line</button>}
-          {line.cancelled && <button className="btn" onClick={() => setLineCancelled(false)}>Put this line back</button>}
+          {!line.cancelled && can("order_cancel") && <button className="btn" onClick={() => setLineCancelled(true)} title="Takes the line off the order and frees any lots allotted to it">Cancel this line</button>}
+          {line.cancelled && can("order_cancel") && <button className="btn" onClick={() => setLineCancelled(false)}>Put this line back</button>}
         </span>
         <span><button className="btn" onClick={onClose}>Close</button> <button className="btn primary" onClick={save}>Save</button></span>
       </div>

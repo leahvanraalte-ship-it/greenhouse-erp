@@ -1,6 +1,7 @@
 // Order entry: replaces the Liner Sales "Add plug order" form. Keyboard only:
 // customer, ship date, then spreadsheet-style lines (plant, size, plugs, prop, notes).
 // Lines go onto the customer's existing order for that date if there is one.
+import { can } from "./auth.ts";
 import { useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { lookAlikes, plantNameProblem, suggestPlantName } from "./similar.ts";
@@ -174,7 +175,7 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
         <div className="grid" style={{ gridTemplateColumns: "2fr 1.2fr 1.2fr 2fr" }}>
           <label className="field">Customer
             <Combo ref={custRef} value={customer} options={customers} onChange={setCustomer} ariaLabel="Customer" placeholder="Start typing"
-              onCreate={(text) => setAdding({ kind: "customer", text })} createLabel="new customer"
+              onCreate={can("add_on_the_spot") ? (text) => setAdding({ kind: "customer", text }) : undefined} createLabel="new customer"
               onEnter={() => dateRef.current?.querySelector("input")?.focus()} />
           </label>
           <label className="field">Ship date
@@ -230,7 +231,7 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
                     <td>
                       <Combo ref={(h) => { if (h) plantRefs.current.set(r.key, h); else plantRefs.current.delete(r.key); }} value={r.plant} options={plants}
                         onChange={(v) => update(r.key, { plant: v })} ariaLabel={`Plant, line ${i + 1}`} placeholder="Start typing a plant"
-                        onCreate={(text) => setAdding({ kind: "plant", text, rowKey: r.key })} createLabel="new plant" />
+                        onCreate={can("add_on_the_spot") ? (text) => setAdding({ kind: "plant", text, rowKey: r.key }) : undefined} createLabel="new plant" />
                       {dup && <div className="dupnote">Already on this order: {dup.qty_plugs.toLocaleString("en-US")} plugs</div>}
                     </td>
                     <td><Combo value={r.size} options={sizeOptions(pid)} onChange={(v) => update(r.key, { size: v })} ariaLabel={`Size, line ${i + 1}`} width={90} /></td>

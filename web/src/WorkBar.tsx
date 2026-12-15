@@ -4,9 +4,10 @@
 import { useEffect, useRef } from "react";
 import { fmtDate, today } from "./api.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
+import { can } from "./auth.ts";
 import { setWorkDate, setWorkMode, useWork, type WorkMode } from "./work.ts";
 
-const JOBS: Option[] = [
+const ALL_JOBS: Option[] = [
   { value: "normal", label: "Everything (normal)", keys: "n e" },
   { value: "seeding", label: "Seeding", keys: "s" },
   { value: "cuttings", label: "Sticking cuttings", keys: "c" },
@@ -15,6 +16,8 @@ const JOBS: Option[] = [
 
 export function WorkBar() {
   const w = useWork();
+  // Seeding and cuttings make new lots; transplanting records lot steps.
+  const JOBS = ALL_JOBS.filter((j) => j.value === "normal" || (j.value === "transplanting" ? can("lot_steps") : can("lot_create")));
   const wrap = useRef<HTMLDivElement>(null);
   const job = useRef<ComboHandle>(null);
   const notToday = w.date !== today();

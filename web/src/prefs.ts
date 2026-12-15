@@ -8,7 +8,7 @@ let cache: Record<string, Record<string, unknown>> = {};
 export async function loadPrefs(): Promise<void> {
   cache = {};
   if (!currentUser()) return;
-  const res = await fetch("/api/prefs", { headers: { "X-User": currentUser() } });
+  const res = await fetch("/api/prefs");
   if (res.ok) cache = await res.json();
 }
 
@@ -19,7 +19,7 @@ function save(screen: string) {
   timers[screen] = setTimeout(() => {
     fetch(`/api/prefs/${screen}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "X-User": currentUser() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cache[screen] ?? {}),
     }).catch(() => {});
   }, 600);

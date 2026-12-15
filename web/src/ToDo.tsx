@@ -1,6 +1,7 @@
 // To-do lists: seeding, cuttings, splitting and transplanting.
 // People build the lists themselves; the app flags orders that haven't been started
 // and ship within a chosen number of weeks. Marking a job done creates the lot.
+import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
@@ -90,7 +91,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
             </select>
           </label>
           <button className="btn" onClick={() => setPrinting(true)}>Print list</button>
-          <button className="btn primary" onClick={() => setEditing({ kind, planned_for: weekOf(today()), size: kind === "transplanting" ? "72" : "128", trays: "1" })}>+ Add to list</button>
+          {can("todo") && <button className="btn primary" onClick={() => setEditing({ kind, planned_for: weekOf(today()), size: kind === "transplanting" ? "72" : "128", trays: "1" })}>+ Add to list</button>}
         </div>
         {!tasks && !error && <p>Loading…</p>}
         {tasks && shown.length === 0 && <p className="muted">Nothing here yet.</p>}

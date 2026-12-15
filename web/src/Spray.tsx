@@ -8,6 +8,7 @@
 // tank mix is always empty: pick a product there to add another; Enter on it moves on.
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { currentUser, fmtDate, today, type Lists } from "./api.ts";
+import { can } from "./auth.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { History, Modal } from "./parts.tsx";
 import { workDate } from "./work.ts";
@@ -272,9 +273,10 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
       onSaved(saved);
     } catch (e) { setError((e as Error).message); setSaving(false); }
   }
+  const [removeReason, setRemoveReason] = useState("");
   async function remove() {
     if (!editing) return;
-    try { await sprayApi.remove(editing.id); onSaved({ ...editing, id: -editing.id }); } catch (e) { setError((e as Error).message); }
+    try { await sprayApi.remove(editing.id, removeReason); onSaved({ ...editing, id: -editing.id }); } catch (e) { setError((e as Error).message); setConfirmDelete(false); }
   }
 
   const keys = (e: React.KeyboardEvent) => {
@@ -323,7 +325,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
             <div className="spray-mix-row" key={i}>
               <Combo value={m.product_id} options={productOptions} onChange={(v) => { if (v) pickedLine.current = i; setLine(i, { product_id: v }); }}
                 placeholder={i === 0 ? "Type a product" : "+ another product for a tank mix, or Enter"} ariaLabel={`Product ${i + 1}`}
-                onCreate={(name) => setAdding({ name, line: i })} createLabel="new product"
+                onCreate={can("spray_products") ? (name) => setAdding({ name, line: i }) : undefined} createLabel="new product"
                 onEnter={() => {
                   const here = document.activeElement;
                   // Empty last line: on to the water volume.
@@ -376,7 +378,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
         </div>
         <button className="btn primary nl-save" onClick={save} disabled={saving}>{saving ? "Saving…" : editing ? "Save correction" : "Save spray"}</button>
         <button className="btn nl-save" onClick={onClose}>Close</button>
-        {editing && <button className="btn nl-save" tabIndex={-1} onClick={() => setConfirmDelete(true)}>Delete…</button>}
+        {editing && can("spray_remove") && <button className="btn nl-save" tabIndex={-1} onClick={() => setConfirmDelete(true)}>Remove…</button>}
       </div>
       {error && <div className="banner err nl-msg">{error}</div>}
 
@@ -385,11 +387,15 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
           onSaved={async (p) => { await onProductsChanged(); setLine(adding.line, { product_id: String(p.id), rate: p.label_rate ?? "" }); setAdding(null); }} />
       )}
       {confirmDelete && editing && (
-        <Modal title="Delete this spray record?" onClose={() => setConfirmDelete(false)}>
-          <p>Spray records are usually kept for inspections. Delete only if it was entered by mistake. The change history keeps a note that it was deleted and by whom.</p>
+        <Modal title="Remove this spray record?" onClose={() => setConfirmDelete(false)}>
+          <p>Spray records are never really deleted. It stays in the log, shaded red, with your reason, and no longer counts in reports or rotation warnings.</p>
+          <label className="field">Why is it being removed?
+            <input autoFocus value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} placeholder="Entered twice by mistake"
+              onKeyDown={(e) => { if (e.key === "Enter" && removeReason.trim()) remove(); }} />
+          </label>
           <div className="row-end">
-            <button className="btn" onClick={() => setConfirmDelete(false)} autoFocus>Keep it</button>
-            <button className="btn" style={{ color: "#8a1f1f" }} onClick={remove}>Delete</button>
+            <button className="btn" onClick={() => setConfirmDelete(false)}>Keep it</button>
+            <button className="btn" style={{ color: "#8a1f1f" }} disabled={!removeReason.trim()} onClick={remove}>Remove</button>
           </div>
         </Modal>
       )}
@@ -454,7 +460,7 @@ function Products({ lists, products, onClose, onChanged }: { lists: Lists; produ
           <thead><tr><th>Product</th><th>PCP#</th><th>Group</th><th>For</th><th>Label rate</th><th className="num">Re-entry</th><th>Last used</th><th className="num">Times</th><th></th></tr></thead>
           <tbody>
             {products.map((p, i) => (
-              <tr key={p.id} className={i === sel ? "sel" : ""} onClick={() => setSel(i)} onDoubleClick={() => setEdit(p)}>
+              <tr key={p.id} className={i === sel ? "sel" : ""} onClick={() => setSel(i)} onDoubleClick={() => can("spray_products") && setEdit(p)}>
                 <td><b>{p.name}</b>{!p.active && <span className="muted"> (not used any more)</span>}</td>
                 <td>{p.pcp_number}</td>
                 <td>{p.group_code && <span className="chip none">{p.group_code}</span>}</td>
@@ -463,13 +469,13 @@ function Products({ lists, products, onClose, onChanged }: { lists: Lists; produ
                 <td className="num">{p.re_entry_hours !== null && p.re_entry_hours !== "" ? `${Number(p.re_entry_hours)} h` : ""}</td>
                 <td>{fmtDate(p.last_used)}</td>
                 <td className="num">{p.times_used}</td>
-                <td style={{ whiteSpace: "nowrap" }}><button className="btn small" onClick={() => setEdit(p)}>Edit</button> <button className="btn small" onClick={() => setHist(p)}>History</button></td>
+                <td style={{ whiteSpace: "nowrap" }}>{can("spray_products") && <button className="btn small" onClick={() => setEdit(p)}>Edit</button>} <button className="btn small" onClick={() => setHist(p)}>History</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="row-end"><button className="btn" onClick={() => setEdit({})}>+ New product</button><button className="btn primary" onClick={onClose}>Done</button></div>
+      <div className="row-end">{can("spray_products") && <button className="btn" onClick={() => setEdit({})}>+ New product</button>}<button className="btn primary" onClick={onClose}>Done</button></div>
       {edit && <ProductForm lists={lists} start={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged(); }} />}
       {hist && <History entity="spray_product" id={hist.id} title={hist.name} onClose={() => setHist(null)} />}
     </Modal>
@@ -541,14 +547,14 @@ export function Spray({ lists }: { lists: Lists }) {
       if (typing || form || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (e.key === "/") { e.preventDefault(); searchRef.current?.focus(); return; }
-      if (k === "n") { e.preventDefault(); setForm("new"); return; }
-      if (k === "p") { e.preventDefault(); setShowProducts(true); return; }
+      if (k === "n" && can("spray_record")) { e.preventDefault(); setForm("new"); return; }
+      if (k === "p" && can("spray_products", "view")) { e.preventDefault(); setShowProducts(true); return; }
       if (e.key === "ArrowDown" || k === "j") { e.preventDefault(); move(1); return; }
       if (e.key === "ArrowUp" || k === "k") { e.preventDefault(); move(-1); return; }
       if (e.key === "PageDown") { e.preventDefault(); move(15); return; }
       if (e.key === "PageUp") { e.preventDefault(); move(-15); return; }
       const a = shown.find((x) => x.id === sel);
-      if (e.key === "Enter" && a) { e.preventDefault(); setForm(a); return; }
+      if (e.key === "Enter" && a && can("spray_correct") && !a.removed_at) { e.preventDefault(); setForm(a); return; }
       if (k === "h" && a) { e.preventDefault(); setHist(a); }
     }
     window.addEventListener("keydown", onKey);
@@ -563,21 +569,21 @@ export function Spray({ lists }: { lists: Lists }) {
           <h1>Spray records</h1>
           <p className="sub" style={{ margin: "4px 0 0" }}>Every pesticide application, newest first. Kept as a list, like the old sheet.</p>
         </div>
-        <button className="btn primary" onClick={() => setForm("new")}>+ New spray <kbd>N</kbd></button>
-        <button className="btn" onClick={() => setShowProducts(true)}>Products <kbd>P</kbd></button>
+        {can("spray_record") && <button className="btn primary" onClick={() => setForm("new")}>+ New spray <kbd>N</kbd></button>}
+        {can("spray_products", "view") && <button className="btn" onClick={() => setShowProducts(true)}>Products <kbd>P</kbd></button>}
         <button className="btn" onClick={() => window.print()}>Print</button>
       </div>
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner info">{flash}</div>}
 
       {form && (
-        <SprayForm key={form === "new" ? "new" : form.id} lists={lists} products={products} apps={apps ?? []} editing={form === "new" ? null : form}
+        <SprayForm key={form === "new" ? "new" : form.id} lists={lists} products={products} apps={(apps ?? []).filter((a) => !a.removed_at)} editing={form === "new" ? null : form}
           onClose={() => setForm(null)} onProductsChanged={load}
           onSaved={async (a) => {
             setForm(null);
             await load();
             if (a.id > 0) { setSel(a.id); setFlash(`Saved: ${fmtDate(a.applied_on)}, ${a.mix.map((m) => m.product).join(" + ")}.`); }
-            else setFlash("Spray record deleted.");
+            else setFlash("Spray record removed. It stays in the list, shaded red.");
             setTimeout(() => setFlash(""), 6000);
           }} />
       )}
@@ -614,12 +620,14 @@ export function Spray({ lists }: { lists: Lists }) {
                 return [
                   head && <tr key={`y${y}`} className="group"><td colSpan={11}>{y}</td></tr>,
                   ...rows.map((m, i) => (
-                    <tr key={`${a.id}-${i}`} data-id={i === 0 ? a.id : undefined} className={`${a.id === sel ? "sel" : ""} ${i < span - 1 ? "mix-cont" : ""}`}
-                      onClick={() => setSel(a.id)} onDoubleClick={() => setForm(a)}>
+                    <tr key={`${a.id}-${i}`} data-id={i === 0 ? a.id : undefined} className={`${a.id === sel ? "sel" : ""} ${i < span - 1 ? "mix-cont" : ""} ${a.removed_at ? "removed" : ""}`}
+                      title={a.removed_at ? `Removed by ${a.removed_by}: ${a.removed_reason}` : undefined}
+                      onClick={() => setSel(a.id)} onDoubleClick={() => { if (can("spray_correct") && !a.removed_at) setForm(a); }}>
                       {i === 0 && <td rowSpan={span} style={{ whiteSpace: "nowrap" }}>
                         <b>{fmtDate(a.applied_on)}</b>
                         <div className="muted">{fmtTime(a.start_time)}{a.method !== "spray" ? ` · ${a.method}` : ""}</div>
                         {a.needs_check && <span className="chip warn" title={a.check_reason ?? ""}>check</span>}
+                        {a.removed_at && <div className="removed-note"><span className="chip bad">removed</span> by {a.removed_by}, {fmtDate(a.removed_at.slice(0, 10))}<div>{a.removed_reason}</div></div>}
                       </td>}
                       <td><b>{m?.product ?? "—"}</b>{span > 1 && i === 0 && <div className="muted">tank mix</div>}</td>
                       <td>{m?.pcp_number}</td>
@@ -645,7 +653,7 @@ export function Spray({ lists }: { lists: Lists }) {
         </div>
       )}
       <p className="keys muted no-print">
-        <kbd>N</kbd> new spray · <kbd>Ctrl</kbd>+<kbd>F</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> open to correct · <kbd>H</kbd> history · <kbd>P</kbd> products
+        {can("spray_record") && <><kbd>N</kbd> new spray · </>}<kbd>Ctrl</kbd>+<kbd>F</kbd> search · <kbd>↑</kbd><kbd>↓</kbd> move · {can("spray_correct") && <><kbd>Enter</kbd> open to correct · </>}<kbd>H</kbd> history · <kbd>P</kbd> products
       </p>
       {showProducts && <Products lists={lists} products={products} onClose={() => setShowProducts(false)} onChanged={load} />}
       {hist && <History entity="spray" id={hist.id} title={`spray of ${fmtDate(hist.applied_on)}`} onClose={() => setHist(null)} />}

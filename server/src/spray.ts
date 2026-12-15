@@ -17,7 +17,7 @@ const METHODS = ["spray", "spot spray", "drench", "through irrigation", "other"]
 const APPS_SQL = `
   SELECT a.id, a.row_version, a.applied_on, to_char(a.start_time, 'HH24:MI') AS start_time, a.method, a.water_litres, a.target,
          a.location_note, a.re_entry_hours, a.re_entry_note, a.applicators, a.licensed_by, a.notes, a.source_ref,
-         a.needs_check, a.check_reason, a.created_by, a.created_at,
+         a.needs_check, a.check_reason, a.created_by, a.created_at, a.removed_at, a.removed_by, a.removed_reason,
          COALESCE((SELECT json_agg(json_build_object('product_id', m.product_id, 'product', p.name, 'kind', p.kind,
                     'pcp_number', m.pcp_number, 'group_code', m.group_code, 'rate', m.rate, 'amount', m.amount) ORDER BY m.position)
                    FROM spray_mix m JOIN spray_products p ON p.id = m.product_id WHERE m.application_id = a.id), '[]') AS mix,
@@ -114,8 +114,9 @@ export function registerSprayRoutes(app: FastifyInstance, h: Helpers) {
     const id = Number(req.params.id);
     const b = req.body;
     return h.inTransaction(async (db) => {
-      const [cur] = (await db.query("SELECT row_version FROM spray_applications WHERE id = $1 FOR UPDATE", [id])).rows;
+      const [cur] = (await db.query("SELECT row_version, removed_at FROM spray_applications WHERE id = $1 FOR UPDATE", [id])).rows;
       if (!cur) throw bad("That spray record is gone.", 404);
+      if (cur.removed_at) throw bad("That spray record was removed, so it can't be changed.");
       if (b.expected_version !== undefined && Number(cur.row_version) !== Number(b.expected_version)) {
         throw bad("Someone else changed this spray record while you had it open, so your change wasn't saved. The list now shows the latest.", 409);
       }
@@ -144,15 +145,19 @@ export function registerSprayRoutes(app: FastifyInstance, h: Helpers) {
     });
   });
 
-  app.delete<{ Params: { id: string } }>("/api/spray/:id", async (req) => {
+  // "Delete" never removes a spray record: it stays in the log, shaded red, with the reason (Leah, Dec 15).
+  app.post<{ Params: { id: string }; Body: { reason: string } }>("/api/spray/:id/remove", async (req) => {
     const by = h.who(req);
     const id = Number(req.params.id);
+    const reason = String(req.body?.reason ?? "").trim();
+    if (!reason) throw bad("Say why it's being removed (for example: entered twice by mistake).");
     return h.inTransaction(async (db) => {
       const before = await oneApp(db, id);
-      if (!before) throw bad("That spray record is gone.", 404);
-      await db.query("DELETE FROM spray_applications WHERE id = $1", [id]);
-      await h.logChange(db, by, "spray", id, null, null, null, `Spray record deleted: ${summary(before)} by ${before.applicators.join(", ")}`);
-      return { ok: true };
+      if (!before) throw bad("That spray record isn't in the app.", 404);
+      if (before.removed_at) throw bad("That spray record was already removed.");
+      await db.query("UPDATE spray_applications SET removed_at = now(), removed_by = $1, removed_reason = $2, row_version = row_version + 1 WHERE id = $3", [by, reason, id]);
+      await h.logChange(db, by, "spray", id, null, null, null, `Spray record removed (kept, shaded red): ${summary(before)} by ${before.applicators.join(", ")}. Reason: ${reason}`);
+      return oneApp(db, id);
     });
   });
 
