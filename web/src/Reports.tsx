@@ -323,7 +323,7 @@ export function Reports({ lists }: { lists: Lists }) {
         <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}</span>
       </div>
       {error && <div className="banner err">{error}</div>}
-      {!data ? <p>Loading…</p> : section === "spray" && <SprayReport apps={data.applications} products={data.products} from={f} to={t} />}
+      {!data ? <p>Loading…</p> : section === "spray" && <SprayReport apps={data.applications.filter((a) => !a.removed_at)} products={data.products} from={f} to={t} />}
     </>
   );
 }

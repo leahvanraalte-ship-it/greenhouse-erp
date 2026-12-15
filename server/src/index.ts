@@ -13,14 +13,16 @@ import { keepOldName, registerPlantNameRoutes } from "./plantNames.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
+import { registerAuth } from "./auth.ts";
 
 const app = Fastify({ logger: true });
 
-/** Who is making the change. Sent by the screens in the X-User header. */
+registerAuth(app);
+
+/** Who is making the change: the person signed in on this browser. */
 function who(req: FastifyRequest): string {
-  const name = String(req.headers["x-user"] ?? "").trim();
-  if (!name) throw Object.assign(new Error("Pick your name first (top right)."), { statusCode: 400 });
-  return name;
+  if (!req.user) throw Object.assign(new Error("Please sign in."), { statusCode: 401 });
+  return req.user.name;
 }
 
 type Client = { query: typeof pool.query };
@@ -49,12 +51,12 @@ async function inTransaction<T>(fn: (db: Client) => Promise<T>): Promise<T> {
 
 app.get("/api/health", async () => ({ ok: true }));
 registerLeadTimeRoutes(app, who);
-registerPresenceRoutes(app);
+registerPresenceRoutes(app, who);
 
 // ---------- lists for dropdowns ----------
 
 app.get("/api/lists", async () => ({
-  users: await query("SELECT name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
+  users: await query("SELECT id, name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
   plants: await query("SELECT id, name, is_native, category, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
   plantAliases: await query("SELECT alias, plant_id, kind FROM plant_aliases WHERE active"),
   plantSizes: await query("SELECT plant_id, size, prop, per_seed, per_cutting FROM plant_sizes"),
