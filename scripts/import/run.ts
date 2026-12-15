@@ -90,6 +90,8 @@ const unmatched = new Map<string, number>();
 const client = await pool.connect();
 try {
   await client.query("BEGIN");
+  // Importing old files writes records into past plug seasons, closed or not (migration 017).
+  await client.query("SET LOCAL app.season_lock = 'off'");
   let plantId = new Map<string, number>(); // key(alias or name) -> id
   let findPlant: (raw: string | null) => number | null;
   let findSupplier: (raw: string | null) => { id: number | null; month: string | null };

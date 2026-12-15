@@ -87,7 +87,7 @@ export const ITEMS: Item[] = [
   { key: "undo_own", n: 46, area: "Change log and undo", label: "Undo or redo own changes", covers: "Undo and Redo buttons for your own changes", options: YN, start: s("yes", "yes", "yes"), later: true },
   { key: "undo_others", n: 47, area: "Change log and undo", label: "Undo other people's changes", covers: "Undo something someone else changed", options: YN, start: s("yes", "no", "no"), later: true },
   // Plug season (Sept 1 to Aug 31): the yearly switch-over to a new season and how old seasons are stored.
-  { key: "new_season", n: 49, area: "Plug season", label: "Start a new plug season", covers: "Yearly switch-over (Sept 1): close the old season, keep its records", options: YN, start: s("no", "no", "no"), later: true },
+  { key: "new_season", n: 49, area: "Plug season", label: "Close or reopen a plug season", covers: "Seasons tab: close an ended season (its finished records become read-only), reopen one. Everyone can still view past seasons", options: YN, start: s("no", "no", "no") },
   { key: "sign_in_history", n: 48, area: "Change log and undo", label: "Sign-in history", covers: "Who signed in and when, failed sign-ins", options: VN, start: s("none", "none", "none") },
 ];
 
@@ -155,6 +155,9 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "PATCH /api/plant-names/:id": { key: "name_aliases", need: "edit" },
   "POST /api/plants/:id/merge": { key: "plant_rename", need: "edit" },
   "PATCH /api/customers/:id": { key: "customers", need: "edit" },
+
+  "POST /api/seasons/:year/close": { key: "new_season", need: "edit" },
+  "POST /api/seasons/:year/reopen": { key: "new_season", need: "edit" },
 
   "POST /api/spray": { key: "spray_record", need: "edit" },
   "PUT /api/spray/:id": { key: "spray_correct", need: "edit" },

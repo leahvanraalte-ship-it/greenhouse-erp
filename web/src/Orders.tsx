@@ -8,6 +8,8 @@ import { usePref } from "./prefs.ts";
 import { refreshNow, useAutoRefresh, useFollow } from "./refresh.ts";
 import { ShipOrder } from "./ShipOrder.tsx";
 import { NewOrder } from "./NewOrder.tsx";
+import { currentSeason, seasonOf, seasonStarting } from "./season.ts";
+import type { SeasonRow } from "./api.ts";
 
 function coverage(l: OrderLine) {
   const need = l.qty_plugs;
@@ -33,6 +35,12 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   const [cover, setCover] = usePref("orders", "cover", "");
   const [showMillgrove, setShowMillgrove] = usePref("orders", "millgrove", true);
   const [showCancelled, setShowCancelled] = usePref("orders", "cancelled", false);
+  // Plug season (Sept 1 to Aug 31): "current" follows the calendar, so on Sept 1 it moves on by itself.
+  const [season, setSeason] = usePref("orders", "season", "current");
+  const [seasons, setSeasons] = useState<SeasonRow[]>([]);
+  useEffect(() => { api.seasons().then(setSeasons).catch(() => setSeasons([])); }, []);
+  const seasonYear = season === "all" ? null : season === "current" ? currentSeason().startYear : Number(season);
+  const closedYears = useMemo(() => new Set(seasons.filter((x) => x.closed_at).map((x) => x.start_year)), [seasons]);
   const [editing, setEditing] = useState<OrderLine | null>(null);
   const [editShip, setEditShip] = useState<OrderLine | null>(null);
   const [hist, setHist] = useState<OrderLine | null>(null);
@@ -74,7 +82,14 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
+    // A season shows its own lines plus unfinished lines carried over from earlier seasons.
+    const inSeason = (l: OrderLine) => {
+      if (seasonYear === null) return true;
+      const y = seasonOf(l.target_date).startYear;
+      return y === seasonYear || (y < seasonYear && !l.cancelled && Number(l.shipped_plugs) < l.qty_plugs);
+    };
     return (lines ?? []).filter((l) =>
+      inSeason(l) &&
       (showMillgrove || l.customer_kind !== "internal") &&
       (showCancelled || !l.cancelled) &&
       (!customer || l.customer === customer) &&
@@ -83,7 +98,16 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       (!cover || coverage(l).key === cover) &&
       (!startFilter || (coverage(l).key !== "covered" && !l.cancelled && matchesStartByFilter(startFilter, firstStartBy(startBy[l.id])?.lastStart))) &&
       (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
-  }, [lines, search, customer, shipFrom, shipTo, cover, showMillgrove, showCancelled, startFilter, startBy]);
+  }, [lines, search, customer, shipFrom, shipTo, cover, showMillgrove, showCancelled, startFilter, startBy, seasonYear]);
+
+  /** "from 2025-26" for carried-over lines, a lock for closed seasons. */
+  const seasonTag = (date: string) => {
+    const y = seasonOf(date).startYear;
+    return <>
+      {seasonYear !== null && y < seasonYear && <span className="chip short" title="Not finished last season, so it carries over">from {seasonStarting(y).label}</span>}
+      {closedYears.has(y) && <span className="chip none" title="This season is closed: finished lines are read-only">🔒 {seasonStarting(y).label} closed</span>}
+    </>;
+  };
 
   // By customer: one group per shipment, in ship date order.
   // By variety: one group per plant A-Z, its lines by ship date, then customer.
@@ -108,6 +132,13 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
         {can("order_new") && <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>}
+        <label>Plug season
+          <select value={season} onChange={(e) => setSeason(e.target.value)} title="Sept 1 to Aug 31. Unfinished orders from earlier seasons carry over.">
+            <option value="current">This season ({currentSeason().label})</option>
+            {seasons.filter((x) => !x.current && x.order_lines > 0).map((x) => <option key={x.start_year} value={String(x.start_year)}>{x.label}</option>)}
+            <option value="all">All seasons</option>
+          </select>
+        </label>
         <label>Group by
           <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
             <option value="customer">Customer and ship date</option>
@@ -172,7 +203,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
                   ) : (
                   <tr className="group">
                     <td colSpan={11}>
-                      {s.customer} · {fmtDate(s.target_date)}{" "}
+                      {s.customer} · {fmtDate(s.target_date)} {seasonTag(s.target_date)}{" "}
                       <span className="muted">
                         {DATE_KINDS[s.date_kind]}{s.date_note ? ` (${s.date_note})` : ""} · {g.length} lines ·{" "}
                         {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
@@ -193,7 +224,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
                     return (
                       <tr key={l.id} className={l.cancelled ? "cancelled" : ""}>
                         <td>{byVariety
-                          ? <><span style={{ whiteSpace: "nowrap" }}>{fmtDate(l.target_date)}</span> · {l.customer}</>
+                          ? <><span style={{ whiteSpace: "nowrap" }}>{fmtDate(l.target_date)}</span> · {l.customer} {seasonTag(l.target_date)}</>
                           : l.plant}</td>
                         <td className="num">{l.size}</td>
                         <td>{l.prop_method}</td>

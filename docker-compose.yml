@@ -18,11 +18,14 @@ services:
     depends_on: [db]
     environment:
       DATABASE_URL: postgres://erp:${DB_PASSWORD}@db:5432/erp
+      # Closing a plug season saves an Excel copy of it here (inside the backups folder).
+      SEASON_ARCHIVE_DIR: "/backups/plug seasons"
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:
       # Drop the spreadsheets here for the first-time import (read only).
       - ./import:/import:ro
+      - ${BACKUP_DIR:-./backups}:/backups
 
   # Nightly copy of the whole database into the backups folder. Point BACKUP_DIR
   # at a folder that syncs to SharePoint/OneDrive for an off-site copy.

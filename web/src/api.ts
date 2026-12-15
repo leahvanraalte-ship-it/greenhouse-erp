@@ -102,8 +102,31 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
+/** One plug season (Sept 1 to Aug 31) as the Seasons tab shows it. */
+export type SeasonRow = {
+  start_year: number; label: string; start: string; end: string; current: boolean; ended: boolean;
+  order_lines: number; plugs_ordered: number; plugs_shipped: number; open_lines: number; lots: number; open_lots: number; spray_records: number;
+  closed_at: string | null; closed_by: string | null; notes: string | null;
+};
+export type SeasonTotals = { name: string; ordered: number; shipped: number };
+export type SeasonSummary = {
+  season: string; closed_on: string; closed_by: string; plugs_ordered: number; plugs_shipped: number; lots: number; trays_dumped: number;
+  carried_forward: { order_lines: number; lots: number; tasks: number };
+  customers: SeasonTotals[]; varieties: SeasonTotals[]; genera: SeasonTotals[];
+};
+export type LooseEnds = {
+  lines: { id: number; customer: string; target_date: string; plant: string; size: string; qty_plugs: number; shipped: number }[];
+  lots: { id: number; lot_code: string; plant: string; status: string; size: string; trays: number; location: string | null }[];
+  tasks: { id: number; kind: string; planned_for: string; plant: string; size: string | null; trays: number | null }[];
+};
+
 export const api = {
   lists: () => call<Lists>("GET", "/api/lists"),
+  seasons: () => call<SeasonRow[]>("GET", "/api/seasons"),
+  looseEnds: (y: number) => call<LooseEnds>("GET", `/api/seasons/${y}/loose-ends`),
+  seasonSummary: (y: number) => call<SeasonSummary | null>("GET", `/api/seasons/${y}/summary`),
+  closeSeason: (y: number, notes: string) => call<{ ok: boolean; summary: SeasonSummary; saved_to: string | null }>("POST", `/api/seasons/${y}/close`, { notes }),
+  reopenSeason: (y: number, reason: string) => call("POST", `/api/seasons/${y}/reopen`, { reason }),
   orderLines: () => call<OrderLine[]>("GET", "/api/order-lines"),
   updateOrderLine: (id: number, body: object) => call<OrderLine>("PATCH", `/api/order-lines/${id}`, body),
   updateShipment: (id: number, body: object) => call("PATCH", `/api/shipments/${id}`, body),

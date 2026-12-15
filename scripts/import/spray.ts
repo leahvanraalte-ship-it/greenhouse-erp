@@ -233,6 +233,8 @@ const client = await pool.connect();
 let added = 0, skipped = 0;
 try {
   await client.query("BEGIN");
+  // Old spray records can fall in closed plug seasons (migration 017).
+  await client.query("SET LOCAL app.season_lock = 'off'");
   const productId = new Map<string, number>();
   for (const [name, p] of byProduct) {
     const recentRates = p.rate.slice(-5);

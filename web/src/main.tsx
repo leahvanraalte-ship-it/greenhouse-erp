@@ -7,6 +7,7 @@ import { api, type Lists } from "./api.ts";
 import { can, loadMe, signOut, useMe } from "./auth.ts";
 import { ChangePassword, SignIn, SwitchUser } from "./SignIn.tsx";
 import { Users } from "./Users.tsx";
+import { Seasons } from "./Seasons.tsx";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
@@ -22,7 +23,7 @@ import { Reports } from "./Reports.tsx";
 import { Transplanting } from "./Transplanting.tsx";
 import { setWorkMode, useWork } from "./work.ts";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "users";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "seasons" | "users";
 
 // Each tab and the permission that shows it (permissions list in server/src/permissions.ts).
 const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
@@ -35,6 +36,7 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
   { tab: "names", label: "Plant names", perm: () => can("names_tab", "view") },
   { tab: "spray", label: "Spray records", perm: () => can("spray_tab", "view") },
   { tab: "reports", label: "Reports", perm: () => can("reports_tab", "view") },
+  { tab: "seasons", label: "Seasons", perm: () => true }, // everyone can see past seasons; closing needs "new_season"
   { tab: "users", label: "Users", perm: () => can("users", "view") || can("permissions", "view") || can("licence") || can("sign_in_history", "view") },
 ];
 
@@ -133,6 +135,7 @@ function App() {
         {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
         {ready && !transplanting && tab === "spray" && <Spray key={user} lists={lists} />}
         {ready && !transplanting && tab === "reports" && <Reports key={user} lists={lists} />}
+        {ready && !transplanting && tab === "seasons" && <Seasons key={user} />}
         {ready && !transplanting && tab === "users" && <Users />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
         {ready && !allowed.length && <div className="banner info">Your account doesn't have any screens switched on yet. Ask Leah.</div>}

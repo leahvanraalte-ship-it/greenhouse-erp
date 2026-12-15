@@ -15,10 +15,18 @@ import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
 import { registerAuth } from "./auth.ts";
 import { registerReportRoutes } from "./reports.ts";
+import { registerSeasonRoutes } from "./seasons.ts";
 
 const app = Fastify({ logger: true });
 
 registerAuth(app);
+
+// A change to a record in a closed plug season is stopped by the database (migration 017).
+// Show its plain message instead of a server error.
+app.setErrorHandler((err: any, _req, reply) => {
+  if (err?.code === "SL001") return reply.status(423).send({ statusCode: 423, error: "Season closed", message: err.message });
+  throw err; // everything else: Fastify's usual error reply
+});
 
 /** Who is making the change: the person signed in on this browser. */
 function who(req: FastifyRequest): string {
@@ -179,6 +187,7 @@ registerShippingRoutes(app, { who, logChange, inTransaction });
 registerOrderEntryRoutes(app, { who, logChange, inTransaction });
 registerSprayRoutes(app, { who, logChange, inTransaction });
 registerReportRoutes(app);
+registerSeasonRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerPlantNameRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
