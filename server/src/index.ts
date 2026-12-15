@@ -13,7 +13,11 @@ import { keepOldName, registerPlantNameRoutes } from "./plantNames.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
+<<<<<<< HEAD
 import { registerAuth } from "./auth.ts";
+=======
+import { registerReportRoutes } from "./reports.ts";
+>>>>>>> origin/main
 
 const app = Fastify({ logger: true });
 
@@ -177,6 +181,7 @@ registerLotRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerShippingRoutes(app, { who, logChange, inTransaction });
 registerOrderEntryRoutes(app, { who, logChange, inTransaction });
 registerSprayRoutes(app, { who, logChange, inTransaction });
+registerReportRoutes(app);
 registerPlantNameRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));

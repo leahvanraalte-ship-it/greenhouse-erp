@@ -1,33 +1,38 @@
-// Reports: one place for the app's reports. Spray is the first section; more come later.
+// Reports: one place for the app's reports: Plug sales and Spray so far; more come later.
 //   Pick a time range (this year, last 12 months, custom …); everything on the page follows it.
+import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { fmtDate, today, type Lists } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
 import { sprayApi, type SprayApp, type SprayProduct } from "./sprayApi.ts";
+import { ListBars, TimeBars, addDays, fmtInt, timeBuckets } from "./charts.tsx";
+import { PlugSalesReport } from "./PlugSalesReport.tsx";
 
 // ---------- time ranges ----------
 
-type RangeKey = "this-year" | "last-year" | "last-12" | "last-30" | "this-month" | "all" | "custom";
+type RangeKey = "this-year" | "last-year" | "next-year" | "last-12" | "next-12" | "last-30" | "this-month" | "all" | "custom";
 const RANGES: { key: RangeKey; label: string }[] = [
   { key: "this-year", label: "This year" },
+  { key: "next-year", label: "Next year" },
   { key: "last-year", label: "Last year" },
   { key: "last-12", label: "Last 12 months" },
+  { key: "next-12", label: "Next 12 months" },
   { key: "last-30", label: "Last 30 days" },
   { key: "this-month", label: "This month" },
   { key: "all", label: "All time" },
   { key: "custom", label: "From … to …" },
 ];
-const iso = (d: Date) => d.toLocaleDateString("en-CA");
-const addDays = (s: string, n: number) => { const [y, m, d] = s.split("-").map(Number); return iso(new Date(y, m - 1, d + n)); };
-function rangeOf(key: RangeKey, from: string, to: string, first: string): [string, string] {
+function rangeOf(key: RangeKey, from: string, to: string, first: string, last: string): [string, string] {
   const t = today(), y = Number(t.slice(0, 4));
   switch (key) {
     case "this-year": return [`${y}-01-01`, t];
     case "last-year": return [`${y - 1}-01-01`, `${y - 1}-12-31`];
+    case "next-year": return [`${y + 1}-01-01`, `${y + 1}-12-31`];
     case "last-12": return [addDays(t, -364), t];
+    case "next-12": return [t, addDays(t, 364)];
     case "last-30": return [addDays(t, -29), t];
     case "this-month": return [`${t.slice(0, 7)}-01`, t];
-    case "all": return [first, t];
+    case "all": return [first, last > t ? last : t];
     default: return [from || first, to || t];
   }
 }
@@ -57,80 +62,10 @@ export function fmtAmount(v: number, unit: "g" | "mL"): string {
   if (unit === "g") return v >= 1000 ? `${(v / 1000).toLocaleString("en-US", { maximumFractionDigits: 2 })} kg` : `${Math.round(v).toLocaleString()} g`;
   return v >= 1000 ? `${(v / 1000).toLocaleString("en-US", { maximumFractionDigits: 2 })} L` : `${Math.round(v).toLocaleString()} mL`;
 }
-const fmtInt = (n: number) => Math.round(n).toLocaleString();
-
-// ---------- charts: one series, app green, hover for the numbers ----------
-
-type Bar = { key: string; label: string; value: number; tip: string };
-
-/** Vertical bars over time (weeks, months or years). */
-function TimeBars({ bars, unit }: { bars: Bar[]; unit: string }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const W = 1000, H = 220, padL = 34, padB = 24, padT = 10;
-  const max = Math.max(1, ...bars.map((b) => b.value));
-  const step = Math.max(1, Math.ceil(max / 4));
-  const ticks = [0, step, step * 2, step * 3, step * 4].filter((t) => t <= max + step);
-  const top = ticks.at(-1)!;
-  const slot = (W - padL) / Math.max(1, bars.length);
-  const bw = Math.max(2, slot - 2);
-  const y = (v: number) => padT + (H - padT - padB) * (1 - v / top);
-  // Label about 8 points along the bottom.
-  const every = Math.max(1, Math.ceil(bars.length / 8));
-  return (
-    <div className="chart" onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${unit} over time`}>
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={padL} x2={W} y1={y(t)} y2={y(t)} className="grid-line" />
-            <text x={padL - 6} y={y(t) + 4} textAnchor="end" className="axis-text">{t}</text>
-          </g>
-        ))}
-        {bars.map((b, i) => {
-          const x = padL + i * slot + 1;
-          const h = y(0) - y(b.value);
-          return (
-            <g key={b.key} onMouseEnter={() => setHover(i)}>
-              <rect x={padL + i * slot} y={padT} width={slot} height={H - padT - padB} fill="transparent" />
-              {b.value > 0 && <path className={`bar ${hover === i ? "on" : ""}`} d={roundTop(x, y(b.value), bw, h)} />}
-              {i % every === 0 && <text x={x + bw / 2} y={H - 6} textAnchor="middle" className="axis-text">{b.label}</text>}
-            </g>
-          );
-        })}
-      </svg>
-      {hover !== null && bars[hover] && (
-        <div className="chart-tip" style={{ left: `${((padL + hover * slot + slot / 2) / W) * 100}%` }}>{bars[hover].tip}</div>
-      )}
-    </div>
-  );
-}
-/** A bar with its top corners rounded (4px), sitting on the baseline. */
-function roundTop(x: number, yTop: number, w: number, h: number) {
-  const r = Math.min(4, w / 2, h);
-  return `M${x},${yTop + h} V${yTop + r} Q${x},${yTop} ${x + r},${yTop} H${x + w - r} Q${x + w},${yTop} ${x + w},${yTop + r} V${yTop + h} Z`;
-}
-
-/** Horizontal bars with the name and number written beside each one. */
-function ListBars({ rows, empty = "Nothing in this time range." }: { rows: { key: string; label: string; sub?: string; value: number; text?: string }[]; empty?: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  if (!rows.length) return <p className="muted">{empty}</p>;
-  return (
-    <div className="hbars">
-      {rows.map((r) => (
-        <div className="hbar" key={r.key} title={`${r.label}: ${r.text ?? r.value}`}>
-          <span className="hbar-label">{r.label}{r.sub && <span className="muted"> {r.sub}</span>}</span>
-          <span className="hbar-track"><span className="hbar-fill" style={{ width: `${(r.value / max) * 100}%` }} /></span>
-          <span className="hbar-num">{r.text ?? fmtInt(r.value)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // ---------- the spray report ----------
 
 const KIND_SHORT: Record<string, string> = { "insects and mites": "insects", diseases: "diseases", weeds: "weeds", "growth regulator": "PGR", other: "other" };
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monday = (s: string) => { const [y, m, d] = s.split("-").map(Number); const dt = new Date(y, m - 1, d); return iso(new Date(y, m - 1, d - ((dt.getDay() + 6) % 7))); };
 
 function SprayReport({ apps, products, from, to }: { apps: SprayApp[]; products: SprayProduct[]; from: string; to: string }) {
   const [person, setPerson] = useState("");
@@ -145,33 +80,7 @@ function SprayReport({ apps, products, from, to }: { apps: SprayApp[]; products:
   const productUses = inRange.reduce((s, a) => s + a.mix.length, 0);
 
   // Over time: weeks for up to ~18 months, months up to 6 years, then years.
-  const spanDays = (Date.parse(to) - Date.parse(from)) / 86400000;
-  const by: "week" | "month" | "year" = spanDays <= 550 ? "week" : spanDays <= 2200 ? "month" : "year";
-  const bars: Bar[] = [];
-  const keyOf = (d: string) => (by === "week" ? monday(d) : by === "month" ? d.slice(0, 7) : d.slice(0, 4));
-  const counts = new Map<string, number>();
-  for (const a of inRange) counts.set(keyOf(a.applied_on), (counts.get(keyOf(a.applied_on)) ?? 0) + 1);
-  if (by === "week") {
-    for (let w = monday(from); w <= to; w = addDays(w, 7)) {
-      const [, m, d] = w.split("-").map(Number);
-      const n = counts.get(w) ?? 0;
-      bars.push({ key: w, label: `${MONTHS[m - 1]} ${d}`, value: n, tip: `Week of ${fmtDate(w)}: ${n} spray${n === 1 ? "" : "s"}` });
-    }
-  } else if (by === "month") {
-    let [y, m] = from.split("-").map(Number);
-    const [ty, tm] = to.split("-").map(Number);
-    while (y < ty || (y === ty && m <= tm)) {
-      const k = `${y}-${String(m).padStart(2, "0")}`;
-      const n = counts.get(k) ?? 0;
-      bars.push({ key: k, label: m === 1 || bars.length === 0 ? `${MONTHS[m - 1]} ${y}` : MONTHS[m - 1], value: n, tip: `${MONTHS[m - 1]} ${y}: ${n} spray${n === 1 ? "" : "s"}` });
-      if (++m > 12) { m = 1; y++; }
-    }
-  } else {
-    for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) {
-      const n = counts.get(String(y)) ?? 0;
-      bars.push({ key: String(y), label: String(y), value: n, tip: `${y}: ${n} spray${n === 1 ? "" : "s"}` });
-    }
-  }
+  const { by, bars } = timeBuckets(from, to, inRange.map((a) => ({ date: a.applied_on, value: 1 })), (n) => `${n} spray${n === 1 ? "" : "s"}`);
 
   // Per person (a spray done by two people counts for each).
   const perPerson = new Map<string, number>();
@@ -279,20 +188,28 @@ function SprayReport({ apps, products, from, to }: { apps: SprayApp[]; products:
 
 // ---------- the Reports screen ----------
 
-const SECTIONS = [{ key: "spray", label: "Spray" }];
+// Each section has its own permission (permissions list items 35 and 36).
+const ALL_SECTIONS = [{ key: "plugs", label: "Plug sales", perm: "report_plug_sales" }, { key: "spray", label: "Spray", perm: "report_spray" }];
 
 export function Reports({ lists }: { lists: Lists }) {
   void lists;
-  const [section, setSection] = useState("spray");
+  const SECTIONS = ALL_SECTIONS.filter((x) => can(x.perm, "view"));
+  const [section, setSection] = useState(() => {
+    const saved = localStorage.getItem("reports:section");
+    return SECTIONS.some((x) => x.key === saved) ? saved! : SECTIONS[0]?.key ?? "";
+  });
+  useEffect(() => { localStorage.setItem("reports:section", section); }, [section]);
   const [range, setRange] = useState<RangeKey>(() => (localStorage.getItem("reports:range") as RangeKey) || "this-year");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [data, setData] = useState<{ applications: SprayApp[]; products: SprayProduct[] } | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { sprayApi.all().then(setData, (e) => setError(e.message)); }, []);
+  useEffect(() => { if (can("report_spray", "view")) sprayApi.all().then(setData, (e) => setError(e.message)); }, []);
   useEffect(() => { localStorage.setItem("reports:range", range); }, [range]);
-  const first = data?.applications.at(-1)?.applied_on ?? today();
-  const [f, t] = rangeOf(range, from, to, first);
+  // "All time" runs from the section's first record to its last (orders can be in the future).
+  const [plugBounds, setPlugBounds] = useState<[string, string] | null>(null);
+  const [first, last] = section === "plugs" ? plugBounds ?? [today(), today()] : [data?.applications.at(-1)?.applied_on ?? today(), today()];
+  const [f, t] = rangeOf(range, from, to, first, last);
 
   return (
     <>
@@ -305,7 +222,7 @@ export function Reports({ lists }: { lists: Lists }) {
       </div>
       <div className="report-tabs no-print">
         {SECTIONS.map((s) => <button key={s.key} className={`btn small ${section === s.key ? "primary" : ""}`} onClick={() => setSection(s.key)}>{s.label}</button>)}
-        <span className="muted">More reports (orders, lots, lead times) will be added here.</span>
+        <span className="muted">More reports (lots, lead times …) can be added here.</span>
       </div>
       <div className="bar range-bar">
         <div className="range-pills" role="radiogroup" aria-label="Time range">
@@ -323,7 +240,9 @@ export function Reports({ lists }: { lists: Lists }) {
         <span className="muted" style={{ alignSelf: "center" }}>{fmtDate(f)} to {fmtDate(t)}</span>
       </div>
       {error && <div className="banner err">{error}</div>}
-      {!data ? <p>Loading…</p> : section === "spray" && <SprayReport apps={data.applications.filter((a) => !a.removed_at)} products={data.products} from={f} to={t} />}
+      {!SECTIONS.length && <p className="muted">There are no reports you're allowed to see yet.</p>}
+      {section === "plugs" && <PlugSalesReport from={f} to={t} onBounds={setPlugBounds} />}
+      {section === "spray" && (!data ? <p>Loading…</p> : <SprayReport apps={data.applications.filter((a) => !a.removed_at)} products={data.products} from={f} to={t} />)}
     </>
   );
 }
