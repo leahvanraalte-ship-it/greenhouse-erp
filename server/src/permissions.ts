@@ -86,6 +86,8 @@ export const ITEMS: Item[] = [
   { key: "change_log", n: 45, area: "Change log and undo", label: "Change log screen", covers: "Every change in the app, by person, date and record", options: VN, start: s("view", "view", "none"), later: true },
   { key: "undo_own", n: 46, area: "Change log and undo", label: "Undo or redo own changes", covers: "Undo and Redo buttons for your own changes", options: YN, start: s("yes", "yes", "yes"), later: true },
   { key: "undo_others", n: 47, area: "Change log and undo", label: "Undo other people's changes", covers: "Undo something someone else changed", options: YN, start: s("yes", "no", "no"), later: true },
+  // Plug season (Sept 1 to Aug 31): the yearly switch-over to a new season and how old seasons are stored.
+  { key: "new_season", n: 49, area: "Plug season", label: "Start a new plug season", covers: "Yearly switch-over (Sept 1): close the old season, keep its records", options: YN, start: s("no", "no", "no"), later: true },
   { key: "sign_in_history", n: 48, area: "Change log and undo", label: "Sign-in history", covers: "Who signed in and when, failed sign-ins", options: VN, start: s("none", "none", "none") },
 ];
 
