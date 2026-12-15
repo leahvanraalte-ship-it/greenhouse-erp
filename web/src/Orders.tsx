@@ -31,6 +31,8 @@ export function Orders({ lists }: { lists: Lists }) {
 
   const [startBy, setStartBy] = useState<Record<number, LineStartBy[]>>({});
   const [startFilter, setStartFilter] = usePref("orders", "startBy", "");
+  const [groupBy, setGroupBy] = usePref<"customer" | "variety">("orders", "groupBy", "customer");
+  const byVariety = groupBy === "variety";
   const load = () => {
     api.startBy().then(setStartBy).catch(() => setStartBy({}));
     return Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
@@ -61,11 +63,18 @@ export function Orders({ lists }: { lists: Lists }) {
       (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
   }, [lines, search, customer, month, cover, showMillgrove, showCancelled, startFilter, startBy]);
 
+  // By customer: one group per shipment, in ship date order.
+  // By variety: one group per plant A-Z, its lines by ship date, then customer.
   const groups = useMemo(() => {
-    const g = new Map<number, OrderLine[]>();
-    for (const l of shown) g.set(l.shipment_id, [...(g.get(l.shipment_id) ?? []), l]);
-    return [...g.values()];
-  }, [shown]);
+    const g = new Map<string, OrderLine[]>();
+    for (const l of shown) {
+      const k = byVariety ? l.plant ?? "(plant not matched)" : String(l.shipment_id);
+      g.set(k, [...(g.get(k) ?? []), l]);
+    }
+    if (!byVariety) return [...g.values()];
+    return [...g.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([, ls]) => ls.sort((a, b) => a.target_date.localeCompare(b.target_date) || a.customer.localeCompare(b.customer)));
+  }, [shown, byVariety]);
 
   const totalPlugs = shown.reduce((s, l) => s + (l.cancelled ? 0 : l.qty_plugs), 0);
 
@@ -75,6 +84,12 @@ export function Orders({ lists }: { lists: Lists }) {
       <p className="sub">Each line shows whether lots are growing to cover it. {lines && `${shown.length} lines, ${totalPlugs.toLocaleString("en-US")} plugs shown.`}</p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
+        <label>Group by
+          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as "customer" | "variety")}>
+            <option value="customer">Customer and ship date</option>
+            <option value="variety">Variety (A-Z)</option>
+          </select>
+        </label>
         <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant, customer or note" /></label>
         <label>Customer
           <select value={customer} onChange={(e) => setCustomer(e.target.value)}>
@@ -111,7 +126,7 @@ export function Orders({ lists }: { lists: Lists }) {
           <table className="t">
             <thead>
               <tr>
-                <th>Plant</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
+                <th>{byVariety ? "Ships · Customer" : "Plant"}</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
                 <th>Allotted from lots</th><th>Notes</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th></th>
               </tr>
             </thead>
@@ -119,7 +134,17 @@ export function Orders({ lists }: { lists: Lists }) {
               const s = g[0];
               const loose = s.customer_kind === "internal" ? 0 : unmatched.get(s.customer) ?? 0;
               return (
-                <tbody key={s.shipment_id}>
+                <tbody key={byVariety ? `v-${s.plant}` : s.shipment_id}>
+                  {byVariety ? (
+                  <tr className="group">
+                    <td colSpan={10}>
+                      {s.plant ?? "(plant not matched)"}{" "}
+                      <span className="muted">
+                        · {g.length} lines · {g.reduce((n, l) => n + (l.cancelled ? 0 : l.qty_plugs), 0).toLocaleString("en-US")} plugs
+                      </span>
+                    </td>
+                  </tr>
+                  ) : (
                   <tr className="group">
                     <td colSpan={10}>
                       {s.customer} · {fmtDate(s.target_date)}{" "}
@@ -131,11 +156,14 @@ export function Orders({ lists }: { lists: Lists }) {
                       <button className="btn small" onClick={() => setEditShip(s)}>Edit date</button>
                     </td>
                   </tr>
+                  )}
                   {g.map((l) => {
                     const c = coverage(l);
                     return (
                       <tr key={l.id} className={l.cancelled ? "cancelled" : ""}>
-                        <td>{l.plant}</td>
+                        <td>{byVariety
+                          ? <><span style={{ whiteSpace: "nowrap" }}>{fmtDate(l.target_date)}</span> · {l.customer}</>
+                          : l.plant}</td>
                         <td className="num">{l.size}</td>
                         <td>{l.prop_method}</td>
                         <td className="num">{l.qty_plugs.toLocaleString("en-US")}</td>
