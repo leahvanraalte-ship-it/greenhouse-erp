@@ -91,6 +91,8 @@ async function syncLot(db: Client, lotId: number) {
 export type StepBody = {
   done_on: string; to_size: string; trays: number; trays_used?: number | null; per_cell?: number | null;
   location_id?: number | null; notes?: string | null; split?: boolean;
+  /** Other lots of the same plant whose trays go into this same transplant job. */
+  combine?: { lot_id: number; trays_used: number }[];
 };
 
 /**
@@ -125,14 +127,38 @@ export async function addStep(db: Client, h: Pick<Helpers, "logChange">, by: str
     await syncLot(db, lotId);
     target = child.id;
   }
+  // Seed trays from other lots of the same plant, combined into this job.
+  const [{ lot_code: targetCode }] = (await db.query("SELECT lot_code FROM lots WHERE id = $1", [target])).rows;
+  const combinedText: string[] = [];
+  for (const c of b.combine ?? []) {
+    const cUsed = Number(c.trays_used);
+    if (!c.lot_id || !(cUsed > 0)) continue;
+    if (c.lot_id === lotId || c.lot_id === target) throw bad("A lot can't be added to its own transplant.");
+    const other = await lotNow(db, c.lot_id);
+    if (other.plant_id !== now.plant_id) throw bad(`${other.lot_code} is a different variety. Only the same variety can be combined.`);
+    if (cUsed > other.trays + 0.001) throw bad(`Only ${fmt(other.trays)} ${other.trays === 1 ? "tray" : "trays"} of ${other.size}s available in ${other.lot_code}.`);
+    const text = `${fmt(cUsed)} × ${other.size}`;
+    await db.query(
+      "INSERT INTO lot_events (lot_id, happened_on, kind, stage, trays, trays_change, related_lot_id, notes, created_by) VALUES ($1,$2,'split off',$3,$4,$5,$6,$7,$8)",
+      [other.id, b.done_on, other.stage, cUsed, -cUsed, target, `${text} combined into ${targetCode} (${b.to_size}s)`, by]);
+    await h.logChange(db, by, "lot", other.id, null, null, null, `${text} combined into ${targetCode} (${b.to_size}s)`);
+    if (other.trays - cUsed <= 0.001) {
+      await db.query("UPDATE lots SET status = 'closed' WHERE id = $1", [other.id]);
+      await h.logChange(db, by, "lot", other.id, "status", other.status, "closed", `All trays transplanted into ${targetCode}`);
+    }
+    await syncLot(db, other.id);
+    combinedText.push(`${other.lot_code} (${text})`);
+  }
+  const stepNotes = [b.notes, combinedText.length ? `Combined with ${combinedText.join(", ")}` : null].filter(Boolean).join(" · ") || null;
+
   const [{ next }] = (await db.query("SELECT COALESCE(MAX(step_no), 0) + 1 AS next FROM lot_steps WHERE lot_id = $1", [target])).rows;
   await db.query(
     `INSERT INTO lot_steps (lot_id, step_no, done_on, from_size, to_size, trays_used, trays, per_cell, location_id, notes, created_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [target, next, b.done_on, fromSize, b.to_size, used, Number(b.trays), b.per_cell ?? null, b.location_id || null, b.notes || null, by]);
+    [target, next, b.done_on, fromSize, b.to_size, used, Number(b.trays), b.per_cell ?? null, b.location_id || null, stepNotes, by]);
   if (b.location_id) await db.query("UPDATE lots SET location_id = $2 WHERE id = $1", [target, b.location_id]);
   await h.logChange(db, by, "lot", target, null, null, null,
-    `${reason}: ${fmt(used)} × ${fromSize} → ${fmt(b.trays)} × ${b.to_size}${b.per_cell ? ` at ${fmt(b.per_cell)} per plug` : ""}`);
+    `${reason}: ${fmt(used)} × ${fromSize}${combinedText.length ? ` + ${combinedText.join(" + ")}` : ""} → ${fmt(b.trays)} × ${b.to_size}${b.per_cell ? ` at ${fmt(b.per_cell)} per plug` : ""}`);
   await syncLot(db, target);
   return target;
 }
