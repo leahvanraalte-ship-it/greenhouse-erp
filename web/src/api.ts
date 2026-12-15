@@ -106,6 +106,7 @@ export const api = {
   undoStep: (id: number, v?: number) => call<Lot>("DELETE", `/api/lots/${id}/steps/last${v ? `?v=${v}` : ""}`),
   shipOrder: (shipmentId: number, body: object) => call<{ status: string; report: { line: string; plugs: number; lots: string[]; notFromLots: number }[] }>("POST", `/api/shipments/${shipmentId}/ship`, body),
   addEvent: (id: number, body: object) => call<Lot>("POST", `/api/lots/${id}/events`, body),
+  bulkLots: (body: object) => call<Lot[]>("POST", "/api/lots/bulk", body),
   removeEvent: (id: number, eventId: number, v?: number) => call<Lot>("DELETE", `/api/lots/${id}/events/${eventId}${v ? `?v=${v}` : ""}`),
   similarLots: (plantId: number, startedOn: string, size: string) =>
     call<Lot[]>("GET", `/api/lots/similar?plant_id=${plantId}&started_on=${startedOn}&size=${encodeURIComponent(size)}`),

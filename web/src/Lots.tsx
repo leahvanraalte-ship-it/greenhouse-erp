@@ -3,6 +3,8 @@
 //   N            new lot row
 //   ↑ ↓          move between lots, Enter opens the lot
 //   In a lot:    T transplant, L log trays, G grown for, U update, H history, P tag, Esc close
+//   Several:     Space marks a lot, Shift+↑↓ marks as you go, Ctrl+A marks all shown;
+//                then D dump, O pot up, M move, S status for all marked; Esc unmarks
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
@@ -20,6 +22,7 @@ const short = (d: string | null | undefined) => (d ? fmtDate(d).replace(/, \d{4}
 
 type SortKey = "lot" | "plant" | "started" | "size" | "left" | "where" | "status";
 type Popup = "transplant" | "log" | "grown" | "update" | "history" | "tag" | null;
+type BulkAction = "dumped" | "potted up" | "moved" | "status";
 
 /** Everything about a lot as one lower-case string, for the search box. */
 function haystack(l: Lot): string {
@@ -47,6 +50,8 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
   const [sel, setSel] = useState<number | null>(null);        // highlighted lot id
   const [openId, setOpenId] = useState<number | null>(null);  // lot shown in the side panel
   const [popup, setPopup] = useState<Popup>(null);
+  const [marked, setMarked] = useState<Set<number>>(new Set());  // lots marked for a bulk change
+  const [bulk, setBulk] = useState<BulkAction | null>(null);
   const [lastSaved, setLastSaved] = useState<Lot | null>(null);
   const [newFocus, setNewFocus] = useState(newSignal);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -98,10 +103,11 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
     });
   }
 
-  function move(delta: number) {
+  function move(delta: number, markAlong = false) {
     if (!shown.length) return;
     const i = shown.findIndex((l) => l.id === sel);
     const next = shown[Math.min(Math.max(i + delta, 0), shown.length - 1)];
+    if (markAlong) setMarked((m) => new Set([...m, ...(sel ? [sel] : []), next.id]));
     setSel(next.id);
     if (openId) setOpenId(next.id);
     setTimeout(() => tableRef.current?.querySelector(`tr[data-id="${next.id}"]`)?.scrollIntoView({ block: "nearest" }), 0);
@@ -110,7 +116,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
   // Screen-wide keys.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (popup) return;
+      if (popup || bulk) return;
       const t = e.target as HTMLElement;
       const typing = t.closest("input, textarea, select, [contenteditable]") !== null;
       const inSearch = t === searchRef.current;
@@ -126,8 +132,22 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
         return;
       }
       if (inSearch && e.key === "Escape") { e.preventDefault(); if (search) setSearch(""); else searchRef.current?.blur(); return; }
+      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        e.preventDefault(); setMarked(new Set(shown.filter((l) => !CLOSED.includes(l.status)).map((l) => l.id))); return;
+      }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
+      if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1, true); return; }
+      if (e.key === " " && sel) {
+        e.preventDefault();
+        setMarked((m) => { const n = new Set(m); if (n.has(sel)) n.delete(sel); else n.add(sel); return n; });
+        move(1); return;
+      }
+      if (marked.size > 0) {
+        const bulkKeys: Record<string, BulkAction> = { d: "dumped", o: "potted up", m: "moved", s: "status" };
+        if (bulkKeys[k]) { e.preventDefault(); setBulk(bulkKeys[k]); return; }
+        if (e.key === "Escape" && !openId) { e.preventDefault(); setMarked(new Set()); return; }
+      }
       if (e.key === "/") { e.preventDefault(); searchRef.current?.focus(); return; }
       if (k === "n") { e.preventDefault(); setNewFocus((n) => n + 1); return; }
       if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); move(1); return; }
@@ -144,7 +164,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [popup, shown, sel, openId, search]);
+  }, [popup, bulk, shown, sel, openId, search, marked]);
 
   const toCheck = (lots ?? []).filter((l) => l.needs_check).length;
   const popupLot = openLot ?? (sel ? byId.get(sel) ?? null : null);
@@ -191,12 +211,27 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
         <label className="check"><input type="checkbox" checked={checkOnly} onChange={(e) => setCheckOnly(e.target.checked)} /> Needs checking only</label>
         <span className="muted" style={{ alignSelf: "center" }}>{shown.length} of {lots?.length ?? 0} lots</span>
       </div>
+      {marked.size > 0 && (
+        <div className="bulk-bar">
+          <b>{marked.size} {marked.size === 1 ? "lot" : "lots"} marked</b>
+          <span className="muted">{fmtNum([...marked].reduce((n, id) => n + (Number(byId.get(id)?.current_trays) || 0), 0))} trays</span>
+          <button className="btn small" onClick={() => setBulk("dumped")}><kbd>D</kbd> Dump</button>
+          <button className="btn small" onClick={() => setBulk("potted up")}><kbd>O</kbd> Pot up</button>
+          <button className="btn small" onClick={() => setBulk("moved")}><kbd>M</kbd> Move</button>
+          <button className="btn small" onClick={() => setBulk("status")}><kbd>S</kbd> Status</button>
+          <button className="btn small" onClick={() => setMarked(new Set())}><kbd>Esc</kbd> Unmark</button>
+        </div>
+      )}
       {!lots && !error && <p>Loading…</p>}
       {lots && (
         <div className="scroll lots-scroll" ref={tableRef}>
           <table className="t dense">
             <thead>
               <tr>
+                <th className="mark" title="Space marks a lot, Ctrl+A marks all shown">
+                  <input type="checkbox" tabIndex={-1} checked={shown.length > 0 && shown.every((l) => marked.has(l.id))}
+                    onChange={(e) => setMarked(e.target.checked ? new Set(shown.map((l) => l.id)) : new Set())} />
+                </th>
                 {th("lot", "Lot")}{th("plant", "Plant")}{th("started", "Started")}<th>Method</th><th>Supplier</th>
                 <th>Started in</th><th className="num">Per cell</th><th>Transplants</th>{th("size", "Now", "num")}{th("left", "Trays left", "num")}
                 {th("where", "Where")}{th("status", "Status")}<th>Grown for</th><th>Notes</th>
@@ -206,8 +241,10 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
               {shown.map((l) => {
                 const spare = sparePlants(l, lineMap);
                 return (
-                  <tr key={l.id} data-id={l.id} className={`${l.id === sel ? "sel" : ""} ${CLOSED.includes(l.status) ? "closed" : ""}`}
+                  <tr key={l.id} data-id={l.id} className={`${l.id === sel ? "sel" : ""} ${marked.has(l.id) ? "marked" : ""} ${CLOSED.includes(l.status) ? "closed" : ""}`}
                     onClick={() => setSel(l.id)} onDoubleClick={() => { setSel(l.id); setOpenId(l.id); }}>
+                    <td className="mark"><input type="checkbox" tabIndex={-1} checked={marked.has(l.id)} onClick={(e) => e.stopPropagation()}
+                      onChange={() => setMarked((m) => { const n = new Set(m); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} /></td>
                     <td className="code">{l.lot_code}{l.parent_lot && <div className="muted">from {l.parent_lot}</div>}</td>
                     <td className="plant">{l.plant ?? <span className="chip warn">not matched</span>}</td>
                     <td className="nw">{short(l.started_on)}</td>
@@ -237,6 +274,9 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
       {openLot && <LotPanel lot={openLot} lineMap={lineMap} onClose={() => setOpenId(null)} onAction={setPopup} onOpenLot={(code) => {
         const l = lots?.find((x) => x.lot_code === code); if (l) { setSel(l.id); setOpenId(l.id); }
       }} onChanged={(l) => replace([l])} setError={setError} />}
+      {bulk && <BulkChange action={bulk} lots={[...marked].map((id) => byId.get(id)).filter((l): l is Lot => !!l)} lists={lists}
+        onClose={() => setBulk(null)}
+        onSaved={(updated, msg) => { replace(updated); setBulk(null); setMarked(new Set()); setFlash(msg); }} />}
       {popup && popupLot && (
         <>
           {popup === "transplant" && <Transplant lot={popupLot} lists={lists} onClose={closePopup}
@@ -256,7 +296,8 @@ function Keys() {
   return (
     <span className="keys">
       <kbd>Ctrl</kbd>+<kbd>F</kbd> search · <kbd>N</kbd> new lot · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> open ·
-      {" "}<kbd>T</kbd> transplant · <kbd>L</kbd> log trays · <kbd>G</kbd> grown for · <kbd>A</kbd> allocate · <kbd>U</kbd> update · <kbd>H</kbd> history · <kbd>P</kbd> tag
+      {" "}<kbd>T</kbd> transplant · <kbd>L</kbd> log trays · <kbd>G</kbd> grown for · <kbd>A</kbd> allocate · <kbd>U</kbd> update · <kbd>H</kbd> history · <kbd>P</kbd> tag ·
+      {" "}<kbd>Space</kbd> mark several, then <kbd>D</kbd> dump · <kbd>O</kbd> pot up · <kbd>M</kbd> move · <kbd>S</kbd> status
     </span>
   );
 }
@@ -546,6 +587,86 @@ function MoveTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: L
         </div>
         <label className="field" style={{ marginTop: 14 }}>Why? (optional)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Moved to cover CBV's April order" onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
         <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div>
+      </div>
+    </Modal>
+  );
+}
+
+const BULK_OPTIONS: Option[] = [
+  { value: "dumped", label: "Dump every tray left", keys: "d" },
+  { value: "potted up", label: "Pot up every tray left", keys: "o p" },
+  { value: "moved", label: "Move to one place", keys: "m" },
+  { value: "status", label: "Set the status", keys: "s" },
+];
+
+/** One change for every marked lot, saved together (all or nothing). */
+function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
+  action: BulkAction; lots: Lot[]; lists: Lists; onClose: () => void; onSaved: (updated: Lot[], msg: string) => void;
+}) {
+  const first = useRef<ComboHandle>(null);
+  const [action, setAction] = useState<string>(start);
+  const [date, setDate] = useState(today());
+  const [loc, setLoc] = useState("");
+  const [status, setStatus] = useState("saleable");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const locRef = useRef<ComboHandle>(null);
+  const statusRef = useRef<ComboHandle>(null);
+  const notesRef = useRef<HTMLInputElement>(null);
+  // Start where the typing is: the place for a move, the status, or the notes for dump / pot up.
+  useEffect(() => { (start === "moved" ? locRef.current : start === "status" ? statusRef.current : notesRef.current)?.focus(); }, []);
+  const out = action === "dumped" || action === "potted up";
+  const totalTrays = lots.reduce((n, l) => n + (Number(l.current_trays) || 0), 0);
+  const allotted = out ? lots.filter((l) => l.allocations.some((a) => a.order_line_id && Number(a.plugs) > 0)) : [];
+  const locCode = lists.locations.find((x) => String(x.id) === loc)?.code;
+  async function save() {
+    setError(""); setSaving(true);
+    try {
+      const updated = await api.bulkLots({ action, happened_on: date, location_id: loc ? Number(loc) : null, status, notes: notes || null,
+        lots: lots.map((l) => ({ id: l.id, expected_version: l.row_version })) });
+      const what = action === "moved" ? `moved to ${locCode}` : action === "status" ? `set to ${status}` : `${action} (${fmtNum(totalTrays)} trays)`;
+      onSaved(updated, `${lots.length} ${lots.length === 1 ? "lot" : "lots"} ${what}: ${lots.map((l) => l.lot_code).join(", ")}.`);
+    } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
+  }
+  const keys = useFormKeys(save);
+  return (
+    <Modal title={`Change ${lots.length} marked ${lots.length === 1 ? "lot" : "lots"}`} onClose={onClose} wide>
+      <div onKeyDown={keys}>
+        {error && <div className="banner err">{error}</div>}
+        <div className="grid">
+          <label className="field">What to do<Combo ref={first} value={action} options={BULK_OPTIONS} onChange={setAction} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
+          {action !== "status" && <label className="field">Date<DateBox value={date} onChange={setDate} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
+          {action === "moved" && <label className="field">Move to<Combo ref={locRef} value={loc} options={locationOptions(lists)} onChange={setLoc} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
+          {action === "status" && <label className="field">New status<Combo ref={statusRef} value={status} options={STATUS_OPTIONS} onChange={setStatus} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
+        </div>
+        <label className="field" style={{ marginTop: 12 }}>Notes (go on every lot)<input ref={notesRef} value={notes} onChange={(e) => setNotes(e.target.value)}
+          placeholder={action === "dumped" ? "Botrytis in P3" : action === "moved" ? "Making room in P1" : ""}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
+        <div className="scroll" style={{ maxHeight: "40vh", overflow: "auto", marginTop: 12 }}>
+          <table className="t dense">
+            <thead><tr><th>Lot</th><th>Plant</th><th className="num">Trays left</th><th>Where</th><th>Status</th><th>After</th></tr></thead>
+            <tbody>
+              {lots.map((l) => (
+                <tr key={l.id}>
+                  <td className="code">{l.lot_code}</td><td>{l.plant}</td>
+                  <td className="num">{fmtNum(l.current_trays)} × {l.current_size}</td><td>{l.location}</td><td>{l.status}</td>
+                  <td className="muted">{out ? (Number(l.current_trays) > 0 ? `0 trays, ${action}` : "no trays left: unchanged")
+                    : action === "moved" ? (locCode ? (l.location === locCode ? "already there" : `in ${locCode}`) : "")
+                    : status !== l.status ? status : "unchanged"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {allotted.length > 0 && <p className="over-note">{allotted.map((l) => l.lot_code).join(", ")} {allotted.length === 1 ? "is" : "are"} allotted to orders. Those orders will need covering from another lot (Allocate).</p>}
+        <div className="row-end">
+          <span className="muted" style={{ alignSelf: "center" }}>Ctrl+Enter saves all {lots.length}</span>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={saving || (action === "moved" && !loc)} onClick={save}>
+            {out ? `${action === "dumped" ? "Dump" : "Pot up"} ${fmtNum(totalTrays)} trays` : action === "moved" ? `Move ${lots.length} lots` : `Set ${lots.length} lots to ${status}`}
+          </button>
+        </div>
       </div>
     </Modal>
   );

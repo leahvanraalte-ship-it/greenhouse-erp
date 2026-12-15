@@ -216,6 +216,41 @@ export function registerLotRoutes(app: FastifyInstance, h: Helpers) {
     });
   });
 
+  // Several lots at once (marked on the Lots screen): dump or pot up every tray left, move to
+  // one place, or set one status. One transaction: either every lot saves or none do.
+  app.post<{ Body: { action: "dumped" | "potted up" | "moved" | "status"; lots: { id: number; expected_version?: number }[];
+    happened_on: string; location_id?: number | null; status?: string; notes?: string | null } }>("/api/lots/bulk", async (req) => {
+    const by = h.who(req);
+    const b = req.body;
+    if (!b.lots?.length) throw bad("Mark at least one lot.");
+    if (!["dumped", "potted up", "moved", "status"].includes(b.action)) throw bad("Pick what to do.");
+    if (b.action === "moved" && !b.location_id) throw bad("Pick where they moved to.");
+    if (b.action === "status" && !b.status) throw bad("Pick the new status.");
+    if (b.action !== "status" && !b.happened_on) throw bad("Pick the date.");
+    return h.inTransaction(async (db) => {
+      const out = [];
+      for (const x of [...b.lots].sort((p, q) => p.id - q.id)) {
+        await lockAndCheck(db, x.id, x.expected_version);
+        if (b.action === "status") {
+          const [old] = (await db.query("SELECT status, saleable_on, needs_check FROM lots WHERE id = $1", [x.id])).rows;
+          const saleableOn = b.status === "saleable" && !old.saleable_on ? (b.happened_on || new Date().toISOString().slice(0, 10)) : old.saleable_on;
+          if (old.status !== b.status) await h.logChange(db, by, "lot", x.id, "status", old.status, b.status, b.notes);
+          if (old.needs_check) await h.logChange(db, by, "lot", x.id, "needs_check", true, false, b.notes);
+          await db.query("UPDATE lots SET status = $2, saleable_on = $3, needs_check = false, check_reason = NULL WHERE id = $1", [x.id, b.status, saleableOn]);
+        } else if (b.action === "moved") {
+          const now = await lotNow(db, x.id);
+          if (Number(now.location_id) !== Number(b.location_id))
+            await addEvent(db, h, by, x.id, { happened_on: b.happened_on, kind: "moved", location_id: Number(b.location_id), notes: b.notes ?? null });
+        } else {
+          const now = await lotNow(db, x.id);
+          if (now.trays > 0.001) await addEvent(db, h, by, x.id, { happened_on: b.happened_on, kind: b.action, trays: now.trays, notes: b.notes ?? null });
+        }
+        out.push(await one(db, x.id));
+      }
+      return out;
+    });
+  });
+
   // Tray log: shipped, dumped, potted up, moved, counted, other.
   app.post<{ Params: { id: string }; Body: EventBody & { expected_version?: number } }>("/api/lots/:id/events", async (req) => {
     const by = h.who(req);
