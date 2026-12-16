@@ -56,15 +56,24 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
   const [typing, setTyping] = useState(false);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
+  // A typed name that isn't in the list (only where a new one can be added): it stays in the box,
+  // marked red, until it's added or replaced, so nothing typed is ever silently wiped (Leah, Dec 16).
+  const [held, setHeld] = useState<string | null>(null);
 
   // Show the picked label whenever the value changes from outside.
-  useEffect(() => { if (!typing) setText(selected?.label ?? ""); }, [value, selected?.label]);
+  useEffect(() => {
+    if (selected) setHeld(null);
+    if (!typing && !(held && !selected)) setText(selected?.label ?? "");
+  }, [value, selected?.label]);
 
   const matches = useMemo(() => (typing ? rank(options, text) : options).slice(0, 200), [options, text, typing]);
   // "+ Add" sits after the matches when the typed text isn't an exact name.
   const canCreate = !!onCreate && typing && text.trim().length > 1 && !options.some((o) => norm(o.label) === norm(text.trim()));
   const last = matches.length - 1 + (canCreate ? 1 : 0);
-  function create() { const t = text.trim(); setTyping(false); setOpen(false); setText(selected?.label ?? ""); onCreate?.(t); }
+  function create() { const t = text.trim(); setTyping(false); setOpen(false); setText(t); setHeld(t); onCreate?.(t); }
+  /** Keep unmatched typed text in the box (red) instead of clearing it. */
+  function hold() { const t = text.trim(); setTyping(false); setOpen(false); setText(t); setHeld(t); }
+  const unmatched = () => !!onCreate && text.trim() !== "" && !options.some((o) => norm(o.label) === norm(text.trim()));
   useEffect(() => { listRef.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" }); }, [hi, open]);
 
   function pick(o: Option | undefined) {
@@ -84,12 +93,17 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
       setHi((h) => Math.min(Math.max(h + (e.key === "ArrowDown" ? 1 : -1), 0), last));
       return;
     }
-    if (e.key === "Escape" && (open || typing)) {
-      e.preventDefault(); e.stopPropagation(); setTyping(false); setOpen(false); setText(selected?.label ?? "");
+    if (e.key === "Escape" && (open || typing || held)) {
+      e.preventDefault(); e.stopPropagation(); setTyping(false); setOpen(false); setHeld(null); setText(selected?.label ?? "");
       return;
     }
+    // Right arrow at the end of a new name: same as Enter on "+ Add".
+    if (e.key === "ArrowRight" && canCreate && matches.length === 0 && e.currentTarget.selectionStart === text.length) {
+      e.preventDefault(); e.stopPropagation(); create(); return;
+    }
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
-      if (canCreate && (hi === matches.length || matches.length === 0)) { e.preventDefault(); create(); return; }
+      if (canCreate && (hi === matches.length || matches.length === 0)) { e.preventDefault(); e.stopPropagation(); create(); return; }
+      if (held && !typing && onCreate) { e.preventDefault(); e.stopPropagation(); create(); return; }
       if (open || typing) { e.preventDefault(); pick(matches[hi]); onEnter?.(); return; }
       if (onEnter) { e.preventDefault(); onEnter(); }
       return;
@@ -97,6 +111,7 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
     if (e.key === "Tab" && (open || typing) && !e.shiftKey) {
       // Tab takes the highlighted match and moves on, like Excel's autocomplete.
       if (typing && text.trim() === "") { pick(undefined); onChange(""); return; }
+      if (matches.length === 0 && unmatched()) { hold(); return; }
       pick(matches[hi]);
     }
   }
@@ -104,8 +119,9 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
   function onBlur() {
     if (!typing) { setOpen(false); return; }
     // Leaving the box keeps a typed name only if it matches one exactly; a cleared box means blank.
-    if (text.trim() === "") { pick(undefined); onChange(""); return; }
+    if (text.trim() === "") { setHeld(null); pick(undefined); onChange(""); return; }
     const exact = options.find((o) => norm(o.label) === norm(text.trim()));
+    if (!exact && unmatched()) { hold(); return; }
     pick(exact);
   }
 
@@ -117,7 +133,8 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
   );
   let lastGroup: string | undefined;
   return (
-    <div className={`combo ${className ?? ""}`} style={{ width }}>
+    <div className={`combo ${className ?? ""} ${held && !typing ? "needs" : ""}`} style={{ width }}
+      title={held && !typing ? `“${held}” isn't in the list yet. Press Enter to add it, or type another name.` : undefined}>
       <input
         ref={input}
         value={text}
@@ -128,7 +145,7 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
         aria-expanded={open}
         aria-autocomplete="list"
         onFocus={(e) => e.target.select()}
-        onChange={(e) => { setText(e.target.value); setTyping(true); setOpen(true); setHi(0); }}
+        onChange={(e) => { setText(e.target.value); setTyping(true); setOpen(true); setHi(0); setHeld(null); }}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
       />
@@ -157,6 +174,7 @@ export const Combo = forwardRef<ComboHandle, Props>(function Combo(
       )}
       {open && canCreate && matches.length === 0 && <div className="combo-list">{addOpt}</div>}
       {open && typing && matches.length === 0 && !canCreate && <div className="combo-list"><div className="combo-opt muted">No match. Esc to undo.</div></div>}
+      {held && !typing && !open && <div className="combo-needs">Not in the list yet: add it or pick another</div>}
     </div>
   );
 });

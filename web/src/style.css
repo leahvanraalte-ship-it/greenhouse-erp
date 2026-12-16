@@ -339,3 +339,7 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 .modal h2 .help-tip { margin-left: 8px; }
 @media print { .help-panel, .help-tip, .help-btn { display: none !important; } .help-term { text-decoration: none; } }
 .here + .help-btn { margin-left: 0; }
+
+/* A typed name that isn't in the list yet: kept in the box, marked until it's added or replaced. */
+.combo.needs input { border-color: #c0392b; background: #fdecea; }
+.combo-needs { color: #a12d22; font-size: 12px; margin-top: 2px; }

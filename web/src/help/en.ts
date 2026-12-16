@@ -133,6 +133,7 @@ export const en: HelpText = {
           "Boxes for plants, customers, suppliers and places are pick boxes: type a few letters and the list narrows. Use the arrow keys or the mouse to choose, then Enter or Tab.",
           "Several words work: **ech whi** finds Echinacea purpurea- White Swan. Old spellings and former names find the plant too.",
           "Not in the list? Some boxes offer **+ Add …** at the bottom so you can add a new one on the spot. Likely misspellings are flagged.",
+          "In those boxes a new name you typed is never wiped: if you move on without adding it, it stays in the box, shaded red, until you add it or pick another name. Enter (or the right arrow at the end of the name) opens the add form.",
         ] },
         { heading: "Typing dates", body: [
           "Date boxes understand short ways of writing a date: **t** today, **y** yesterday, **-2** two days ago, **12/14**, **dec 14** or **14 dec**. A little note under the box shows the date it understood.",
@@ -527,6 +528,9 @@ export const en: HelpText = {
           "Pick a plant on the left and change its [[acceptedName|accepted name]]. The old name is kept as a former name, so searches and imports still find it.",
           "Orders, lots and lead time records stay with the plant. Nothing is lost.",
         ] },
+        { heading: "Native", body: [
+          "Tick or untick **Native** under the accepted name. It's shown next to the name, never as part of it.",
+        ] },
         { heading: "Other names", body: [
           "Add former names, old spellings and synonyms under **Other names**. Any of them finds the plant when typing an order or importing.",
         ] },
@@ -547,6 +551,7 @@ export const en: HelpText = {
         { heading: "Fixing them", body: [
           "Each row shows the name now and a suggested name. Change the suggestion if it's wrong, then press Enter: it's saved and you move to the next one.",
           "The old name is kept as an alias, so old spellings still find the plant.",
+          "Tick **Native** on a plant's row if it's a native (plants added while entering an order may need this set).",
         ] },
       ],
       keys: [{ keys: "Enter", does: "Save this name and go to the next" }],

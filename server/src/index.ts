@@ -501,7 +501,7 @@ app.put<{ Body: Record<string, string> }>("/api/settings", async (req) => {
   return { ok: true };
 });
 
-app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null; name?: string; needs_review?: boolean } }>("/api/plants/:id", async (req) => {
+app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null; name?: string; needs_review?: boolean; is_native?: boolean } }>("/api/plants/:id", async (req) => {
   const by = who(req);
   const id = Number(req.params.id);
   await inTransaction(async (db) => {
@@ -522,6 +522,11 @@ app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_
         await keepOldName(db, id, old.name, "former name", "Renamed in the app", by);
         await logChange(db, by, "plant", id, "name", old.name, name, "Name fixed");
       }
+    }
+    // Native is shown as information next to the name, never part of it (Leah: fix it when reviewing names).
+    if (req.body.is_native !== undefined && !!req.body.is_native !== old.is_native) {
+      await db.query("UPDATE plants SET is_native = $2 WHERE id = $1", [id, !!req.body.is_native]);
+      await logChange(db, by, "plant", id, "is_native", old.is_native ? "native" : "not native", req.body.is_native ? "native" : "not native", null);
     }
     if (req.body.needs_review !== undefined && !!req.body.needs_review !== old.needs_review) {
       await db.query("UPDATE plants SET needs_review = $2 WHERE id = $1", [id, !!req.body.needs_review]);

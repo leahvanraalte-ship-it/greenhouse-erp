@@ -95,6 +95,7 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
   onError: (m: string) => void; onDone: (m: string) => Promise<void>; onMerged: (m: string, into: number) => void;
 }) {
   const [name, setName] = useState(plant.name);
+  const [native, setNative] = useState(plant.is_native);
   const [alias, setAlias] = useState("");
   const [kind, setKind] = useState("spelling");
   const [into, setInto] = useState("");
@@ -122,6 +123,10 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
           onClick={() => run(() => api.fixPlant(plant.id, { name }), `Renamed to ${name}; “${plant.name}” is kept as a former name.`)}>Rename</button>
       </div>
       {problem && <div className="muted" style={{ color: "#8a1f1f" }}>{problem}{fix && <> <button className="btn small" onClick={() => setName(fix)}>Use “{fix}”</button></>}</div>}
+      <label className="check" style={{ display: "block", margin: "6px 0" }}>
+        <input type="checkbox" checked={native} onChange={(e) => { const v = e.target.checked; setNative(v); run(() => api.fixPlant(plant.id, { is_native: v }), `${plant.name}: ${v ? "native" : "not native"}.`); }} /> Native
+        <span className="muted"> (shown next to the name, never part of it)</span>
+      </label>
       <div className="muted" style={{ fontSize: 12 }}>The old name is kept below as a former accepted name, so history and old records still find this plant.</div>
 
       <h3>Other names</h3>

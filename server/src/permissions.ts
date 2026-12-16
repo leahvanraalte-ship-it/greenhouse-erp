@@ -149,7 +149,7 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
 
   "PUT /api/lead-times/leave-out": { key: "lead_leave_out", need: "edit" },
   "PUT /api/settings": { key: "take_pct", need: "edit" },
-  "PATCH /api/plants/:id": { key: (b) => (b && (b.name !== undefined || b.needs_review !== undefined) ? "plant_rename" : "take_pct"), need: "edit" },
+  "PATCH /api/plants/:id": { key: (b) => (b && (b.name !== undefined || b.needs_review !== undefined || b.is_native !== undefined) ? "plant_rename" : "take_pct"), need: "edit" },
   "POST /api/plant-methods": { key: "seed_methods", need: "edit" },
 
   "POST /api/plant-names": { key: "name_aliases", need: "edit" },

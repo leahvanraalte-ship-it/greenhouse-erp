@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { api, type Lists } from "./api.ts";
 import { lookAlikes, plantNameProblem, suggestPlantName } from "./similar.ts";
 
-type Item = { kind: "plant" | "customer"; id: number; name: string; problem: string | null; isNew: boolean; suggest: string; alike: string[] };
+type Item = { kind: "plant" | "customer"; id: number; name: string; problem: string | null; isNew: boolean; suggest: string; alike: string[]; native?: boolean };
 
 /** How many names are waiting (cheap: for the tab label). */
 export const namesToFixCount = (lists: Lists) =>
@@ -18,7 +18,7 @@ export function namesToFix(lists: Lists): Item[] {
     const problem = plantNameProblem(p.name);
     if (!problem && !p.needs_review) continue;
     const others = lists.plants.filter((x) => x.id !== p.id);
-    out.push({ kind: "plant", id: p.id, name: p.name, problem, isNew: !!p.needs_review, suggest: suggestPlantName(p.name) ?? p.name,
+    out.push({ kind: "plant", id: p.id, name: p.name, problem, isNew: !!p.needs_review, suggest: suggestPlantName(p.name) ?? p.name, native: p.is_native,
       alike: lookAlikes(p.name, others, (x) => [x.name], 0.8, 3).map((x) => x.item.name) });
   }
   for (const c of lists.customers) if (c.needs_review) {
@@ -49,6 +49,13 @@ export function FixNames({ lists, reloadLists }: { lists: Lists; reloadLists: ()
     } catch (e) { setError((e as Error).message); }
   }
 
+  const [nativeNow, setNativeNow] = useState<Record<number, boolean>>({});
+  async function setNative(it: Item, native: boolean) {
+    setNativeNow((m) => ({ ...m, [it.id]: native })); // ticks at once; the list catches up after saving
+    try { setError(""); await api.fixPlant(it.id, { is_native: native }); setDone(`${it.name}: ${native ? "native" : "not native"}.`); await reloadLists(); }
+    catch (e) { setError((e as Error).message); }
+  }
+
   return (
     <>
       <h1>Plant names to fix<HelpTip id="fixNamesHow" /></h1>
@@ -61,7 +68,7 @@ export function FixNames({ lists, reloadLists }: { lists: Lists; reloadLists: ()
       {items.length === 0 ? <p className="muted">Nothing to fix. 🎉</p> : (
         <div className="scroll">
           <table className="t fixnames">
-            <thead><tr><th></th><th>Now</th><th>What's wrong</th><th style={{ minWidth: 340 }}>Fixed name</th><th></th></tr></thead>
+            <thead><tr><th></th><th>Now</th><th>What's wrong</th><th style={{ minWidth: 340 }}>Fixed name</th><th>Native</th><th></th></tr></thead>
             <tbody>
               {items.map((it) => {
                 const k = `${it.kind}:${it.id}`;
@@ -77,6 +84,8 @@ export function FixNames({ lists, reloadLists }: { lists: Lists; reloadLists: ()
                         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(it); } }} aria-label={`Fixed name for ${it.name}`} />
                       {p && <div className="muted" style={{ fontSize: 12, color: "#8a1f1f" }}>{p}</div>}
                     </td>
+                    <td>{it.kind === "plant" && (
+                      <label className="check"><input type="checkbox" checked={nativeNow[it.id] ?? !!it.native} onChange={(e) => setNative(it, e.target.checked)} aria-label={`${it.name} is native`} /> Native</label>)}</td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       <button className="btn small primary" disabled={!!p} onClick={() => save(it)}>{v.trim() === it.name ? "It's right" : "Save name"}</button>
                       {!it.problem && v.trim() !== it.name && <> <button className="btn small" onClick={() => save(it, true)}>Keep as is</button></>}
