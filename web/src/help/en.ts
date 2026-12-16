@@ -73,6 +73,9 @@ export const en: HelpText = {
     overAllotted: { word: "over-allotted", means: "More trays given to orders than the lot has (or is expected to give). Lower one of the numbers on Allocate, or fix the lot's trays." },
     extras: { word: "extras", means: "Trays grown on purpose beyond what's ordered, for safety or for later sale." },
     stockPlants: { word: "stock plants", means: "Plugs kept to grow on as mother plants (for cuttings or divisions). They leave plug inventory." },
+    backup: { word: "backup", means: "A full copy of everything in the app (orders, lots, spray records, people) saved as one file. The app makes one every night and keeps 30 days of them." },
+    testRestore: { word: "test", means: "Testing a backup copy loads it into a throw-away database and counts what's inside. It proves the copy would really work, and it never changes the app's data." },
+    safetyCopy: { word: "safety copy", means: "A backup the app makes by itself just before a restore, so the restore can be undone by restoring the safety copy." },
     location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
   },
 
@@ -107,6 +110,7 @@ export const en: HelpText = {
     reportsRange: { text: "Pick a time range and everything on the page follows it. Plug season ranges run Dec 1 to Nov 30.", guide: "reports" },
     plugSalesCount: { text: "**Ordered** counts plugs by ship date on the order. **Shipped** counts what actually went out. **Auto** uses shipped for the past and ordered for the future.", guide: "reports" },
     seasonsHow: { text: "Close a season after it's over: check open orders, count the floor, check to-dos, then close. Nothing is deleted and it can be reopened.", guide: "closeSeason" },
+    backupsHow: { text: "Green means copies are being made and the last [[testRestore|test]] passed. Test the newest copy about once a month: it changes nothing.", guide: "backups" },
     permissionsLevels: { text: "**Edit** can see and change it. **View** can only look. **None** hides it. Single actions are **Yes** or **No**. The Owner always has everything.", guide: "users" },
     newLotRow: { text: "Fill one row per lot, like a spreadsheet. Pick boxes let you type a few letters. Enter moves to the next box.", guide: "newLot" },
     transplantPart: { text: "Using only some of the trays? The trays you move up become a new lot (split off) and the rest stay where they are.", guide: "transplant" },
@@ -733,6 +737,57 @@ export const en: HelpText = {
         ] },
       ],
       related: ["start"],
+    },
+
+    backups: {
+      title: "Backups",
+      intro: "Every night the app saves a full [[backup]] of its data. This page shows whether that's working, and lets you make a copy, test one or restore one.",
+      sections: [
+        { heading: "Is everything OK?", body: [
+          "The coloured box at the top is the health check. **Green**: copies are being made and the last test passed. **Yellow**: working, but something needs a look. **Red**: something is wrong, for example no copy in the last two days.",
+          "Each problem says what to do about it. When backups are red, a **Backups need attention** button also shows at the top of every page.",
+          "If the box says the copies are only on the same machine as the app, ask whoever set up the server to point the backups folder at a OneDrive or SharePoint folder, so a copy lives somewhere else too.",
+        ] },
+        { heading: "Back up now", body: [
+          "Makes a copy straight away. Use it before something big, like closing a season or a large import. The app checks the copy can be read back before saving it.",
+        ] },
+        { heading: "Test a copy", body: [
+          "**Test** loads the copy into a throw-away database, counts the orders, lots, plants and spray records inside, and then throws it away. Nothing in the app changes.",
+          "The counts are shown next to what's in the app now, so you can see it's all there. Test the newest copy about once a month.",
+        ] },
+        { heading: "Restore", body: [
+          "Only for when something has gone badly wrong. See [[guide:restore|Restoring a backup]] before you do it.",
+        ] },
+        { heading: "Where the copies are", body: [
+          "The folder is shown under the health box. Copies older than 30 days are cleared out by themselves. A [[safetyCopy]] made before a restore is named \"before-restore\".",
+          "If the app won't open at all, the copies are still in that folder. The restore guide on GitHub (docs/RESTORE.md) explains how to restore without the app.",
+        ] },
+      ],
+      related: ["restore", "seasons"],
+    },
+
+    restore: {
+      title: "Restoring a backup",
+      intro: "Restoring puts ALL the app's data back to how it was when a copy was made. Use it only when something has gone badly wrong.",
+      sections: [
+        { heading: "Before you start", body: [
+          "Anything entered after the copy was made will be gone from the app, for everyone. Write down anything important that was entered since.",
+          "Ask everyone to stop using the app until you're done (it takes about a minute).",
+          "Not sure a copy is good? Press **Test** on it first. Testing never changes anything.",
+        ] },
+        { heading: "Doing it", body: [
+          "On the Backups page, press **Restore…** next to the copy you want, type RESTORE and press **Restore this copy**.",
+          "First the app saves a [[safetyCopy]] of today's data. Then it swaps in the old copy all at once: if anything goes wrong part way, nothing changes.",
+          "When it's done, press **Reload the app**. People and passwords are back to how they were in that copy, so you may need to sign in again.",
+        ] },
+        { heading: "Restored the wrong copy?", body: [
+          "Restore the safety copy (it's named \"before-restore\" and is at the top of the list). That puts everything back to just before your restore.",
+        ] },
+        { heading: "The app won't open", body: [
+          "The step-by-step for that is in the restore guide on GitHub (docs/RESTORE.md). It uses one command to restore from the server.",
+        ] },
+      ],
+      related: ["backups"],
     },
 
     words: {

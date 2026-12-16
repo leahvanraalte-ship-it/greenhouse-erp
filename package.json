@@ -12,7 +12,9 @@
     "web": "vite",
     "import-spray": "tsx scripts/import/spray.ts",
     "check-help": "tsx scripts/check-help.ts",
-    "set-password": "tsx scripts/set-password.ts"
+    "set-password": "tsx scripts/set-password.ts",
+    "backup-now": "tsx scripts/backup-now.ts",
+    "restore": "tsx scripts/restore.ts"
   },
   "keywords": [],
   "author": "",

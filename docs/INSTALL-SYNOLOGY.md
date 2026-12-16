@@ -88,6 +88,11 @@ and keeps 30 days. To get a copy out of the building:
   OneDrive or SharePoint, or
 - **Hyper Backup**: include `docker/greenhouse-erp` in your existing backup job.
 
+Once one of those is set up, add `BACKUP_OFFSITE=yes` to `.env` and rebuild, so
+the app's **Backups** tab stops warning that the copies are only on this machine.
+Then open the **Backups** tab, press **Back up now**, and **Test** the new copy.
+How to restore: [RESTORE.md](RESTORE.md).
+
 ## Updating the app later
 
 1. Download the new ZIP from GitHub and upload it over the old files
