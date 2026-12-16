@@ -1,5 +1,6 @@
 // Reports > Plug sales: plugs ordered or shipped, customers vs Millgrove, top customers,
 // sizes, varieties, and trays/plugs on the floor on any day.
+import { Unit } from "./parts.tsx";
 import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { fmtDate, today } from "./api.ts";
@@ -143,7 +144,7 @@ export function PlugSalesReport({ from, to, onBounds }: { from: string; to: stri
       <div className="report-grid">
         {who !== "internal" && (
           <section className="card report-card">
-            <h3>Top customers</h3>
+            <h3>Top customers <Unit of="plugs" /></h3>
             <ListBars rows={topCustomers.slice(0, 15).map(([c, n]) => ({ key: c, label: c, value: n, text: `${fmtInt(n)} · ${pct(n, custTotal)}` }))} />
             {topCustomers.length > 15 && <p className="muted">and {topCustomers.length - 15} more in the table below.</p>}
           </section>
@@ -153,20 +154,20 @@ export function PlugSalesReport({ from, to, onBounds }: { from: string; to: stri
           <ListBars rows={bySize.map(([s, n]) => ({ key: s, label: /^\d+$/.test(s) ? `${s}s` : s, sub: /^\d+$/.test(s) ? `· ${fmtInt(n / Number(s))} trays` : "", value: n, text: `${fmtInt(n)} · ${pct(n, total)}` }))} />
         </section>
         <section className="card report-card">
-          <h3>Top varieties</h3>
+          <h3>Top varieties <Unit of="plugs" /></h3>
           <ListBars rows={byVariety.map(([v, n]) => ({ key: v, label: v, value: n }))} />
         </section>
         <section className="card report-card">
-          <h3>Top genera</h3>
+          <h3>Top genera <Unit of="plugs" /></h3>
           <ListBars rows={byGenus.map(([g, n]) => ({ key: g, label: g, value: n, text: `${fmtInt(n)} · ${pct(n, total)}` }))} />
         </section>
         <section className="card report-card">
-          <h3>Seed, cuttings or split</h3>
+          <h3>Seed, cuttings or split <Unit of="plugs" /></h3>
           <ListBars rows={byProp.map(([p, n]) => ({ key: p, label: p, value: n, text: `${fmtInt(n)} · ${pct(n, total)}` }))} />
         </section>
         {byCategory.length > 1 && (
           <section className="card report-card">
-            <h3>Perennials, grasses, groundcovers</h3>
+            <h3>Perennials, grasses, groundcovers <Unit of="plugs" /></h3>
             <ListBars rows={byCategory.map(([c, n]) => ({ key: c, label: c, value: n, text: `${fmtInt(n)} · ${pct(n, total)}` }))} />
           </section>
         )}
@@ -177,7 +178,7 @@ export function PlugSalesReport({ from, to, onBounds }: { from: string; to: stri
         <p className="muted" style={{ marginTop: 0 }}>Orders with a ship date in the time range, whatever “Count” is set to. Cancelled lines are left out.</p>
         <div className="scroll">
           <table className="t">
-            <thead><tr><th>Customer</th><th className="num">Orders</th><th className="num">Lines</th><th className="num">Plugs ordered</th><th className="num">Shipped</th><th className="num">Still to ship</th><th className="num">Share of plugs</th></tr></thead>
+            <thead><tr><th>Customer</th><th className="num">Orders</th><th className="num">Lines</th><th className="num">Ordered <Unit of="plugs" /></th><th className="num">Shipped <Unit of="plugs" /></th><th className="num">Still to ship <Unit of="plugs" /></th><th className="num">Share of plugs</th></tr></thead>
             <tbody>
               {custTable.length === 0 && <tr><td colSpan={7} className="muted">No orders with a ship date in this time range.</td></tr>}
               {custTable.map((r) => {
@@ -236,7 +237,7 @@ function Inventory() {
         </div>
         <div className="scroll">
           <table className="t">
-            <thead><tr><th>Size</th><th className="num">Lots</th><th className="num">Trays</th><th className="num">Plugs</th></tr></thead>
+            <thead><tr><th>Size</th><th className="num">Lots</th><th className="num"><Unit of="trays" /></th><th className="num"><Unit of="plugs" /></th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.size}><td><b>{/^\d+$/.test(r.size) ? `${r.size}s` : r.size}</b></td><td className="num">{r.lots}</td><td className="num">{fmtInt(r.trays)}</td><td className="num">{r.plugs === null ? "—" : fmtInt(r.plugs)}</td></tr>

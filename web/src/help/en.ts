@@ -140,6 +140,11 @@ export const en: HelpText = {
           "The tabs across the top are the pages. You only see the ones your role is allowed to use. If something's missing, ask Leah.",
           "**+ New lot** opens the Lots page with a new row ready to fill in.",
         ] },
+        { heading: "Trays or plugs?", body: [
+          "Every count in the app says whether it's [[tray|trays]] or [[plug|plugs]], with a small coloured tag next to the box or column heading: **green \"trays\"** or **blue \"plugs\"**.",
+          "Orders, shipping and the order side of reports are in **plugs**, because that's what customers order. Day-to-day work on the floor (lots, transplanting, the tray log, allocating, inventory counts) is in **trays**.",
+          "Where you type plugs (new orders, changing an order line, shipping), you can type trays instead by adding a t: **5t** = 5 trays of that line's size. The other unit shows under the box, e.g. \"= 360 plugs\" or \"= 5 trays of 72\", so you can check it.",
+        ] },
         { heading: "Pick boxes (type to pick)", body: [
           "Boxes for plants, customers, suppliers and places are pick boxes: type a few letters and the list narrows. Use the arrow keys or the mouse to choose, then Enter or Tab.",
           "Several words work: **ech whi** finds Echinacea purpurea- White Swan. Old spellings and former names find the plant too.",
@@ -205,6 +210,7 @@ export const en: HelpText = {
           "**Shipped** shows plugs already gone out. **Allotted from lots** shows whether the line is [[covered]], [[short]] or not started.",
           "**Start by** shows the last day to start the crop so it's ready by the ship date. Red means it's overdue. Click it to see the lead time behind it.",
           "A line with a 🔒 has plugs shipped: its quantity can't drop below what's gone out.",
+          "Order quantities are in plugs. When you change a line's quantity you can type trays with a t (**5t**); the box shows what it comes to.",
         ] },
         { heading: "Finding orders", body: [
           "**Plug season** picks the season (Dec 1 to Nov 30). Unfinished orders from last season still show, tagged \"from 2025-26\".",
@@ -272,6 +278,7 @@ export const en: HelpText = {
         ] },
         { heading: "Shipping part of an order", body: [
           "Untick **Ship everything that's left** and type the plugs for only the lines that went. Blank lines stay on the order for next time.",
+          "Counted trays instead? Type them with a t: **12t** = 12 trays of that line's size. The plugs it works out to show under the box.",
           "**Already shipped** shows what went on earlier trucks. Click **Ship more** on Orders for the next load.",
         ] },
         { heading: "Where the plugs come from", body: [

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { workDate } from "./work.ts";
 import { can } from "./auth.ts";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
-import { History, LotTag, Modal } from "./parts.tsx";
+import { History, LotTag, Modal, Unit } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { OthersHere } from "./presence.tsx";
@@ -178,7 +178,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
   const closePopup = () => { setPopup(null); };
   const afterSave = (updated: Lot[], msg?: string) => { replace(updated); setPopup(null); if (msg) setFlash(msg); };
 
-  const th = (key: SortKey | null, label: string, cls = "") => (
+  const th = (key: SortKey | null, label: ReactNode, cls = "") => (
     <th className={`${cls} ${key ? "sortable" : ""}`} onClick={key ? () => setSort({ key, desc: sort.key === key ? !sort.desc : key === "started" }) : undefined}>
       {label}{key && sort.key === key ? (sort.desc ? " ▼" : " ▲") : ""}
     </th>
@@ -191,7 +191,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <NewLotRow lists={lists} lines={lines} lastLot={lastSaved ?? (lots?.[0] ?? null)} focusSignal={newFocus}
-        onSaved={(lot) => { replace([lot]); setLastSaved(lot); setSel(lot.id); setFlash(`Saved ${lot.lot_code}: ${lot.plant}, ${fmtNum(lot.flats)} × ${lot.initial_size}. Press Esc then P for its tag.`); }} />
+        onSaved={(lot) => { replace([lot]); setLastSaved(lot); setSel(lot.id); setFlash(`Saved ${lot.lot_code}: ${lot.plant}, ${fmtNum(lot.flats)} trays of ${lot.initial_size}. Press Esc then P for its tag.`); }} />
       {toCheck > 0 && (
         <div className="banner info">
           {toCheck} lots need a quick check. The reason is under each "check" tag.{" "}
@@ -240,7 +240,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
                     onChange={(e) => setMarked(e.target.checked ? new Set(shown.map((l) => l.id)) : new Set())} />
                 </th>
                 {th("lot", "Lot")}{th("plant", "Plant")}{th("started", "Started")}<th>Method</th><th>Supplier</th>
-                <th>Started in</th><th className="num"><Term id="perCell">Per cell</Term></th><th>Transplants</th>{th("size", "Now", "num")}{th("left", "Trays left", "num")}
+                <th>Started in <Unit of="trays" /></th><th className="num"><Term id="perCell">Per cell</Term></th><th>Transplants <Unit of="trays" /></th>{th("size", "Now", "num")}{th("left", <>Left <Unit of="trays" /></>, "num")}
                 {th("where", "Where")}{th("status", "Status")}<th><Term id="grownFor">Grown for</Term></th><th>Notes</th>
               </tr>
             </thead>
@@ -352,7 +352,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
         <dt>Now</dt><dd><b>{trays(lot.current_trays)} of {lot.current_size}s</b>{lot.current_per_cell ? `, ${fmtNum(lot.current_per_cell)}/${lot.transplanted ? "plug" : "cell"}` : ""}</dd>
         {(spare ?? 0) < -0.5 && <><dt></dt><dd><span className="chip bad">over-allotted</span> More is allotted to orders than this lot is expected to give. Open it in Allocate (A).</dd></>}
         <dt>Where</dt><dd>{lot.location ?? <span className="muted">not recorded</span>}</dd>
-        <dt>Started</dt><dd className="hover-count" title={startCount(lot)}>{fmtDate(lot.started_on)} · {lot.method ?? "method?"} · {fmtNum(lot.flats)} × {lot.initial_size}{lot.start_per_cell ? `, ${fmtNum(lot.start_per_cell)}/cell` : ""}</dd>
+        <dt>Started</dt><dd className="hover-count" title={startCount(lot)}>{fmtDate(lot.started_on)} · {lot.method ?? "method?"} · {fmtNum(lot.flats)} trays of {lot.initial_size}{lot.start_per_cell ? `, ${fmtNum(lot.start_per_cell)}/cell` : ""}</dd>
         <dt>Supplier</dt><dd>{supplierLabel(lot.supplier, lot.supplier_month) || <span className="muted">not recorded</span>}</dd>
         {lot.saleable_on && <><dt>Saleable</dt><dd>{fmtDate(lot.saleable_on)}</dd></>}
         <dt>Grown for</dt><dd>{lot.allocations.map((a) => `${a.label}${a.plugs ? ` (${fmtNum(a.plugs)} plugs)` : a.trays ? ` (${fmtNum(a.trays)} trays)` : ""}`).join(", ") || <span className="muted">Not allotted{lot.intended_customer ? `. Master Records said: ${lot.intended_customer}` : ""}</span>}</dd>
@@ -363,11 +363,11 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
       </dl>
       <h3>Timeline</h3>
       <ol className="timeline">
-        <li><span className="when">{short(lot.started_on)}</span> Started {fmtNum(lot.flats)} × {lot.initial_size} ({lot.method ?? "?"})</li>
+        <li><span className="when">{short(lot.started_on)}</span> Started {fmtNum(lot.flats)} trays of {lot.initial_size} ({lot.method ?? "?"})</li>
         {[
           ...lot.steps.map((s) => ({ date: s.done_on, order: s.step_no * 2, el: (
             <li key={`s${s.id}`} className="step">
-              <span className="when">{short(s.done_on)}</span> Transplanted {s.trays_used !== null ? `${fmtNum(s.trays_used)} × ${s.from_size}` : s.from_size} → <b>{fmtNum(s.trays)} × {s.to_size}</b>
+              <span className="when">{short(s.done_on)}</span> Transplanted {s.trays_used !== null ? `${fmtNum(s.trays_used)} trays of ${s.from_size}` : `${s.from_size}s`} → <b>{fmtNum(s.trays)} trays of {s.to_size}</b>
               {s.per_cell ? ` at ${fmtNum(s.per_cell)}/plug` : ""}{s.location ? `, to ${s.location}` : ""}{s.notes ? ` · ${s.notes}` : ""} <span className="muted">{s.by}</span>
               {s.step_no === lot.stage && <button className="x" title="Remove this transplant (typo)" onClick={undoStep}>×</button>}
             </li>) })),
@@ -456,7 +456,7 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
   const candidates = useMemo(() => lots.filter((l) =>
     l.id !== lot.id && l.plant_id === lot.plant_id && !CLOSED.includes(l.status) && Number(l.current_trays) > 0.001), [lots, lot]);
   const candOptions: Option[] = candidates.map((l) => ({
-    value: String(l.id), label: `${l.lot_code}: ${fmtNum(l.current_trays)} × ${l.current_size}`,
+    value: String(l.id), label: `${l.lot_code}: ${fmtNum(l.current_trays)} trays of ${l.current_size}`,
     hint: `started ${short(l.started_on)}${l.location ? `, ${l.location}` : ""}`,
   }));
   const extraLot = (id: string) => candidates.find((l) => String(l.id) === id);
@@ -483,29 +483,29 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
     if (e.altKey && e.key.toLowerCase() === "n") { e.preventDefault(); addRow(); return; }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
   };
-  const sources = [`${used || 0} × ${lot.current_size} (${lot.lot_code})`, ...extra.filter((x) => x.lot && Number(x.used) > 0)
-    .map((x) => `${x.used} × ${extraLot(x.lot)?.current_size} (${extraLot(x.lot)?.lot_code})`)];
+  const sources = [`${used || 0} trays of ${lot.current_size} (${lot.lot_code})`, ...extra.filter((x) => x.lot && Number(x.used) > 0)
+    .map((x) => `${x.used} trays of ${extraLot(x.lot)?.current_size} (${extraLot(x.lot)?.lot_code})`)];
   return (
     <Modal title={`Transplant ${lot.lot_code}: ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} wide={!!side} help="transplant">
       <div className={side ? "tp-dual" : ""}>
       <div onKeyDown={keys}>
-        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}, started {short(lot.started_on)}.</p>
+        <p className="muted">Now {fmtNum(lot.current_trays)} {Number(lot.current_trays) === 1 ? "tray" : "trays"} of {lot.current_size}s{lot.location ? ` in ${lot.location}` : ""}, started {short(lot.started_on)}. Every number here is in <Unit of="trays" />.</p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">New size<Combo ref={first} value={size} options={sizeOptions} onChange={setSize} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           <label className="field">Date<DateBox value={date} onChange={setDate} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           <div className="field">
-            <label htmlFor="tp-used">Trays of {lot.current_size}s used <span className={tooMany ? "over-note" : "muted"}>{fmtNum(available)} available</span></label>
+            <label htmlFor="tp-used"><Unit of="trays" /> of {lot.current_size}s used <span className={tooMany ? "over-note" : "muted"}>{fmtNum(available)} available</span></label>
             <input id="tp-used" inputMode="decimal" value={used} className={tooMany ? "invalid" : ""} onChange={(e) => setUsed(e.target.value.replace(/[^0-9.]/g, ""))} onKeyDown={enterNext} />
             {partial && (
               <div className="field-note">
                 <label className="check-inline"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-                  {" "}Only {used} of {fmtNum(available)}: these become a new lot.</label><HelpTip id="transplantPart" />
-                <div className="muted">{split ? `The other ${fmtNum(available - Number(used))} stay as ${lot.current_size}s in ${lot.lot_code}.` : `The other ${fmtNum(available - Number(used))} are counted as used up.`}</div>
+                  {" "}Only {used} of {fmtNum(available)} trays: these become a new lot.</label><HelpTip id="transplantPart" />
+                <div className="muted">{split ? `The other ${fmtNum(available - Number(used))} trays stay as ${lot.current_size}s in ${lot.lot_code}.` : `The other ${fmtNum(available - Number(used))} trays are counted as used up.`}</div>
               </div>
             )}
           </div>
-          <label className="field">Trays of {size || "new size"}s made<input inputMode="decimal" value={made} onChange={(e) => setMade(e.target.value)} onKeyDown={enterNext} /></label>
+          <label className="field"><span><Unit of="trays" /> of {size || "new size"}s made</span><input inputMode="decimal" value={made} onChange={(e) => setMade(e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field">#/plug<input inputMode="decimal" value={per} placeholder={suggested !== null ? `${suggested} (Plant List)` : ""} onChange={(e) => setPer(e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field">Moved to<Combo value={loc} options={[{ value: "", label: "Same place" }, ...locationOptions(lists)]} onChange={setLoc} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
         </div>
@@ -521,7 +521,7 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
                     onChange={(v) => setExtra((xs) => xs.map((y, j) => j === i ? { lot: v, used: y.used || fmtNum(extraLot(v)?.current_trays) } : y))}
                     onEnter={() => focusNext(document.activeElement as HTMLElement)} placeholder="Type a lot number or date" />
                 </label>
-                <label className="field" style={{ width: 150 }}>Trays used {l && <span className={over ? "over-note" : "muted"}>{fmtNum(l.current_trays)} available</span>}
+                <label className="field" style={{ width: 170 }}><span><Unit of="trays" /> used {l && <span className={over ? "over-note" : "muted"}>{fmtNum(l.current_trays)} available</span>}</span>
                   <input inputMode="decimal" value={x.used} className={over ? "invalid" : ""} onKeyDown={enterNext}
                     onChange={(e) => setExtra((xs) => xs.map((y, j) => j === i ? { ...y, used: e.target.value.replace(/[^0-9.]/g, "") } : y))} />
                 </label>
@@ -584,18 +584,18 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
     } catch (e) { setError((e as Error).message); }
   }
   const keys = useFormKeys(save);
-  const traysLabel = kind === "counted" ? "Trays there now" : kind === "other" ? "Trays (+2 found, −1 lost)" : "Trays";
+  const traysLabel = kind === "counted" ? <><Unit of="trays" /> there now</> : kind === "other" ? <><Unit of="trays" /> (+2 found, −1 lost)</> : <>How many <Unit of="trays" /></>;
   const after = kind === "counted" ? num(trays) : kind === "other" ? Number(lot.current_trays) + (num(trays) ?? 0)
     : kind === "moved" ? Number(lot.current_trays) : Number(lot.current_trays) - (num(trays) ?? 0);
   return (
     <Modal title={`Log trays: ${lot.lot_code}, ${lot.plant}`} onClose={onClose} item={`lot:${lot.id}`} help="logTrays">
       <div onKeyDown={keys}>
-        <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}.<HelpTip id="logTraysKinds" /></p>
+        <p className="muted">Now {fmtNum(lot.current_trays)} {Number(lot.current_trays) === 1 ? "tray" : "trays"} of {lot.current_size}s{lot.location ? ` in ${lot.location}` : ""}.<HelpTip id="logTraysKinds" /></p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
           <label className="field">What happened<Combo ref={first} value={kind} options={kinds} onChange={setKind} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           <label className="field">Date<DateBox value={date} onChange={setDate} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
-          {kind !== "moved" && <label className="field">{traysLabel}<input inputMode="decimal" value={trays} onChange={(e) => setTrays(e.target.value.replace(/[^0-9.\-−]/g, "").replace("−", "-"))} onKeyDown={enterNext} /></label>}
+          {kind !== "moved" && <label className="field"><span>{traysLabel}</span><input inputMode="decimal" value={trays} onChange={(e) => setTrays(e.target.value.replace(/[^0-9.\-−]/g, "").replace("−", "-"))} onKeyDown={enterNext} /></label>}
           {kind === "moved" && <label className="field">Moved to<Combo value={loc} options={locationOptions(lists)} onChange={setLoc} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
           {kind === "shipped" && <label className="field">For order<Combo value={forLine} options={lineOptions} onChange={setForLine} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
           {askReason && <label className="field"><span>Why?{kind === "other" ? " (optional)" : ""} <HelpTip id="lossReason" /></span><Combo value={reason} options={REASON_OPTIONS} onChange={setReason} onEnter={() => focusNext(document.activeElement as HTMLElement)} placeholder="Type a reason" /></label>}
@@ -683,7 +683,7 @@ function MoveTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: L
         <p className="muted">Or move trays of just this lot to an order or a customer here.</p>
         <div className="grid">
           <label className="field">Grow them for<Combo ref={first} value={to} options={toOptions} onChange={setTo} onEnter={() => focusNext(document.activeElement as HTMLElement)} placeholder="Type a customer" /></label>
-          <label className="field">Trays<input inputMode="decimal" value={trays} onChange={(e) => setTrays(e.target.value)} onKeyDown={enterNext} /></label>
+          <label className="field"><span>How many <Unit of="trays" /></span><input inputMode="decimal" value={trays} onChange={(e) => setTrays(e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field">Take trays from<Combo value={from} options={fromOptions} onChange={setFrom} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
         </div>
         <label className="field" style={{ marginTop: 14 }}>Why? (optional)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Moved to cover CBV's April order" onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
@@ -751,12 +751,12 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
         <div className="scroll" style={{ maxHeight: "40vh", overflow: "auto", marginTop: 12 }}>
           <table className="t dense">
-            <thead><tr><th>Lot</th><th>Plant</th><th className="num">Trays left</th><th>Where</th><th>Status</th><th>After</th></tr></thead>
+            <thead><tr><th>Lot</th><th>Plant</th><th className="num">Left <Unit of="trays" /></th><th>Where</th><th>Status</th><th>After</th></tr></thead>
             <tbody>
               {lots.map((l) => (
                 <tr key={l.id}>
                   <td className="code">{l.lot_code}</td><td>{l.plant}</td>
-                  <td className="num">{fmtNum(l.current_trays)} × {l.current_size}</td><td>{l.location}</td><td>{l.status}</td>
+                  <td className="num">{fmtNum(l.current_trays)} of {l.current_size}s</td><td>{l.location}</td><td>{l.status}</td>
                   <td className="muted">{out ? (Number(l.current_trays) > 0 ? `0 trays, ${action}` : "no trays left: unchanged")
                     : action === "moved" ? (locCode ? (l.location === locCode ? "already there" : `in ${locCode}`) : "")
                     : status !== l.status ? status : "unchanged"}</td>

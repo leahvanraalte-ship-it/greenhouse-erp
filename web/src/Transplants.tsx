@@ -1,6 +1,7 @@
 // "Needs transplanting": lots allotted to orders with bigger plugs than the lot is in now
 // (e.g. 72s allotted to a 38 order). Shown on the Transplanting list so the move-up
 // doesn't get forgotten, with a transplant-by date and one click to add it to the list.
+import { Unit } from "./parts.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, today, type Lot, type OrderLine, type Task, type TransplantLead } from "./api.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
@@ -73,7 +74,7 @@ export function NeedsTransplanting({ lots, lines, tasks, onAdded }: { lots: Lot[
       await api.createTask({
         kind: "transplanting", plant_id: n.lot.plant_id, source_lot_id: n.lot.id, size: n.toSize, trays: n.traysMade,
         planned_for: weekOf(n.by < now ? now : n.by), order_line_id: n.lines[0].line.id, covers: forWho,
-        notes: `${fmtNum(n.traysUsed)} × ${n.fromSize} → ${fmtNum(n.traysMade)} × ${n.toSize}, transplant by ${fmtDate(n.by)}`,
+        notes: `${fmtNum(n.traysUsed)} trays of ${n.fromSize} → ${fmtNum(n.traysMade)} trays of ${n.toSize}, transplant by ${fmtDate(n.by)}`,
       });
       onAdded();
     } catch (e) { setError((e as Error).message); }
@@ -90,7 +91,7 @@ export function NeedsTransplanting({ lots, lines, tasks, onAdded }: { lots: Lot[
       {shown.length === 0 ? <p className="muted">Nothing waiting: no lot is allotted to an order with bigger plugs.</p> : (
         <div className="scroll">
           <table className="t">
-            <thead><tr><th>Transplant by</th><th>Plant</th><th>Lot</th><th className="num">Move up</th><th className="num">Plugs</th><th>For</th><th></th></tr></thead>
+            <thead><tr><th>Transplant by</th><th>Plant</th><th>Lot</th><th className="num">Move up <Unit of="trays" /></th><th className="num">For orders <Unit of="plugs" /></th><th>For</th><th></th></tr></thead>
             <tbody>
               {shown.map((n) => (
                 <tr key={n.key}>
@@ -98,10 +99,10 @@ export function NeedsTransplanting({ lots, lines, tasks, onAdded }: { lots: Lot[
                     <span className={`chip ${n.by < now ? "bad" : n.by <= addDays(now, 14) ? "warn" : "none"}`}>{n.by < now ? "late · " : ""}{fmtDate(n.by)}</span>
                   </td>
                   <td>{n.lot.plant}</td>
-                  <td>{n.lot.lot_code} <span className="muted">({fmtNum(lotTrays(n.lot))} × {n.fromSize})</span></td>
+                  <td>{n.lot.lot_code} <span className="muted">({fmtNum(lotTrays(n.lot))} trays of {n.fromSize})</span></td>
                   <td className="num" style={{ whiteSpace: "nowrap" }}>{fmtNum(n.traysUsed)} × {n.fromSize} → {fmtNum(n.traysMade)} × {n.toSize}</td>
                   <td className="num">{fmtInt(n.plugs)}</td>
-                  <td>{n.lines.map((x) => <div key={x.line.id}>{x.line.customer} <span className="muted">ships {fmtDate(x.line.target_date)} · {fmtInt(x.plugs)}</span></div>)}</td>
+                  <td>{n.lines.map((x) => <div key={x.line.id}>{x.line.customer} <span className="muted">ships {fmtDate(x.line.target_date)} · {fmtInt(x.plugs)} plugs</span></div>)}</td>
                   <td>{n.planned ? <span className="chip ok">on the list{n.planned.planned_for ? `, week of ${fmtDate(n.planned.planned_for)}` : ""}</span>
                     : <button className="btn small primary" onClick={() => add(n)}>Add to list</button>}</td>
                 </tr>

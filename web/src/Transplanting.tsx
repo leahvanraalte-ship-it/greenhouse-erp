@@ -2,6 +2,7 @@
 //   Find the lot by its code, or by the variety and sow date ("echi white dec 9"), Enter.
 //   The transplant box opens beside every order for that variety (Millgrove too), where the
 //   plugs from this lot can be moved between orders before saving. Save, and you're back here.
+import { Unit } from "./parts.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { Combo, type ComboHandle, type Option } from "./Combo.tsx";
@@ -32,7 +33,7 @@ export function Transplanting({ lists }: { lists: Lists }) {
       const [y, m, d] = (l.started_on ?? "0-0-0").split("-").map(Number);
       return {
         value: String(l.id), label: `${l.lot_code}  ${l.plant ?? "?"}`,
-        hint: `sown ${shortDate(l.started_on)} · ${fmtNum(l.current_trays)} × ${l.current_size}${l.location ? ` · ${l.location}` : ""}`,
+        hint: `sown ${shortDate(l.started_on)} · ${fmtNum(l.current_trays)} trays of ${l.current_size}${l.location ? ` · ${l.location}` : ""}`,
         keys: `${l.lot_code.replace("L-", "")} ${m}/${d} ${y}-${m}-${d} ${l.current_size}s`,
       };
     }), [lots]);
@@ -61,7 +62,7 @@ export function Transplanting({ lists }: { lists: Lists }) {
           side={<VarietyOrders lot={lot} lots={lots} lines={lines} onChanged={load} />}
           onClose={closed}
           onSaved={(r) => {
-            setDone((d) => [...d, `${r.transplanted.lot_code} → ${fmtNum(r.transplanted.current_trays)} × ${r.transplanted.current_size}`]);
+            setDone((d) => [...d, `${r.transplanted.lot_code} → ${fmtNum(r.transplanted.current_trays)} trays of ${r.transplanted.current_size}`]);
             load(); closed();
           }} />
       )}
@@ -92,11 +93,11 @@ function VarietyOrders({ lot, lots, lines, onChanged }: { lot: Lot; lots: Lot[];
   return (
     <>
       <h3 style={{ margin: "0 0 4px" }}>Orders for {lot.plant}</h3>
-      <p className="muted" style={{ marginTop: 0 }}>Plugs from {lot.lot_code} under "From this lot". Change one and press Enter to move this lot's plugs to another order.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Counts here are in <Unit of="plugs" /> (the orders' unit). Plugs from {lot.lot_code} are under "From this lot". Change one and press Enter to move this lot's plugs to another order.</p>
       {error && <div className="banner err">{error}</div>}
       {rows.length === 0 ? <p className="muted">No open orders for this variety: it's all extras.</p> : (
         <table className="t dense tp-orders">
-          <thead><tr><th>Customer</th><th>Ships</th><th className="num">Size</th><th className="num">Ordered</th><th className="num">Still needs</th><th className="num">From this lot</th><th>Other lots</th></tr></thead>
+          <thead><tr><th>Customer</th><th>Ships</th><th className="num">Size</th><th className="num">Ordered <Unit of="plugs" /></th><th className="num">Still needs <Unit of="plugs" /></th><th className="num">From this lot <Unit of="plugs" /></th><th>Other lots</th></tr></thead>
           <tbody>
             {rows.map((l) => {
               const mine = fromLot(l);
@@ -115,7 +116,7 @@ function VarietyOrders({ lot, lots, lines, onChanged }: { lot: Lot; lots: Lot[];
               );
             })}
           </tbody>
-          <tfoot><tr><td colSpan={5}>This lot covers</td><td className="num"><b>{fmtNum(total)}</b></td><td /></tr></tfoot>
+          <tfoot><tr><td colSpan={5}>This lot covers</td><td className="num"><b>{fmtNum(total)}</b> plugs</td><td /></tr></tfoot>
         </table>
       )}
     </>

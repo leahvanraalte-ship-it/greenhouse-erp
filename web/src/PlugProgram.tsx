@@ -6,7 +6,7 @@ import { DateBox } from "./Combo.tsx";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
-import { Modal } from "./parts.tsx";
+import { Modal, Unit } from "./parts.tsx";
 import { STATUSES, STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh } from "./refresh.ts";
@@ -68,8 +68,8 @@ export function PlugProgram({ lists }: { lists: Lists }) {
     <>
       <h1>Plug Program<HelpTip id="gridHow" /></h1>
       <p className="sub">
-        Every variety and size against every shipment. Click a number to open the line. The coloured letter beside it is its status, filled in from the lots allotted to it and what has shipped. Trays on the floor counts growing or saleable lots linked to these orders, plus unlinked lots of the same plant and tray size.{" "}
-        {lines && `${grid.plugs.toLocaleString("en-US")} plugs, ${fmtNum(grid.traysNeeded)} trays needed, ${fmtNum(grid.traysOnFloor)} on the floor, ${fmtNum(grid.traysToStart)} still to start.`}
+        Every variety and size against every shipment. The numbers under each shipment are <Unit of="plugs" /> ordered; the last three columns are <Unit of="trays" />. Click a number to open the line. The coloured letter beside it is its status, filled in from the lots allotted to it and what has shipped. Trays on the floor counts growing or saleable lots linked to these orders, plus unlinked lots of the same plant and tray size.{" "}
+        {lines && `${grid.plugs.toLocaleString("en-US")} plugs, ${fmtNum(grid.traysNeeded)} trays needed, ${fmtNum(grid.traysOnFloor)} trays on the floor, ${fmtNum(grid.traysToStart)} trays still to start.`}
       </p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
@@ -123,10 +123,10 @@ export function PlugProgram({ lists }: { lists: Lists }) {
                     </th>
                   </Fragment>
                 ))}
-                <th>Total plugs</th>
-                <th>Trays needed</th>
-                <th title="Lots of this plant and tray size that are growing or saleable">Trays on floor</th>
-                <th title="Trays needed minus trays on the floor">Trays to start</th>
+                <th>Total <Unit of="plugs" /></th>
+                <th>Needed <Unit of="trays" /></th>
+                <th title="Lots of this plant and tray size that are growing or saleable">On floor <Unit of="trays" /></th>
+                <th title="Trays needed minus trays on the floor">To start <Unit of="trays" /></th>
               </tr>
             </thead>
             <tbody>
@@ -217,7 +217,7 @@ function MarkSaleable({ line, lots, onClose, onSaved }: { line: OrderLine; lots:
       {lots.length === 0 && <p className="muted">No lots are allotted to this line yet. Allot one on the Allocate tab first.</p>}
       {lots.length > 0 && (
         <table className="t">
-          <thead><tr><th style={{ width: 28 }}></th><th>Lot</th><th className="num">Trays</th><th>Now</th></tr></thead>
+          <thead><tr><th style={{ width: 28 }}></th><th>Lot</th><th className="num"><Unit of="trays" /></th><th>Now</th></tr></thead>
           <tbody>
             {lots.map((t) => (
               <tr key={t.id}>

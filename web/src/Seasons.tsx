@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactElement } from "react";
 import { api, fmtDate, fmtNum, type Inventory, type Lists, type LooseEnds, type SeasonRow, type SeasonSummary } from "./api.ts";
 import { InventoryScreen, NewInventory } from "./Inventory.tsx";
 import { can } from "./auth.ts";
-import { Modal } from "./parts.tsx";
+import { Modal, Unit } from "./parts.tsx";
 import { useAutoRefresh } from "./refresh.ts";
 import { SEASON_RUNS } from "./season.ts";
 
@@ -37,7 +37,7 @@ export function Seasons({ lists }: { lists: Lists }) {
     <>
       <h1>Plug seasons<HelpTip id="seasonsHow" /></h1>
       <p className="sub">A plug season runs {SEASON_RUNS}. On December 1 the app moves to the new season by itself, and unfinished orders, lots and to-dos carry over.
-        Once a season is over, the growers count the plugs left (inventory) and then it's closed: its finished records become read-only and an Excel copy is saved to the backups folder.
+        Once a season is over, the growers count the trays left (inventory) and then it's closed: its finished records become read-only and an Excel copy is saved to the backups folder.
         Spray and test records are one ongoing log and aren't split by season.</p>
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
@@ -47,7 +47,7 @@ export function Seasons({ lists }: { lists: Lists }) {
           <table className="t">
             <thead>
               <tr>
-                <th>Season</th><th>Dates</th><th className="num">Order lines</th><th className="num" title="Customer orders, not Millgrove">Plugs ordered</th><th className="num">Plugs shipped</th>
+                <th>Season</th><th>Dates</th><th className="num">Order lines</th><th className="num" title="Customer orders, not Millgrove">Ordered <Unit of="plugs" /></th><th className="num">Shipped <Unit of="plugs" /></th>
                 <th className="num">Lots</th><th>Status</th><th></th>
               </tr>
             </thead>
@@ -80,13 +80,13 @@ export function Seasons({ lists }: { lists: Lists }) {
         </div>
       )}
       <h2 style={{ marginTop: 24 }}>Inventories</h2>
-      <p className="sub">Counts of the plugs on the floor, usually mid-September (end of season: give each leftover a home) and November/December (winter: what moved outside,
+      <p className="sub">Counts of the trays on the floor, usually mid-September (end of season: give each leftover a home) and November/December (winter: what moved outside,
         became stock plants or was dumped). Close the season after the winter count.</p>
       {can("tray_log") && rows && <button className="btn primary" onClick={() => setStarting(true)}>+ Take an inventory</button>}
       {inventories.length > 0 && (
         <div className="scroll" style={{ marginTop: 8 }}>
           <table className="t">
-            <thead><tr><th>Inventory</th><th>Started</th><th className="num">Lots counted</th><th className="num">Still to count</th><th className="num">Differences</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Inventory</th><th>Started</th><th className="num">Lots counted</th><th className="num">Still to count</th><th className="num">Differences <Unit of="trays" /></th><th>Status</th><th></th></tr></thead>
             <tbody>
               {inventories.map((i) => (
                 <tr key={i.id}>
@@ -269,7 +269,7 @@ function SeasonTotals({ season, onClose }: { season: SeasonRow; onClose: () => v
     <div style={{ flex: 1, minWidth: 220 }}>
       <h3>{title}</h3>
       <table className="t">
-        <thead><tr><th></th><th className="num">Shipped</th><th className="num">Ordered</th></tr></thead>
+        <thead><tr><th></th><th className="num">Shipped <Unit of="plugs" /></th><th className="num">Ordered <Unit of="plugs" /></th></tr></thead>
         <tbody>{list.slice(0, 10).map((x) => <tr key={x.name}><td>{x.name}</td><td className="num">{n(x.shipped)}</td><td className="num">{n(x.ordered)}</td></tr>)}</tbody>
       </table>
     </div>

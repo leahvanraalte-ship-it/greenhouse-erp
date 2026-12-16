@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, type Inventory, type InventoryLot, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
-import { Modal } from "./parts.tsx";
+import { Modal, Unit } from "./parts.tsx";
 import { workDate } from "./work.ts";
 import { LOSS_REASONS } from "../../shared/lossReasons.ts";
 import { HelpTip } from "./help/Help.tsx";
@@ -77,14 +77,14 @@ function CountList({ inv, lots, reload, setError }: { inv: Inventory; lots: Inve
   let lastLoc: string | null | undefined;
   return (
     <>
-      <p>Type the trays left of each lot (0 if it's gone). It saves as you go. Each count corrects the lot in the app.</p>
+      <p>Type the <Unit of="trays" /> left of each lot (0 if it's gone). It saves as you go. Each count corrects the lot in the app.</p>
       <div className="bar">
         <label>Find<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Lot, plant or location" /></label>
         <label className="check"><input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} /> Only lots not counted yet</label>
       </div>
       <div className="scroll" style={{ maxHeight: "50vh" }}>
         <table className="t">
-          <thead><tr><th>Lot</th><th>Plant</th><th>Size</th><th>Season</th><th className="num">Trays in the app</th><th className="num">Counted</th><th className="num">Difference</th></tr></thead>
+          <thead><tr><th>Lot</th><th>Plant</th><th>Size</th><th>Season</th><th className="num">In the app <Unit of="trays" /></th><th className="num">Counted <Unit of="trays" /></th><th className="num">Difference <Unit of="trays" /></th></tr></thead>
           <tbody>
             {shown.map((l, i) => {
               const before = l.count ? l.count.before : l.trays;
@@ -142,7 +142,7 @@ function Leftovers({ lots, lists, reload, setError, onAllot }: { lots: Inventory
       {lots.length > 0 && (
         <div className="scroll" style={{ maxHeight: "50vh" }}>
           <table className="t">
-            <thead><tr><th>Lot</th><th>Plant</th><th>Size</th><th className="num">Trays</th><th>Where</th><th></th></tr></thead>
+            <thead><tr><th>Lot</th><th>Plant</th><th>Size</th><th className="num"><Unit of="trays" /></th><th>Where</th><th></th></tr></thead>
             <tbody>
               {lots.map((l) => (
                 <tr key={l.id}>

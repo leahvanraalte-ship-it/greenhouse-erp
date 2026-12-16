@@ -5,7 +5,7 @@ import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
-import { History, LotTag, Modal } from "./parts.tsx";
+import { History, LotTag, Modal, Unit } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
@@ -100,7 +100,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
           <div className="scroll">
             <table className="t">
               <thead><tr>
-                <th>Week of</th><th>Plant</th>{kind === "transplanting" && <th>Lot</th>}<th className="num">Size</th><th className="num">Trays</th>
+                <th>Week of</th><th>Plant</th>{kind === "transplanting" && <th>Lot</th>}<th className="num">Size</th><th className="num"><Unit of="trays" /></th>
                 <th>For</th>{kind === "cuttings" && <th>Supplier</th>}<th>Notes</th><th>Status</th><th className="noprint"></th>
               </tr></thead>
               <tbody>
@@ -206,14 +206,14 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
           <label className="field" style={{ gridColumn: "span 2" }}>Lot to transplant
             <select value={sourceLot} onChange={(e) => { setSourceLot(e.target.value); const l = lots.find((x) => String(x.id) === e.target.value); if (l) setTrays(String(lotTrays(l))); }}>
               <option value="">Pick a lot</option>
-              {activeLots.slice(0, 300).map((l) => <option key={l.id} value={l.id}>{l.lot_code}: {l.plant}, {fmtNum(lotTrays(l))} × {l.current_size ?? l.upsize_size ?? l.initial_size}</option>)}
+              {activeLots.slice(0, 300).map((l) => <option key={l.id} value={l.id}>{l.lot_code}: {l.plant}, {fmtNum(lotTrays(l))} trays of {l.current_size ?? l.upsize_size ?? l.initial_size}</option>)}
             </select>
           </label>
         )}
         <label className="field">{kind === "transplanting" ? "Up to size" : "Tray size"}
           <select value={size} onChange={(e) => setSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
-        <label className="field">{kind === "transplanting" ? "Trays made" : "Trays"}<input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
+        <label className="field"><span>{kind === "transplanting" ? <><Unit of="trays" /> made</> : <>How many <Unit of="trays" /></>}</span><input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
         {kind !== "transplanting" && <label className="field">Per cell<input type="number" min={0} step={0.5} value={perCell} onChange={(e) => setPerCell(e.target.value)} placeholder="optional" /></label>}
         {kind === "cuttings" && (
           <>
@@ -322,11 +322,11 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
       <div className="grid">
         <label className="field">Date done<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         {transplant && src && (
-          <label className="field">Trays of {srcSize}s used <span className="muted">(of {fmtNum(srcTrays)})</span>
+          <label className="field"><span><Unit of="trays" /> of {srcSize}s used <span className="muted">(of {fmtNum(srcTrays)})</span></span>
             <input type="number" min={0.25} max={srcTrays} step={0.25} value={used} onChange={(e) => setUsed(e.target.value)} />
           </label>
         )}
-        <label className="field">{transplant ? "Trays made" : "Trays"}<input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
+        <label className="field"><span>{transplant ? <><Unit of="trays" /> made</> : <>How many <Unit of="trays" /></>}</span><input type="number" min={0.25} step={0.25} value={trays} onChange={(e) => setTrays(e.target.value)} /></label>
         <label className="field">{transplant ? "Up to size" : "Tray size"}
           <select value={size} onChange={(e) => setSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
@@ -348,7 +348,7 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
           </p>
           {open.length === 0 ? <p className="muted">No orders for this plant are short. The lot will be spare until you allocate it.</p> : (
             <table className="t">
-              <thead><tr><th>Ships</th><th>Customer</th><th className="num">Size</th><th className="num">Still needs</th><th className="num">Plugs from this lot</th></tr></thead>
+              <thead><tr><th>Ships</th><th>Customer</th><th className="num">Size</th><th className="num">Still needs <Unit of="plugs" /></th><th className="num">From this lot <Unit of="plugs" /></th></tr></thead>
               <tbody>
                 {open.map((l) => (
                   <tr key={l.id}>
