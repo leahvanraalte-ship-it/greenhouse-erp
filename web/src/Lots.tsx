@@ -17,6 +17,7 @@ import { OthersHere } from "./presence.tsx";
 import { sparePlants } from "./plants.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { NewLotRow, locationOptions, perPlug, sizeOptions } from "./NewLot.tsx";
+import { useGrowingSummary } from "./GrowingInfo.tsx";
 import { LOSS_REASONS, lossReasonText } from "../../shared/lossReasons.ts";
 
 const REASON_OPTIONS: Option[] = LOSS_REASONS.map((r) => ({ value: r.value, label: r.label, keys: r.keys }));
@@ -322,6 +323,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
   onChanged: (l: Lot) => void; setError: (s: string) => void;
 }) {
   const spare = sparePlants(lot, lineMap);
+  const growing = useGrowingSummary(lot.plant_id);
   const btn = (p: Popup, key: string, label: string) => (
     <button className="btn small" onClick={() => onAction(p)}><u>{key}</u>{label}</button>
   );
@@ -355,6 +357,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
         {lot.saleable_on && <><dt>Saleable</dt><dd>{fmtDate(lot.saleable_on)}</dd></>}
         <dt>Grown for</dt><dd>{lot.allocations.map((a) => `${a.label}${a.plugs ? ` (${fmtNum(a.plugs)} plugs)` : a.trays ? ` (${fmtNum(a.trays)} trays)` : ""}`).join(", ") || <span className="muted">Not allotted{lot.intended_customer ? `. Master Records said: ${lot.intended_customer}` : ""}</span>}</dd>
         {lot.parent_lot && <><dt>Split from</dt><dd><button className="linkish" onClick={() => onOpenLot(lot.parent_lot!)}>{lot.parent_lot}</button></dd></>}
+        {growing && <><dt><Term id="growingInfo">Growing</Term></dt><dd>{growing}</dd></>}
         {lot.notes && <><dt>Notes</dt><dd style={{ whiteSpace: "pre-wrap" }}>{lot.notes}</dd></>}
         <dt>Entered by</dt><dd>{lot.created_by ?? "import"}{lot.source_ref ? <span className="muted"> · {lot.source_ref}</span> : ""}</dd>
       </dl>

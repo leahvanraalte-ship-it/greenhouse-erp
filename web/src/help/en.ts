@@ -72,6 +72,10 @@ export const en: HelpText = {
     permission: { word: "permission", means: "Whether a role can change something (Edit), only look at it (View), or not see it at all (None)." },
     overAllotted: { word: "over-allotted", means: "More trays given to orders than the lot has (or is expected to give). Lower one of the numbers on Allocate, or fix the lot's trays." },
     extras: { word: "extras", means: "Trays grown on purpose beyond what's ordered, for safety or for later sale." },
+    growingInfo: { word: "growing info", means: "What a plant likes while it grows: pH and EC ranges, day and night temperatures, light, hardiness zones and notes. Filled in per plant on the Plant names tab." },
+    ph: { word: "pH", means: "How acid or alkaline the growing mix or water is. Below 7 is acid, above 7 is alkaline. Most perennials like about 5.8 to 6.5." },
+    ec: { word: "EC", means: "Electrical conductivity: how much fertilizer salt is in the mix or water, in mS/cm. Higher means more feed; too high burns roots." },
+    hardiness: { word: "hardiness zone", means: "The coldest and warmest climate zones where the plant survives winter outdoors (e.g. 3 to 8). Use the same zone system as on your plant tags." },
     stockPlants: { word: "stock plants", means: "Plugs kept to grow on as mother plants (for cuttings or divisions). They leave plug inventory." },
     lossReason: { word: "loss reason", means: "Why trays were dumped: disease, pest damage, heat or cold damage, didn't root or germinate, cleanup cull, or other (with a note). It's kept with the tray log so losses can be added up by cause later." },
     location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
@@ -99,6 +103,7 @@ export const en: HelpText = {
     todoLists: { text: "Your own work lists. Add what you plan to start, mark it done when it's done, and it can become a lot.", guide: "todo" },
     gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to change it.", guide: "grid" },
     leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
+    growingInfo: { text: "What this plant likes: [[ph]] and [[ec]] ranges, temperatures in °C, light and [[hardiness|hardiness zones]]. Leave anything you don't know blank. Every change is kept under **Show changes**.", guide: "names" },
     namesHow: { text: "Each plant has one [[acceptedName|accepted name]] and any number of [[otherNames|other names]]. Renaming or merging keeps all the history.", guide: "names" },
     fixNamesHow: { text: "Each row has a suggested name. Change it if needed, press Enter to save and go to the next one.", guide: "fixNames" },
     sprayRotation: { text: "The app looks at the last two sprays for the same kind of problem. If the same [[rotation|group]] was used, it warns you so pests don't build resistance. It's a warning only: you can still save.", guide: "spray" },
@@ -528,10 +533,17 @@ export const en: HelpText = {
 
     names: {
       title: "Plant names",
-      intro: "The catalogue of plant names. Each plant has one correct name, and its old names and spellings still find it.",
+      intro: "The catalogue of plants. Each plant has one correct name (its old names and spellings still find it) and its growing info.",
       sections: [
         { heading: "The rule", body: [
           "Names are written \"Genus species- Cultivar\": genus with a capital, species in small letters, a dash and a space before the cultivar, no brackets. E.g. **Echinacea purpurea- White Swan**.",
+        ] },
+        { heading: "Growing info", body: [
+          "Pick a plant on the left. Under **Growing info** fill in what it likes: [[ph]] range, [[ec]] range (mS/cm), day and night temperatures (°C), light, [[hardiness|hardiness zones]], growing notes, and where the numbers came from.",
+          "Everything is optional; fill in what you know and leave the rest blank. Type a range as low and high, e.g. pH **6.0** to **7.0**. For a single value, put it in both boxes.",
+          "Press **Save growing info** (or Enter in a box). **Show changes** lists every change: who, when, the old and new value.",
+          "The same info shows as one line in the lot panel on the Lots tab, so you can check it when looking at a crop.",
+          "If someone else saved the same plant while you had it open, your save is stopped and the screen shows their version, so nothing is overwritten by accident.",
         ] },
         { heading: "Renaming", body: [
           "Pick a plant on the left and change its [[acceptedName|accepted name]]. The old name is kept as a former name, so searches and imports still find it.",

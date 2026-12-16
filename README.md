@@ -50,6 +50,14 @@ already in the app are skipped):
 npm run import-spray -- "<folder>/CURRENT Spray Record Keeping.xlsx"
 ```
 
+Plant growing info (ideal pH and EC ranges) can be filled from the testing
+records. It only fills blanks, so anything typed in the app is never
+overwritten, and it lists names it couldn't match:
+
+```
+npm run import-growing -- "<folder>/pH and EC testing records.xlsx"
+```
+
 ## Sign-in and permissions
 
 Everyone signs in with their own username and password (made in the app, not

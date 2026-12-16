@@ -10,6 +10,7 @@ import { registerLeadTimeRoutes } from "./leadTimes.ts";
 import { registerShippingRoutes } from "./shipping.ts";
 import { registerOrderEntryRoutes } from "./orderEntry.ts";
 import { keepOldName, registerPlantNameRoutes } from "./plantNames.ts";
+import { registerGrowingInfoRoutes } from "./growingInfo.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
@@ -191,6 +192,7 @@ registerReportRoutes(app);
 registerSeasonRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerInventoryRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerPlantNameRoutes(app, { who, logChange, inTransaction });
+registerGrowingInfoRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
 

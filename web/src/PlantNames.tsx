@@ -9,6 +9,8 @@ import { Combo, type Option } from "./Combo.tsx";
 import { FixNames, namesToFixCount } from "./FixNames.tsx";
 import { plantNameProblem, suggestPlantName } from "./similar.ts";
 import { usePref } from "./prefs.ts";
+import { can } from "./auth.ts";
+import { GrowingInfoSection } from "./GrowingInfo.tsx";
 
 const KIND_LABEL: Record<string, string> = { "former name": "Former accepted name", spelling: "Spelling in old records", synonym: "Synonym / trade name" };
 const KIND_OPTS: Option[] = Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label, keys: value[0] }));
@@ -114,6 +116,8 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
         {merged.length > 0 && ` · merged in: ${merged.map((m) => m.name).join(", ")}`}
       </p>
 
+      {can("growing_info", "view") && <GrowingInfoSection plantId={plant.id} plantName={plant.name} />}
+
       <h3>Accepted name</h3>
       <div className="bar">
         <input value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1, minWidth: 320 }} className={problem ? "invalid" : ""} aria-label="Accepted name"
@@ -164,7 +168,7 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
       </div>
 
       <h3>Same plant as another record?</h3>
-      <p className="muted" style={{ marginTop: 0 }}>Merging moves this plant's orders, lots, lead time records, Plant List sizes and other names to the plant you pick. “{plant.name}” becomes one of its other names.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Merging moves this plant's orders, lots, lead time records, Plant List sizes, growing info (only blanks get filled) and other names to the plant you pick. “{plant.name}” becomes one of its other names.</p>
       <div className="bar">
         <label style={{ flex: 1 }}>Merge into<Combo value={into} options={others} onChange={setInto} ariaLabel="Merge into" placeholder="Start typing the plant to keep" /></label>
         <label>Keep “{plant.name}” as<Combo value={mergeKind} options={KIND_OPTS} onChange={setMergeKind} width={220} ariaLabel="Keep old name as" /></label>
