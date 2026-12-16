@@ -10,7 +10,8 @@
     "build": "vite build",
     "check": "tsc -p .",
     "web": "vite",
-    "import-spray": "tsx scripts/import/spray.ts"
+    "import-spray": "tsx scripts/import/spray.ts",
+    "set-password": "tsx scripts/set-password.ts"
   },
   "keywords": [],
   "author": "",

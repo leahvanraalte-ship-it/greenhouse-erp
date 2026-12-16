@@ -60,6 +60,10 @@ password. After that, the **Users** tab has:
 - **Permissions**: what each role (Administrator, Owner, Grower, Sales, Staff) can see or change.
 - **Sign-in history**: who signed in, and failed attempts.
 
+Locked out (or nobody has a password yet)? From the app's folder run
+`docker compose exec app npm run set-password -- leah` (or `npm run set-password -- leah`
+without Docker). It prints a temporary password to sign in with.
+
 The list of permission items lives in `server/src/permissions.ts`. Any new
 screen, action or data that may need a permission gets an item there and a
 decision from Leah before it ships. A change route that isn't on that list is
