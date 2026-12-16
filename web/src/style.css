@@ -356,3 +356,5 @@ table.t.growing td, table.t.growing th { padding-top: 3px; padding-bottom: 3px; 
 .seg button { border: 0; border-right: 1px solid var(--line); border-radius: 0; background: #fff; padding: 7px 14px; font: inherit; cursor: pointer; color: inherit; }
 .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--green); color: #fff; }
+.pp td.stcol.click { cursor: pointer; }
+.pp td.stcol.click:hover { outline: 2px solid var(--green); outline-offset: -2px; }

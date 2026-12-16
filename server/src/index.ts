@@ -97,12 +97,13 @@ const ORDER_LINES_SQL = `
          ps.per_seed, ps.per_cutting,
          -- Automatic status (Liner Sales codes): d once every plug has shipped, else from the lots
          -- allotted to the line, the least advanced one: s seeded, c cuttings stuck, sp split,
-         -- tp transplanted, st stock plants (all its lots are stock plants) (shared/statuses.ts decides what's shown).
+         -- tp transplanted, st stock plants, r ready (every lot saleable) (shared/statuses.ts decides what's shown).
          CASE WHEN l.qty_plugs > 0 AND COALESCE((SELECT SUM(x.plugs) FROM line_shipments x WHERE x.order_line_id = l.id), 0) >= l.qty_plugs THEN 'd'
               ELSE (SELECT CASE MIN(CASE WHEN lot.status = 'stock plants' THEN 5
+                                         WHEN lot.status = 'saleable' THEN 6
                                          WHEN EXISTS (SELECT 1 FROM lot_steps st WHERE st.lot_id = lot.id) OR lot.upsize_size IS NOT NULL THEN 4
                                          WHEN lot.method = 'cuttings' THEN 2 WHEN lot.method = 'split' THEN 3 WHEN lot.method = 'seed' THEN 1 END)
-                           WHEN 1 THEN 's' WHEN 2 THEN 'c' WHEN 3 THEN 'sp' WHEN 4 THEN 'tp' WHEN 5 THEN 'st' END
+                           WHEN 1 THEN 's' WHEN 2 THEN 'c' WHEN 3 THEN 'sp' WHEN 4 THEN 'tp' WHEN 5 THEN 'st' WHEN 6 THEN 'r' END
                     FROM allocations a JOIN lots lot ON lot.id = a.lot_id
                     WHERE a.order_line_id = l.id AND lot.status IN ('growing', 'saleable', 'shipped', 'stock plants')) END AS auto_status,
          (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'order_line' AND h.entity_id = l.id) AS changes

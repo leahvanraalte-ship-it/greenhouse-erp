@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
+import { Modal } from "./parts.tsx";
 import { STATUSES, STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh } from "./refresh.ts";
@@ -20,6 +21,8 @@ export function PlugProgram({ lists }: { lists: Lists }) {
   const [onlyToStart, setOnlyToStart] = usePref("plugprogram", "onlyToStart", false);
   const [prop, setProp] = usePref("plugprogram", "prop", "");
   const [editing, setEditing] = useState<OrderLine | null>(null);
+  const [marking, setMarking] = useState<OrderLine | null>(null);
+  const canMark = can("lot_change");
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
   useAutoRefresh(load);
@@ -120,7 +123,8 @@ export function PlugProgram({ lists }: { lists: Lists }) {
                                 onClick={() => setEditing(first)}>
                               {qty.toLocaleString("en-US")}
                             </td>
-                            <td className="stcol" title={look ? `${look.label}${eff.auto ? " (automatic, from the lots and shipping)" : ""}` : undefined}>
+                            <td className={`stcol ${canMark && cells.length === 1 ? "click" : ""}`}
+                                onClick={canMark && cells.length === 1 ? () => setMarking(first) : undefined} title={look ? `${look.label}${eff.auto ? " (automatic, from the lots and shipping)" : ""}` : undefined}>
                               {look && eff.code !== "-" && <span className="stchip" style={style}>{eff.code}</span>}
                             </td>
                           </Fragment>
@@ -156,7 +160,52 @@ export function PlugProgram({ lists }: { lists: Lists }) {
           </table>
         </div>
       )}
+      {marking && <MarkSaleable line={marking} lots={lots.filter((t) => t.allocations.some((a) => a.order_line_id === marking.id))}
+                                onClose={() => setMarking(null)} onSaved={() => { setMarking(null); load(); }} />}
       {editing && <EditLine line={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </>
+  );
+}
+
+/** "Mark saleable?" from the Plug Program: marks the lots allotted to one line as saleable (the line then shows r). */
+function MarkSaleable({ line, lots, onClose, onSaved }: { line: OrderLine; lots: Lot[]; onClose: () => void; onSaved: () => void }) {
+  const open = lots.filter((t) => t.status === "growing");
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(open.map((t) => t.id)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const title = `${line.plant ?? ""} ${line.size}, ${line.customer}`;
+  async function save() {
+    setBusy(true); setError("");
+    try {
+      for (const t of open.filter((t) => picked.has(t.id))) await api.updateLot(t.id, { status: "saleable", expected_version: t.row_version });
+      onSaved();
+    } catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+  return (
+    <Modal title={open.length ? "Mark saleable?" : "Nothing to mark saleable"} onClose={onClose} help="grid">
+      <p style={{ marginTop: 0 }}>{title}</p>
+      {error && <div className="banner err">{error}</div>}
+      {lots.length === 0 && <p className="muted">No lots are allotted to this line yet. Allot one on the Allocate tab first.</p>}
+      {lots.length > 0 && (
+        <table className="t">
+          <thead><tr><th style={{ width: 28 }}></th><th>Lot</th><th className="num">Trays</th><th>Now</th></tr></thead>
+          <tbody>
+            {lots.map((t) => (
+              <tr key={t.id}>
+                <td>{t.status === "growing" && <input type="checkbox" aria-label={`Mark lot ${t.lot_code} saleable`} checked={picked.has(t.id)}
+                      onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(t.id); else n.delete(t.id); return n; })} />}</td>
+                <td>{t.lot_code}</td>
+                <td className="num">{fmtNum(Number(t.current_trays))}</td>
+                <td>{t.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="row-end">
+        <button type="button" className="btn" onClick={onClose}>{open.length ? "No" : "Close"}</button>
+        {open.length > 0 && <button type="button" className="btn primary" autoFocus disabled={busy || picked.size === 0} onClick={save}>Yes, mark saleable</button>}
+      </div>
+    </Modal>
   );
 }

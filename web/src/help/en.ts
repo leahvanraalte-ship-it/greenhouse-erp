@@ -302,9 +302,10 @@ export const en: HelpText = {
         ] },
         { heading: "Status", body: [
           "The small coloured letter beside a number is that line's status, with the same colours as Liner Sales. The key above the table shows them all.",
-          "Statuses fill in **by themselves** from the lots allotted to the line: **s** seeded, **c** cuttings stuck, **sp** split, **tp** transplanted, **st** stock plants available (the lot is stock plants), and **d** done once the whole line has shipped. If a line has lots at different stages, it shows the one furthest behind.",
+          "Statuses fill in **by themselves** from the lots allotted to the line: **s** seeded, **c** cuttings stuck, **sp** split, **tp** transplanted, **st** stock plants available (the lot is stock plants), **r** ready, and **d** done once the whole line has shipped. If a line has lots at different stages, it shows the one furthest behind.",
           "No letter means nothing is started yet.",
-          "**r** (ready to go) and **f** (crop failed) are set by hand: click the number and change **Status** in the line. A hand-set r or f stays, whatever the lots say.",
+          "**r** means ready: every lot allotted to the line is saleable. To mark them, click the status letter's box. It asks **Mark saleable?** and lists the lots; Yes marks them saleable in Lots too. Lots already saleable or shipped are left alone.",
+          "**f** (crop failed) is set by hand: click the number and change **Status** in the line. It stays, whatever the lots say.",
         ] },
         { heading: "Narrowing it", body: [
           "**Search** for a plant, and pick **From** and **To** months to look at part of the season.",
