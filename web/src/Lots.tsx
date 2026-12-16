@@ -8,6 +8,7 @@
 import { HelpTip, Term } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { workDate } from "./work.ts";
+import { can } from "./auth.ts";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { History, LotTag, Modal } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
@@ -16,6 +17,9 @@ import { OthersHere } from "./presence.tsx";
 import { sparePlants } from "./plants.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { NewLotRow, locationOptions, perPlug, sizeOptions } from "./NewLot.tsx";
+import { LOSS_REASONS, lossReasonText } from "../../shared/lossReasons.ts";
+
+const REASON_OPTIONS: Option[] = LOSS_REASONS.map((r) => ({ value: r.value, label: r.label, keys: r.keys }));
 
 const STATUSES = ["growing", "saleable", "shipped", "dumped", "potted up", "stock plants", "closed"];
 const CLOSED = ["shipped", "dumped", "potted up", "stock plants", "closed"];
@@ -369,6 +373,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
               <span className="when">{short(e.happened_on)}</span> {KIND_TEXT[e.kind] ?? e.kind}
               {e.kind === "split off" ? "" : e.kind === "moved" ? ` to ${e.location}` : e.kind === "counted" ? `: ${trays(e.trays)}` : e.trays !== null ? ` ${trays(Math.abs(e.trays))}` : ""}
               {e.kind !== "moved" && e.kind !== "counted" && e.trays === null && e.trays_change ? ` ${trays(e.trays_change)}` : ""}
+              {e.loss_reason ? <>: <b>{lossReasonText(e.loss_reason)}</b></> : ""}
               {e.for ? ` for ${e.for}` : ""}{e.related_lot && e.kind !== "split off" ? <> as <button className="linkish" onClick={() => onOpenLot(e.related_lot!)}>{e.related_lot}</button></> : ""}
               {e.kind === "split off" && e.related_lot && <>: {(e.notes ?? "").split(e.related_lot).map((part, i, arr) => <span key={i}>{part}{i < arr.length - 1 && <button className="linkish" onClick={() => onOpenLot(e.related_lot!)}>{e.related_lot}</button>}</span>)}</>}
               {e.notes && e.kind !== "split off" ? ` · ${e.notes}` : ""} <span className="muted">{e.by}</span>
@@ -548,14 +553,20 @@ const LOG_KINDS: Option[] = [
 
 function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Lists; lines: OrderLine[]; onClose: () => void; onSaved: (l: Lot) => void }) {
   const first = useRef<ComboHandle>(null);
-  const [kind, setKind] = useState("shipped");
+  // Without the Tray log permission someone may still dump trays (everyone can, Leah Dec 16).
+  const onlyDump = !can("tray_log") && can("dump_trays");
+  const kinds = onlyDump ? LOG_KINDS.filter((k) => k.value === "dumped") : LOG_KINDS;
+  const [kind, setKind] = useState(onlyDump ? "dumped" : "shipped");
   const [date, setDate] = useState(workDate);
   const [trays, setTrays] = useState("");
   const [loc, setLoc] = useState("");
   const [forLine, setForLine] = useState("");
+  const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { first.current?.focus(); }, []);
+  // Dumped always asks why; "Other" asks (optional) when trays were lost.
+  const askReason = kind === "dumped" || (kind === "other" && (num(trays) ?? 0) < 0);
   const lineOptions: Option[] = [{ value: "", label: "Not for a specific order" }, ...lines
     .filter((l) => l.plant_id === lot.plant_id && !l.cancelled)
     .map((l) => ({ value: String(l.id), label: `${l.customer}, ${fmtDate(l.target_date)}, ${l.size}`, hint: `${fmtNum(l.qty_plugs)} plugs` }))];
@@ -565,7 +576,7 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
       onSaved(await api.addEvent(lot.id, {
         expected_version: lot.row_version,
         happened_on: date, kind, trays: trays === "" ? null : Number(trays), location_id: loc ? Number(loc) : null,
-        order_line_id: forLine ? Number(forLine) : null, notes: notes || null,
+        order_line_id: forLine ? Number(forLine) : null, notes: notes || null, loss_reason: askReason && reason ? reason : null,
       }));
     } catch (e) { setError((e as Error).message); }
   }
@@ -579,13 +590,14 @@ function LogTrays({ lot, lists, lines, onClose, onSaved }: { lot: Lot; lists: Li
         <p className="muted">Now {fmtNum(lot.current_trays)} × {lot.current_size}{lot.location ? ` in ${lot.location}` : ""}.<HelpTip id="logTraysKinds" /></p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid">
-          <label className="field">What happened<Combo ref={first} value={kind} options={LOG_KINDS} onChange={setKind} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
+          <label className="field">What happened<Combo ref={first} value={kind} options={kinds} onChange={setKind} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           <label className="field">Date<DateBox value={date} onChange={setDate} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           {kind !== "moved" && <label className="field">{traysLabel}<input inputMode="decimal" value={trays} onChange={(e) => setTrays(e.target.value.replace(/[^0-9.\-−]/g, "").replace("−", "-"))} onKeyDown={enterNext} /></label>}
           {kind === "moved" && <label className="field">Moved to<Combo value={loc} options={locationOptions(lists)} onChange={setLoc} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
           {kind === "shipped" && <label className="field">For order<Combo value={forLine} options={lineOptions} onChange={setForLine} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
+          {askReason && <label className="field"><span>Why?{kind === "other" ? " (optional)" : ""} <HelpTip id="lossReason" /></span><Combo value={reason} options={REASON_OPTIONS} onChange={setReason} onEnter={() => focusNext(document.activeElement as HTMLElement)} placeholder="Type a reason" /></label>}
         </div>
-        <label className="field" style={{ marginTop: 12 }}>Notes<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={kind === "dumped" ? "Poor germination" : ""} onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
+        <label className="field" style={{ marginTop: 12 }}>Notes<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={askReason && reason === "other" ? "Required: say why" : kind === "dumped" ? "Botrytis on the bottom row" : ""} onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
         {after !== null && kind !== "moved" && <p className="muted">Trays left after this: <b>{fmtNum(Math.max(after, 0))}</b>{after <= 0.001 && kind !== "counted" && kind !== "other" ? `, and the lot is marked ${kind}.` : "."}</p>}
         <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div>
       </div>
@@ -694,14 +706,16 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
   const [date, setDate] = useState(workDate);
   const [loc, setLoc] = useState("");
   const [status, setStatus] = useState("saleable");
+  const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const locRef = useRef<ComboHandle>(null);
+  const reasonRef = useRef<ComboHandle>(null);
   const statusRef = useRef<ComboHandle>(null);
   const notesRef = useRef<HTMLInputElement>(null);
-  // Start where the typing is: the place for a move, the status, or the notes for dump / pot up.
-  useEffect(() => { (start === "moved" ? locRef.current : start === "status" ? statusRef.current : notesRef.current)?.focus(); }, []);
+  // Start where the typing is: the place for a move, the status, the reason for a dump, or the notes for pot up.
+  useEffect(() => { (start === "moved" ? locRef.current : start === "status" ? statusRef.current : start === "dumped" ? reasonRef.current : notesRef.current)?.focus(); }, []);
   const out = action === "dumped" || action === "potted up";
   const totalTrays = lots.reduce((n, l) => n + (Number(l.current_trays) || 0), 0);
   const allotted = out ? lots.filter((l) => l.allocations.some((a) => a.order_line_id && Number(a.plugs) > 0)) : [];
@@ -710,8 +724,10 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
     setError(""); setSaving(true);
     try {
       const updated = await api.bulkLots({ action, happened_on: date, location_id: loc ? Number(loc) : null, status, notes: notes || null,
+        loss_reason: action === "dumped" ? reason || null : null,
         lots: lots.map((l) => ({ id: l.id, expected_version: l.row_version })) });
-      const what = action === "moved" ? `moved to ${locCode}` : action === "status" ? `set to ${status}` : `${action} (${fmtNum(totalTrays)} trays)`;
+      const what = action === "moved" ? `moved to ${locCode}` : action === "status" ? `set to ${status}`
+        : `${action} (${fmtNum(totalTrays)} trays${action === "dumped" ? `, ${lossReasonText(reason).toLowerCase()}` : ""})`;
       onSaved(updated, `${lots.length} ${lots.length === 1 ? "lot" : "lots"} ${what}: ${lots.map((l) => l.lot_code).join(", ")}.`);
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   }
@@ -724,10 +740,11 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
           <label className="field">What to do<Combo ref={first} value={action} options={BULK_OPTIONS} onChange={setAction} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>
           {action !== "status" && <label className="field">Date<DateBox value={date} onChange={setDate} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
           {action === "moved" && <label className="field">Move to<Combo ref={locRef} value={loc} options={locationOptions(lists)} onChange={setLoc} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
+          {action === "dumped" && <label className="field"><span>Why? <HelpTip id="lossReason" /></span><Combo ref={reasonRef} value={reason} options={REASON_OPTIONS} onChange={setReason} onEnter={() => focusNext(document.activeElement as HTMLElement)} placeholder="Type a reason" /></label>}
           {action === "status" && <label className="field">New status<Combo ref={statusRef} value={status} options={STATUS_OPTIONS} onChange={setStatus} onEnter={() => focusNext(document.activeElement as HTMLElement)} /></label>}
         </div>
         <label className="field" style={{ marginTop: 12 }}>Notes (go on every lot)<input ref={notesRef} value={notes} onChange={(e) => setNotes(e.target.value)}
-          placeholder={action === "dumped" ? "Botrytis in P3" : action === "moved" ? "Making room in P1" : ""}
+          placeholder={action === "dumped" && reason === "other" ? "Required: say why" : action === "dumped" ? "Botrytis in P3" : action === "moved" ? "Making room in P1" : ""}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); save(); } }} /></label>
         <div className="scroll" style={{ maxHeight: "40vh", overflow: "auto", marginTop: 12 }}>
           <table className="t dense">
@@ -748,7 +765,7 @@ function BulkChange({ action: start, lots, lists, onClose, onSaved }: {
         {allotted.length > 0 && <p className="over-note">{allotted.map((l) => l.lot_code).join(", ")} {allotted.length === 1 ? "is" : "are"} allotted to orders. Those orders will need covering from another lot (Allocate).</p>}
         <div className="row-end">
           <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={saving || (action === "moved" && !loc)} onClick={save}>
+          <button className="btn primary" disabled={saving || (action === "moved" && !loc) || (action === "dumped" && (!reason || (reason === "other" && !notes.trim())))} onClick={save}>
             {out ? `${action === "dumped" ? "Dump" : "Pot up"} ${fmtNum(totalTrays)} trays` : action === "moved" ? `Move ${lots.length} lots` : `Set ${lots.length} lots to ${status}`}
           </button>
         </div>
