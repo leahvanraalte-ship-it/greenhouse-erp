@@ -68,7 +68,7 @@ export const ITEMS: Item[] = [
   { key: "spray_record", n: 30, area: "Spray records", label: "Record a spray", covers: "Add a spray, including tank mixes", options: YN, start: s("yes", "no", "no") },
   { key: "spray_correct", n: 31, area: "Spray records", label: "Correct a spray", covers: "Change a saved spray", options: YN, start: s("yes", "no", "no") },
   { key: "spray_remove", n: 32, area: "Spray records", label: "Remove a spray", covers: "Never really deleted: stays in the log shaded red, with the reason", options: YN, start: s("no", "no", "no") },
-  { key: "spray_products", n: 33, area: "Spray records", label: "Spray products", covers: "Product list: PCP#, group, label rate, re-entry", options: EN, start: s("edit", "none", "none") },
+  { key: "spray_products", n: 33, area: "Spray records", label: "Spray products", covers: "Product list: PCP#, group, label rate, re-entry, what each is used for (and that list of uses)", options: EN, start: s("edit", "none", "none") },
   // Reports
   { key: "reports_tab", n: 34, area: "Reports", label: "Reports tab", covers: "The tab itself (each section is set on its own)", options: VN, start: s("view", "view", "none") },
   { key: "report_spray", n: 35, area: "Reports", label: "Spray report", covers: "Totals, charts, amounts by product, group, person", options: VN, start: s("view", "view", "none") },
@@ -188,4 +188,5 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "POST /api/spray/:id/remove": { key: "spray_remove", need: "edit" },
   "POST /api/spray/products": { key: "spray_products", need: "edit" },
   "PATCH /api/spray/products/:id": { key: "spray_products", need: "edit" },
+  "PATCH /api/spray/uses/:id": { key: "spray_products", need: "edit" },
 };

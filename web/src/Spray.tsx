@@ -13,12 +13,14 @@ import { can } from "./auth.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { History, Modal } from "./parts.tsx";
 import { workDate } from "./work.ts";
-import { sprayApi, type SprayApp, type SprayProduct } from "./sprayApi.ts";
+import { sprayApi, type SprayApp, type SprayProduct, type SprayUse } from "./sprayApi.ts";
 
+// The broad type, used to keep insecticide and fungicide groups apart in the rotation warning.
+// What a product is for in everyday words ("mildew") is its "Used for" list instead.
 export const KINDS: Option[] = [
-  { value: "insects and mites", label: "Insects and mites", keys: "i m" },
-  { value: "diseases", label: "Diseases", keys: "d f" },
-  { value: "weeds", label: "Weeds", keys: "w h" },
+  { value: "insects and mites", label: "Insecticide / miticide", keys: "i m insects mites" },
+  { value: "diseases", label: "Fungicide / disease", keys: "f d diseases" },
+  { value: "weeds", label: "Herbicide (weeds)", keys: "h w weeds" },
   { value: "growth regulator", label: "Growth regulator (PGR)", keys: "g pgr" },
   { value: "other", label: "Other (wetting agent, oil, fertilizer…)", keys: "o" },
 ];
@@ -138,9 +140,9 @@ const enterNext = (e: React.KeyboardEvent<HTMLElement>) => {
 
 // ---------- multi-pick (people, locations) ----------
 
-type MultiProps = { values: string[]; options: Option[]; onChange: (v: string[]) => void; placeholder?: string; label: (v: string) => string; expand?: (v: string) => string[]; ariaLabel: string; width?: number | string };
+type MultiProps = { values: string[]; options: Option[]; onChange: (v: string[]) => void; placeholder?: string; label: (v: string) => string; expand?: (v: string) => string[]; ariaLabel: string; width?: number | string; onCreate?: (text: string) => void; createLabel?: string };
 /** Type to pick, Enter adds it and stays for the next one; Enter on an empty box moves on; Backspace removes the last. */
-const MultiPick = forwardRef<ComboHandle, MultiProps>(function MultiPick({ values, options, onChange, placeholder, label, expand, ariaLabel, width }, ref) {
+const MultiPick = forwardRef<ComboHandle, MultiProps>(function MultiPick({ values, options, onChange, placeholder, label, expand, ariaLabel, width, onCreate, createLabel }, ref) {
   const combo = useRef<ComboHandle>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const picked = useRef(false);
@@ -158,6 +160,7 @@ const MultiPick = forwardRef<ComboHandle, MultiProps>(function MultiPick({ value
         <span key={v} className="chip none multi-chip">{label(v)}<button type="button" tabIndex={-1} aria-label={`Remove ${label(v)}`} onClick={() => onChange(values.filter((x) => x !== v))}>×</button></span>
       ))}
       <Combo key={n} ref={combo} value="" options={left} placeholder={values.length ? "add more, or Enter" : placeholder} ariaLabel={ariaLabel}
+        onCreate={onCreate && ((t) => { picked.current = true; onCreate(t); setN((k) => k + 1); })} createLabel={createLabel}
         onChange={(v) => {
           if (!v) return;
           picked.current = true;
@@ -230,8 +233,14 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
     const n = new Map<string, string>();
     for (const a of apps) for (const t of (a.target ?? "").split(/\s*[,;]\s*/)) { const k = t.trim().toLowerCase(); if (k && !n.has(k)) n.set(k, t.trim()); }
     if (target && !n.has(target.toLowerCase())) n.set(target.toLowerCase(), target);
-    return [...n.values()].map((t) => ({ value: t, label: t }));
-  }, [apps, target]);
+    // What the products in the tank are used for comes first.
+    const fromProducts = [...new Set(mix.flatMap((m) => byId.get(Number(m.product_id))?.uses ?? []))];
+    const top = new Set(fromProducts.map((u) => u.toLowerCase()));
+    return [
+      ...fromProducts.map((u) => ({ value: n.get(u.toLowerCase()) ?? u, label: n.get(u.toLowerCase()) ?? u, group: "What these products are used for" })),
+      ...[...n.values()].filter((t) => !top.has(t.toLowerCase())).map((t) => ({ value: t, label: t, group: fromProducts.length ? "Written before" : undefined })),
+    ];
+  }, [apps, target, mix, byId]);
 
   const used = mix.filter((m) => m.product_id);
   // Re-entry follows the longest of the products in the tank until someone types their own.
@@ -405,6 +414,9 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
 
 // ---------- products ----------
 
+/** The growers' own list of uses ("mildew", "aphids" …), kept fresh by the Spray screen. */
+let USES: SprayUse[] = [];
+
 function ProductForm({ start, onClose, onSaved }: { lists: Lists; start: Partial<SprayProduct>; onClose: () => void; onSaved: (p: SprayProduct) => void }) {
   const [p, setP] = useState<Partial<SprayProduct>>({ kind: "insects and mites", ...start });
   const [error, setError] = useState("");
@@ -412,7 +424,7 @@ function ProductForm({ start, onClose, onSaved }: { lists: Lists; start: Partial
   async function save() {
     setError("");
     try {
-      const body = { name: p.name, pcp_number: p.pcp_number, group_code: p.group_code, kind: p.kind, label_rate: p.label_rate, re_entry_hours: p.re_entry_hours === "" ? null : p.re_entry_hours, notes: p.notes };
+      const body = { name: p.name, pcp_number: p.pcp_number, group_code: p.group_code, kind: p.kind, label_rate: p.label_rate, re_entry_hours: p.re_entry_hours === "" ? null : p.re_entry_hours, notes: p.notes, uses: p.uses ?? [] };
       onSaved(p.id ? await sprayApi.updateProduct(p.id, body) : await sprayApi.createProduct(body));
     } catch (e) { setError((e as Error).message); }
   }
@@ -423,16 +435,21 @@ function ProductForm({ start, onClose, onSaved }: { lists: Lists; start: Partial
         <div className="nl-row">
           <label className="field" style={{ width: 140 }}>PCP#<input value={p.pcp_number ?? ""} placeholder="28414" onChange={(e) => set("pcp_number", e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field" style={{ width: 120 }}>Group<input value={p.group_code ?? ""} placeholder="4A, M5, BM02" onChange={(e) => set("group_code", e.target.value)} onKeyDown={enterNext} /></label>
-          <div className="field" style={{ flex: "1 1 200px" }}>For
-            <Combo value={p.kind ?? "other"} options={KINDS} onChange={(v) => set("kind", v || "other")} ariaLabel="What it's for" onEnter={() => focusNext(document.activeElement)} />
+          <div className="field" style={{ flex: "1 1 200px" }}>Type
+            <Combo value={p.kind ?? "other"} options={KINDS} onChange={(v) => set("kind", v || "other")} ariaLabel="Type" onEnter={() => focusNext(document.activeElement)} />
           </div>
+        </div>
+        <div className="field" style={{ marginTop: 10 }}>Used for <span className="muted">(type to pick, or add your own word, e.g. mildew)</span>
+          <MultiPick values={p.uses ?? []} options={USES.filter((u) => u.active).map((u) => ({ value: u.name, label: u.name }))}
+            onChange={(v) => set("uses", v)} label={(v) => v} placeholder="mildew, rust, aphids …" ariaLabel="Used for"
+            onCreate={(t) => setP((x) => ({ ...x, uses: [...(x.uses ?? []).filter((u) => u.toLowerCase() !== t.toLowerCase()), t] }))} createLabel="new use" />
         </div>
         <div className="nl-row">
           <label className="field" style={{ flex: "1 1 180px" }}>Label rate<input value={p.label_rate ?? ""} placeholder="45 mL/100 L" onChange={(e) => set("label_rate", e.target.value)} onKeyDown={enterNext} /></label>
           <label className="field" style={{ width: 140 }}>Re-entry (hours)<input inputMode="decimal" value={p.re_entry_hours ?? ""} onChange={(e) => set("re_entry_hours", e.target.value.replace(/[^\d.]/g, ""))} onKeyDown={enterNext} /></label>
         </div>
         <label className="field">Notes<input value={p.notes ?? ""} onChange={(e) => set("notes", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} /></label>
-        <p className="muted">The group is used to warn when the same group is sprayed again. “For” keeps insecticide and fungicide groups apart (group 4 means different things for each).</p>
+        <p className="muted">The group is used to warn when the same group is sprayed again. “Type” keeps insecticide and fungicide groups apart (group 4 means different things for each). “Used for” is your own words, shown on sprays and reports.</p>
         {error && <div className="banner err">{error}</div>}
         <div className="row-end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save product</button></div>
       </div>
@@ -443,21 +460,22 @@ function ProductForm({ start, onClose, onSaved }: { lists: Lists; start: Partial
 function Products({ lists, products, onClose, onChanged }: { lists: Lists; products: SprayProduct[]; onClose: () => void; onChanged: () => void }) {
   const [edit, setEdit] = useState<Partial<SprayProduct> | null>(null);
   const [hist, setHist] = useState<SprayProduct | null>(null);
+  const [showUses, setShowUses] = useState(false);
   const [sel, setSel] = useState(0);
   const kindLabel = (k: string) => KINDS.find((o) => o.value === k)?.label.replace(/ \(.*/, "") ?? k;
   return (
-    <Modal title="Spray products" onClose={() => !edit && !hist && onClose()} wide help="sprayProducts">
+    <Modal title="Spray products" onClose={() => !edit && !hist && !showUses && onClose()} wide help="sprayProducts">
       <p className="muted" style={{ marginTop: 0 }}>Picking a product in a spray fills these in. Correct a PCP#, group or rate here and it's used from now on; past records keep what was written at the time.</p>
       <div className="scroll" style={{ maxHeight: "60vh" }} tabIndex={0} autoFocus
         onKeyDown={(e) => {
-          if (edit || hist) return;
+          if (edit || hist || showUses) return;
           if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, products.length - 1)); }
           if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
           if (e.key === "Enter" && products[sel]) { e.preventDefault(); setEdit(products[sel]); }
           if (e.key.toLowerCase() === "n") { e.preventDefault(); setEdit({}); }
         }}>
         <table className="t">
-          <thead><tr><th>Product</th><th>PCP#</th><th>Group</th><th>For</th><th>Label rate</th><th className="num">Re-entry</th><th>Last used</th><th className="num">Times</th><th></th></tr></thead>
+          <thead><tr><th>Product</th><th>PCP#</th><th>Group</th><th>Type</th><th>Used for</th><th>Label rate</th><th className="num">Re-entry</th><th>Last used</th><th className="num">Times</th><th></th></tr></thead>
           <tbody>
             {products.map((p, i) => (
               <tr key={p.id} className={i === sel ? "sel" : ""} onClick={() => setSel(i)} onDoubleClick={() => can("spray_products") && setEdit(p)}>
@@ -465,6 +483,7 @@ function Products({ lists, products, onClose, onChanged }: { lists: Lists; produ
                 <td>{p.pcp_number}</td>
                 <td>{p.group_code && <span className="chip none">{p.group_code}</span>}</td>
                 <td>{kindLabel(p.kind)}</td>
+                <td style={{ maxWidth: 260 }}>{p.uses.join(", ")}</td>
                 <td>{p.label_rate}</td>
                 <td className="num">{p.re_entry_hours !== null && p.re_entry_hours !== "" ? `${Number(p.re_entry_hours)} h` : ""}</td>
                 <td>{fmtDate(p.last_used)}</td>
@@ -475,9 +494,44 @@ function Products({ lists, products, onClose, onChanged }: { lists: Lists; produ
           </tbody>
         </table>
       </div>
-      <div className="row-end">{can("spray_products") && <button className="btn" onClick={() => setEdit({})}>+ New product</button>}<button className="btn primary" onClick={onClose}>Done</button></div>
+      <div className="row-end">{can("spray_products") && <button className="btn" onClick={() => setShowUses(true)}>Uses list…</button>}{can("spray_products") && <button className="btn" onClick={() => setEdit({})}>+ New product</button>}<button className="btn primary" onClick={onClose}>Done</button></div>
       {edit && <ProductForm lists={lists} start={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged(); }} />}
       {hist && <History entity="spray_product" id={hist.id} title={hist.name} onClose={() => setHist(null)} />}
+      {showUses && <UsesList onClose={() => setShowUses(false)} onChanged={onChanged} />}
+    </Modal>
+  );
+}
+
+/** Tidy the list of uses: rename (all products follow; same name as another = merged) or take one off the list. */
+function UsesList({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  const [names, setNames] = useState<Record<number, string>>(() => Object.fromEntries(USES.map((u) => [u.id, u.name])));
+  const [error, setError] = useState("");
+  async function save(u: SprayUse, body: { name?: string; active?: boolean }) {
+    setError("");
+    try { await sprayApi.updateUse(u.id, body); onChanged(); } catch (e) { setError((e as Error).message); }
+  }
+  const shown = USES.filter((u) => u.active);
+  return (
+    <Modal title="What products are used for" onClose={onClose}>
+      <p className="muted" style={{ marginTop: 0 }}>Your own words for what each product treats. Rename one and every product with it follows; give it the same name as another and the two are merged. New ones are added right on a product.</p>
+      {error && <div className="banner err">{error}</div>}
+      <div className="scroll" style={{ maxHeight: "55vh" }}>
+        <table className="t">
+          <thead><tr><th>Use</th><th className="num">Products</th><th></th></tr></thead>
+          <tbody>
+            {shown.map((u) => (
+              <tr key={u.id}>
+                <td><input aria-label={`Rename ${u.name}`} value={names[u.id] ?? u.name} onChange={(e) => setNames((n) => ({ ...n, [u.id]: e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+                  onBlur={() => { const v = (names[u.id] ?? "").trim(); if (v && v !== u.name) save(u, { name: v }); }} /></td>
+                <td className="num">{u.products}</td>
+                <td><button className="btn small" onClick={() => save(u, { active: false })}>Take off the list</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="row-end"><button className="btn primary" onClick={onClose}>Done</button></div>
     </Modal>
   );
 }
@@ -502,7 +556,7 @@ export function Spray({ lists }: { lists: Lists }) {
   async function load() {
     try {
       const d = await sprayApi.all();
-      setApps(d.applications); setProducts(d.products);
+      USES = d.uses ?? []; setApps(d.applications); setProducts(d.products);
       return d.products;
     } catch (e) { setError((e as Error).message); return products; }
   }

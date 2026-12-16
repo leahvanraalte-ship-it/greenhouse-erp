@@ -12,7 +12,9 @@ export type SprayApp = {
 export type SprayProduct = {
   id: number; name: string; pcp_number: string | null; group_code: string | null; kind: string; label_rate: string | null;
   re_entry_hours: string | null; notes: string | null; active: boolean; last_used: string | null; times_used: number;
+  uses: string[]; // what it's used for, in the growers' own words
 };
+export type SprayUse = { id: number; name: string; active: boolean; products: number };
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -28,7 +30,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 }
 
 export const sprayApi = {
-  all: () => call<{ applications: SprayApp[]; products: SprayProduct[] }>("GET", "/api/spray"),
+  all: () => call<{ applications: SprayApp[]; products: SprayProduct[]; uses: SprayUse[] }>("GET", "/api/spray"),
+  updateUse: (id: number, body: { name?: string; active?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/spray/uses/${id}`, body),
   create: (body: object) => call<SprayApp>("POST", "/api/spray", body),
   update: (id: number, body: object) => call<SprayApp>("PUT", `/api/spray/${id}`, body),
   remove: (id: number, reason: string) => call<SprayApp>("POST", `/api/spray/${id}/remove`, { reason }),
