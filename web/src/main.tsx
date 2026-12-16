@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useState } from "react";
+import logo from "./millgrove-logo.png";
 import { namesToFixCount } from "./FixNames.tsx";
 import { PlantNames } from "./PlantNames.tsx";
 import { createRoot } from "react-dom/client";
@@ -110,7 +111,7 @@ function App() {
   return (
     <>
       <header className="top">
-        <div className="brand">Plugs</div>
+        <div className="brand"><span className="brand-logo"><img src={logo} alt="Millgrove Perennials" /></span>Plugs</div>
         <nav>
           {allowed.map((t) => (
             <button key={t.tab} className={`tab ${!transplanting && tab === t.tab ? "on" : ""}`}

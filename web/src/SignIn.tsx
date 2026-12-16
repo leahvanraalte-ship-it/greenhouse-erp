@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { changePassword, getMe, setup, setupNeeded, signIn, switchTo, type Me } from "./auth.ts";
 import { Modal } from "./parts.tsx";
+import logo from "./millgrove-logo.png";
 
 /** Shown when nobody is signed in on this browser (or to add another person on it). */
 export function SignIn({ startName = "", onCancel }: { startName?: string; onCancel?: () => void }) {
@@ -14,7 +15,7 @@ export function SignIn({ startName = "", onCancel }: { startName?: string; onCan
   const [down, setDown] = useState("");
   // If the server can't answer (database not running or not set up), say so instead of showing a sign-in that can't work.
   useEffect(() => { if (first === null) setupNeeded().then(setFirst, () => setDown("The app can't reach its database, so nobody can sign in yet. Make sure the database is running (docker compose up -d), then reload this page.")); }, [first]);
-  if (down) return <div className="signin-page"><div className="signin"><div className="signin-brand">Plugs</div><div className="banner err">{down}</div></div></div>;
+  if (down) return <div className="signin-page"><div className="signin"><div className="signin-brand"><img src={logo} alt="Millgrove Perennials" /><span>Plugs</span></div><div className="banner err">{down}</div></div></div>;
 
   async function go(e: React.FormEvent) {
     e.preventDefault();
@@ -34,7 +35,7 @@ export function SignIn({ startName = "", onCancel }: { startName?: string; onCan
   return (
     <div className="signin-page">
       <form className="signin" onSubmit={go}>
-        <div className="signin-brand">Plugs</div>
+        <div className="signin-brand"><img src={logo} alt="Millgrove Perennials" /><span>Plugs</span></div>
         {first ? (
           <>
             <h1>Welcome</h1>
@@ -88,7 +89,7 @@ export function ChangePassword({ forced, onClose }: { forced?: boolean; onClose?
       </div>
     </form>
   );
-  if (forced) return <div className="signin-page"><div className="signin"><div className="signin-brand">Plugs</div><h1>Set your password</h1>{body}</div></div>;
+  if (forced) return <div className="signin-page"><div className="signin"><div className="signin-brand"><img src={logo} alt="Millgrove Perennials" /><span>Plugs</span></div><h1>Set your password</h1>{body}</div></div>;
   return <Modal title="Change your password" onClose={onClose!} help="start">{body}</Modal>;
 }
 
