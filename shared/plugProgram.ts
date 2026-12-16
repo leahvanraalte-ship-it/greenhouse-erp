@@ -5,7 +5,7 @@ import { propMatches } from "./statuses.ts";
 export type GridLine = {
   id: number; shipment_id: number; customer: string; customer_kind: string; target_date: string;
   plant: string | null; size: string; qty_plugs: number; status: string | null; production_notes: string | null;
-  prop_method?: string | null; auto_status?: string | null; row_version?: number;
+  prop_method?: string | null; plant_prop?: string | null; auto_status?: string | null; row_version?: number;
   cancelled: boolean; trays_needed: string | null; trays_covered: string;
 };
 
@@ -36,7 +36,7 @@ export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions
     (!opt.fromMonth || l.target_date.slice(0, 7) >= opt.fromMonth) &&
     (!opt.toMonth || l.target_date.slice(0, 7) <= opt.toMonth) &&
     (!q || (l.plant ?? "").toLowerCase().includes(q)) &&
-    propMatches(opt.prop ?? "", l.prop_method ?? null));
+    propMatches(opt.prop ?? "", (l.prop_method ?? "").trim() || l.plant_prop));
 
   const cols = new Map<number, GridColumn>();
   const rows = new Map<string, GridRow>();

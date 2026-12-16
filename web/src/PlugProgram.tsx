@@ -20,16 +20,6 @@ export function PlugProgram({ lists }: { lists: Lists }) {
   const [onlyToStart, setOnlyToStart] = usePref("plugprogram", "onlyToStart", false);
   const [prop, setProp] = usePref("plugprogram", "prop", "");
   const [editing, setEditing] = useState<OrderLine | null>(null);
-  const canStatus = can("order_change");
-
-  const setStatus = async (line: OrderLine, status: string) => {
-    try {
-      setError("");
-      await api.updateOrderLine(line.id, { status: status || null, expected_version: line.row_version });
-      await load();
-    } catch (e) { setError((e as Error).message); load(); }
-  };
-
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
   useAutoRefresh(load);
@@ -48,13 +38,13 @@ export function PlugProgram({ lists }: { lists: Lists }) {
 
   const exportUrl = `/api/export.xlsx?millgrove=${millgrove ? 1 : 0}`;
   const monthLabel = (m: string) => fmtDate(`${m}-01`).replace(/ 1,/, "");
-  const nCols = grid.columns.length * 2 + 6;
+  const nCols = grid.columns.length * 2 + 5;
 
   return (
     <>
       <h1>Plug Program<HelpTip id="gridHow" /></h1>
       <p className="sub">
-        Every variety and size against every shipment. Click a number to change it, or pick a status right in its Status column. Trays on the floor counts growing or saleable lots linked to these orders, plus unlinked lots of the same plant and tray size.{" "}
+        Every variety and size against every shipment. Click a number to open the line. The coloured letter beside it is its status, filled in from the lots allotted to it and what has shipped. Trays on the floor counts growing or saleable lots linked to these orders, plus unlinked lots of the same plant and tray size.{" "}
         {lines && `${grid.plugs.toLocaleString("en-US")} plugs, ${fmtNum(grid.traysNeeded)} trays needed, ${fmtNum(grid.traysOnFloor)} on the floor, ${fmtNum(grid.traysToStart)} still to start.`}
       </p>
       {error && <div className="banner err">{error}</div>}
@@ -72,14 +62,11 @@ export function PlugProgram({ lists }: { lists: Lists }) {
             {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         </label>
-        <label>Started by
-          <select value={prop} onChange={(e) => setProp(e.target.value)}>
-            <option value="">All</option>
-            <option value="s">Seed (and both)</option>
-            <option value="c">Cuttings (and both)</option>
-            <option value="sp">Split</option>
-          </select>
-        </label>
+        <div className="seg" role="group" aria-label="Started by">
+          {[["", "All"], ["s", "Seed"], ["c", "Cuttings"], ["sp", "Split"]].map(([v, t]) => (
+            <button key={v} type="button" className={prop === v ? "on" : ""} aria-pressed={prop === v} onClick={() => setProp(v)}>{t}</button>
+          ))}
+        </div>
         <label className="check"><input type="checkbox" checked={millgrove} onChange={(e) => setMillgrove(e.target.checked)} /> Show Millgrove</label>
         <label className="check"><input type="checkbox" checked={onlyToStart} onChange={(e) => setOnlyToStart(e.target.checked)} /> Only rows with trays to start</label>
         {can("export") && <a className="btn" href={exportUrl} style={{ textDecoration: "none" }}>Download Excel</a>}
@@ -87,7 +74,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
       <div className="legend">
         <span><i style={{ background: "#e1f0e5" }} />Millgrove column</span>
         <span><i style={{ background: "#fce8d4" }} />Trays still to start</span>
-        {STATUSES.filter((x) => x.code !== "-").map((x) => <span key={x.code}><i style={{ background: x.bg }} /><b>{x.code}</b> {x.label !== x.code ? x.label : ""}</span>)}
+        {STATUSES.filter((x) => x.code !== "-" && x.code !== "f").map((x) => <span key={x.code}><span className="stchip" style={{ background: x.bg, color: x.fg }}>{x.code}</span> {x.label}</span>)}
       </div>
       {!lines && !error && <p>Loading…</p>}
       {lines && (
@@ -97,13 +84,11 @@ export function PlugProgram({ lists }: { lists: Lists }) {
               <tr>
                 <th className="stick">Variety</th>
                 <th>Size</th>
-                <th title="How it's started: s seed, c cuttings, b both, sp split">Prop</th>
                 {grid.columns.map((c) => (
                   <Fragment key={c.shipment_id}>
-                    <th className={c.customer_kind === "internal" ? "mg" : ""} title={`${c.customer}, ${fmtDate(c.target_date)}`}>
-                      {c.customer}<br /><span className="muted">{shortDate(c.target_date)}</span>
+                    <th colSpan={2} className={`ship ${c.customer_kind === "internal" ? "mg" : ""}`} title={`${c.customer}, ${fmtDate(c.target_date)}`}>
+                      <div className="cust">{c.customer}</div><div className="muted">{shortDate(c.target_date)}</div>
                     </th>
-                    <th className={`stcol ${c.customer_kind === "internal" ? "mg" : ""}`}>Status</th>
                   </Fragment>
                 ))}
                 <th>Total plugs</th>
@@ -120,10 +105,9 @@ export function PlugProgram({ lists }: { lists: Lists }) {
                     <tr key={r.key}>
                       <td className="stick">{r.plant}</td>
                       <td>{r.size}</td>
-                      <td className="muted">{r.prop ?? ""}</td>
                       {grid.columns.map((c) => {
                         const cells = r.cells.get(c.shipment_id);
-                        if (!cells) return <Fragment key={c.shipment_id}><td /><td className="stcol" /></Fragment>;
+                        if (!cells) return <Fragment key={c.shipment_id}><td className="qe" /><td className="stcol" /></Fragment>;
                         const qty = cells.reduce((s, x) => s + x.line.qty_plugs, 0);
                         const tip = cells.map((x) => x.line.production_notes).filter(Boolean).join("\n");
                         const first = cells[0].line as OrderLine;
@@ -136,18 +120,8 @@ export function PlugProgram({ lists }: { lists: Lists }) {
                                 onClick={() => setEditing(first)}>
                               {qty.toLocaleString("en-US")}
                             </td>
-                            <td className="stcol" style={style} title={look ? `${look.label}${eff.auto ? " (automatic, from the lots and shipping)" : ""}` : undefined}>
-                              {cells.length > 1 || !canStatus
-                                ? cells.map((x) => effectiveStatus(x.line).code).filter(Boolean).join(", ")
-                                : (
-                                  <select aria-label={`Status for ${r.plant} ${r.size}, ${c.customer}`} value={eff.auto ? "" : (first.status ?? "").trim().toLowerCase()}
-                                          className={eff.auto ? "auto" : ""} style={style}
-                                          onChange={(e) => setStatus(first, e.target.value)}>
-                                    <option value="">{first.auto_status ?? ""}</option>
-                                    {STATUSES.map((x) => <option key={x.code} value={x.code} title={x.label}>{x.code}</option>)}
-                                    {first.status && !STATUS.has(first.status.trim().toLowerCase()) && <option value={first.status.trim().toLowerCase()}>{first.status}</option>}
-                                  </select>
-                                )}
+                            <td className="stcol" title={look ? `${look.label}${eff.auto ? " (automatic, from the lots and shipping)" : ""}` : undefined}>
+                              {look && eff.code !== "-" && <span className="stchip" style={style}>{eff.code}</span>}
                             </td>
                           </Fragment>
                         );
@@ -163,7 +137,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
             </tbody>
             <tfoot>
               <tr>
-                <td className="stick">Totals</td><td /><td />
+                <td className="stick">Totals</td><td />
                 {grid.columns.map((c) => (
                   <Fragment key={c.shipment_id}>
                     <td style={{ textAlign: "right" }}>

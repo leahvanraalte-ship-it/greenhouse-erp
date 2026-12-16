@@ -346,7 +346,13 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 /* Growing info on the Plant names tab: labels on the left, compact rows */
 table.t.growing th { width: 190px; text-align: left; vertical-align: middle; }
 table.t.growing td, table.t.growing th { padding-top: 3px; padding-bottom: 3px; }
-.pp th.stcol, .pp td.stcol { padding: 0; min-width: 44px; text-align: center; font-size: 12px; }
-.pp td.stcol select { border: 0; background: transparent; font: inherit; font-weight: 600; width: 100%; min-width: 44px; padding: 5px 2px; cursor: pointer; color: inherit; }
-.pp td.stcol select.auto { font-style: italic; }
-.pp td.stcol select:focus { outline: 2px solid var(--green); outline-offset: -2px; }
+.pp th.ship { line-height: 1.25; padding: 6px 8px; }
+.pp th.ship .cust { font-weight: 600; color: #2f3a35; }
+.pp th.ship .muted { font-weight: 400; }
+.pp td.q, .pp td.qe { border-right: 0; padding-right: 2px; }
+.pp td.stcol { padding: 0 6px 0 2px; width: 26px; text-align: left; }
+.stchip { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; align-self: flex-end; }
+.seg button { border: 0; border-right: 1px solid var(--line); border-radius: 0; background: #fff; padding: 7px 14px; font: inherit; cursor: pointer; color: inherit; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--green); color: #fff; }
