@@ -22,6 +22,14 @@ export type OrderLine = {
   cancelled: boolean; shipped_plugs: string; last_shipped_on: string | null; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
 };
 
+/** Growing info for one plant (numbers come back from the database as text). */
+export type GrowingInfo = {
+  plant_id: number; ph_min: string | null; ph_max: string | null; ec_min: string | null; ec_max: string | null;
+  day_temp_min: string | null; day_temp_max: string | null; night_temp_min: string | null; night_temp_max: string | null;
+  light: string[]; zone_min: string | null; zone_max: string | null; notes: string | null; source: string | null;
+  updated_by: string | null; updated_at: string; row_version: number;
+};
+export type GrowingChange = { changed_by: string; changed_at: string; field: string; old_value: string | null; new_value: string | null };
 export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; order_line_id: number | null; customer_id: number | null; label: string };
 
 export type Lot = {
@@ -42,7 +50,7 @@ export type LotStep = {
 };
 export type LotEvent = {
   id: number; happened_on: string; kind: string; stage: number; trays: number | null; trays_change: number; location: string | null;
-  related_lot: string | null; notes: string | null; by: string | null; for: string | null;
+  related_lot: string | null; loss_reason: string | null; notes: string | null; by: string | null; for: string | null;
 };
 
 export type TaskKind = "seeding" | "cuttings" | "splitting" | "transplanting";
@@ -133,7 +141,19 @@ export type InventoryLot = {
   count: { before: number; counted: number; by: string; on: string } | null; allotted: string[];
 };
 
+// ---------- backups (server/src/backupCore.ts) ----------
+export type BackupFile = { name: string; size: number; modified: string; kind: "nightly" | "manual" | "before-restore" };
+export type BackupLog = { at: string; kind: "nightly" | "manual" | "before-restore" | "test" | "restore"; ok: boolean; file?: string; size?: number; by?: string; message?: string; counts?: Record<string, number> };
+export type BackupProblem = { level: "bad" | "warn"; text: string; fix: string };
+export type BackupHealth = { status: "ok" | "warn" | "bad"; problems: BackupProblem[]; newest: BackupFile | null; lastTest: BackupLog | null; freeBytes: number | null };
+export type BackupsView = { folder: string; files: BackupFile[]; log: BackupLog[]; health: BackupHealth };
+
 export const api = {
+  backups: () => call<BackupsView>("GET", "/api/backups"),
+  backupHealth: () => call<{ status: BackupHealth["status"]; problems: number }>("GET", "/api/backups/health"),
+  backupNow: () => call<BackupLog>("POST", "/api/backups/run"),
+  testBackup: (file: string) => call<BackupLog & { live?: Record<string, number> }>("POST", "/api/backups/test", { file }),
+  restoreBackup: (file: string, confirm: string) => call<BackupLog & { safety?: string }>("POST", "/api/backups/restore", { file, confirm }),
   lists: () => call<Lists>("GET", "/api/lists"),
   seasons: () => call<SeasonRow[]>("GET", "/api/seasons"),
   looseEnds: (y: number) => call<LooseEnds>("GET", `/api/seasons/${y}/loose-ends`),
@@ -175,6 +195,9 @@ export const api = {
   updatePlantName: (id: number, body: { kind?: string; notes?: string | null; active?: boolean; reason?: string | null }) => call<{ ok: boolean }>("PATCH", `/api/plant-names/${id}`, body),
   mergePlant: (id: number, body: { into: number; kind: string; reason?: string }) => call<{ ok: boolean; moved: string[] }>("POST", `/api/plants/${id}/merge`, body),
   fixPlant: (id: number, body: { name?: string; needs_review?: boolean; is_native?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/plants/${id}`, body),
+    growingInfo: (plantId: number) => call<{ info: GrowingInfo | null; history: GrowingChange[] }>("GET", `/api/plants/${plantId}/growing-info`),
+  allGrowingInfo: () => call<{ rows: GrowingInfo[] }>("GET", "/api/growing-info"),
+  saveGrowingInfo: (plantId: number, body: object) => call<{ changed: number; row_version: number | null }>("PUT", `/api/plants/${plantId}/growing-info`, body),
   fixCustomer: (id: number, body: { name?: string; needs_review?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/customers/${id}`, body),
   addPlant: (body: { name: string; is_native?: boolean }) => call<{ id: number; name: string }>("POST", "/api/plants", body),
   addCustomer: (body: { name: string }) => call<{ id: number; name: string }>("POST", "/api/customers", body),

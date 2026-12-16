@@ -343,3 +343,6 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 /* A typed name that isn't in the list yet: kept in the box, marked until it's added or replaced. */
 .combo.needs input { border-color: #c0392b; background: #fdecea; }
 .combo-needs { color: #a12d22; font-size: 12px; margin-top: 2px; }
+/* Growing info on the Plant names tab: labels on the left, compact rows */
+table.t.growing th { width: 190px; text-align: left; vertical-align: middle; }
+table.t.growing td, table.t.growing th { padding-top: 3px; padding-bottom: 3px; }

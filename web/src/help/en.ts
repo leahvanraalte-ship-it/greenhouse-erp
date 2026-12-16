@@ -72,7 +72,15 @@ export const en: HelpText = {
     permission: { word: "permission", means: "Whether a role can change something (Edit), only look at it (View), or not see it at all (None)." },
     overAllotted: { word: "over-allotted", means: "More trays given to orders than the lot has (or is expected to give). Lower one of the numbers on Allocate, or fix the lot's trays." },
     extras: { word: "extras", means: "Trays grown on purpose beyond what's ordered, for safety or for later sale." },
+    growingInfo: { word: "growing info", means: "What a plant likes while it grows: pH and EC ranges, day and night temperatures, light, hardiness zones and notes. Filled in per plant on the Plant names tab." },
+    ph: { word: "pH", means: "How acid or alkaline the growing mix or water is. Below 7 is acid, above 7 is alkaline. Most perennials like about 5.8 to 6.5." },
+    ec: { word: "EC", means: "Electrical conductivity: how much fertilizer salt is in the mix or water, in mS/cm. Higher means more feed; too high burns roots." },
+    hardiness: { word: "hardiness zone", means: "The coldest and warmest climate zones where the plant survives winter outdoors (e.g. 3 to 8). Use the same zone system as on your plant tags." },
     stockPlants: { word: "stock plants", means: "Plugs kept to grow on as mother plants (for cuttings or divisions). They leave plug inventory." },
+    backup: { word: "backup", means: "A full copy of everything in the app (orders, lots, spray records, people) saved as one file. The app makes one every night and keeps 30 days of them." },
+    testRestore: { word: "test", means: "Testing a backup copy loads it into a throw-away database and counts what's inside. It proves the copy would really work, and it never changes the app's data." },
+    safetyCopy: { word: "safety copy", means: "A backup the app makes by itself just before a restore, so the restore can be undone by restoring the safety copy." },
+    lossReason: { word: "loss reason", means: "Why trays were dumped: disease, pest damage, heat or cold damage, didn't root or germinate, cleanup cull, or other (with a note). It's kept with the tray log so losses can be added up by cause later." },
     location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
   },
 
@@ -98,6 +106,7 @@ export const en: HelpText = {
     todoLists: { text: "Your own work lists. Add what you plan to start, mark it done when it's done, and it can become a lot.", guide: "todo" },
     gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to change it.", guide: "grid" },
     leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
+    growingInfo: { text: "What this plant likes: [[ph]] and [[ec]] ranges, temperatures in °C, light and [[hardiness|hardiness zones]]. Leave anything you don't know blank. Every change is kept under **Show changes**.", guide: "names" },
     namesHow: { text: "Each plant has one [[acceptedName|accepted name]] and any number of [[otherNames|other names]]. Renaming or merging keeps all the history.", guide: "names" },
     fixNamesHow: { text: "Each row has a suggested name. Change it if needed, press Enter to save and go to the next one.", guide: "fixNames" },
     sprayRotation: { text: "The app looks at the last two sprays for the same kind of problem. If the same [[rotation|group]] was used, it warns you so pests don't build resistance. It's a warning only: you can still save.", guide: "spray" },
@@ -107,9 +116,11 @@ export const en: HelpText = {
     reportsRange: { text: "Pick a time range and everything on the page follows it. Plug season ranges run Dec 1 to Nov 30.", guide: "reports" },
     plugSalesCount: { text: "**Ordered** counts plugs by ship date on the order. **Shipped** counts what actually went out. **Auto** uses shipped for the past and ordered for the future.", guide: "reports" },
     seasonsHow: { text: "Close a season after it's over: check open orders, count the floor, check to-dos, then close. Nothing is deleted and it can be reopened.", guide: "closeSeason" },
+    backupsHow: { text: "Green means copies are being made and the last [[testRestore|test]] passed. Test the newest copy about once a month: it changes nothing.", guide: "backups" },
     permissionsLevels: { text: "**Edit** can see and change it. **View** can only look. **None** hides it. Single actions are **Yes** or **No**. The Owner always has everything.", guide: "users" },
     newLotRow: { text: "Fill one row per lot, like a spreadsheet. Pick boxes let you type a few letters. Enter moves to the next box.", guide: "newLot" },
     transplantPart: { text: "Using only some of the trays? The trays you move up become a new lot (split off) and the rest stay where they are.", guide: "transplant" },
+    lossReason: { text: "Pick what killed or spoiled the trays. **Cleanup cull** is for weak, leftover or extra trays you don't need. **Other** needs a short note saying why.", guide: "logTrays" },
     logTraysKinds: { text: "Type the first letter: **s** shipped, **d** dumped, **p** potted up, **k** [[stockPlants|stock plants]], **m** moved, **c** counted.", guide: "logTrays" },
   },
 
@@ -379,6 +390,7 @@ export const en: HelpText = {
         { heading: "Changing many lots at once", body: [
           "Tick the box at the start of each lot (or press Space). A yellow bar shows how many are [[marked]].",
           "Then **Dump**, **Pot up**, **Move** or **Status** changes them all in one go. **Unmark** clears the ticks.",
+          "**Dump** asks **Why?** once, and that [[lossReason|loss reason]] goes on every marked lot.",
         ] },
       ],
       keys: [
@@ -466,12 +478,19 @@ export const en: HelpText = {
         { heading: "Kinds of entry", body: [
           "**Shipped**: trays that went to a customer (most shipping is done from Orders with Ship this order).",
           "**Dumped**: thrown out. **Potted up**: moved into pots, so no longer plugs. **Stock plants**: kept as [[stockPlants|stock plants]], so no longer plug inventory.",
-          "**Moved**: to another house or bench. **Counted**: you counted the trays, and the lot is set to your count.",
+          "**Moved**: to another house or bench. **Counted**: you counted the trays, and the lot is set to your count. **Other**: trays found (+2) or lost (−1).",
           "When a lot reaches 0 trays it's marked shipped, dumped or potted up by itself.",
+        ] },
+        { heading: "Why trays were dumped", body: [
+          "Dumping always asks **Why?**, the [[lossReason|loss reason]]: **Disease**, **Pest damage**, **Heat or cold damage**, **Didn't root or germinate**, **Cleanup cull** or **Other**.",
+          "**Other** needs a note saying why. For the rest the note is optional, e.g. **Botrytis on the bottom row**.",
+          "Trays lost with **Other** (a minus number) can have a reason too, if you know it.",
+          "The reason shows in the lot's timeline, e.g. Dumped 3 trays: **Pest damage**.",
         ] },
       ],
       keys: [
         { keys: "s, d, p, k, m, c", does: "Shipped, Dumped, Potted up, Stock plants, Moved, Counted" },
+        { keys: "d, p, h, r, c, o (in Why?)", does: "Disease, Pest damage, Heat or cold, Didn't root, Cleanup cull, Other" },
         { keys: "Enter", does: "Next box" },
         { keys: "Ctrl+Enter", does: "Save" },
       ],
@@ -519,10 +538,17 @@ export const en: HelpText = {
 
     names: {
       title: "Plant names",
-      intro: "The catalogue of plant names. Each plant has one correct name, and its old names and spellings still find it.",
+      intro: "The catalogue of plants. Each plant has one correct name (its old names and spellings still find it) and its growing info.",
       sections: [
         { heading: "The rule", body: [
           "Names are written \"Genus species- Cultivar\": genus with a capital, species in small letters, a dash and a space before the cultivar, no brackets. E.g. **Echinacea purpurea- White Swan**.",
+        ] },
+        { heading: "Growing info", body: [
+          "Pick a plant on the left. Under **Growing info** fill in what it likes: [[ph]] range, [[ec]] range (mS/cm), day and night temperatures (°C), light, [[hardiness|hardiness zones]], growing notes, and where the numbers came from.",
+          "Everything is optional; fill in what you know and leave the rest blank. Type a range as low and high, e.g. pH **6.0** to **7.0**. For a single value, put it in both boxes.",
+          "Press **Save growing info** (or Enter in a box). **Show changes** lists every change: who, when, the old and new value.",
+          "The same info shows as one line in the lot panel on the Lots tab, so you can check it when looking at a crop.",
+          "If someone else saved the same plant while you had it open, your save is stopped and the screen shows their version, so nothing is overwritten by accident.",
         ] },
         { heading: "Renaming", body: [
           "Pick a plant on the left and change its [[acceptedName|accepted name]]. The old name is kept as a former name, so searches and imports still find it.",
@@ -703,7 +729,8 @@ export const en: HelpText = {
           "You can stop and come back: **Done for now** keeps everything.",
         ] },
         { heading: "2. Leftovers", body: [
-          "Lots with trays left but no order waiting. Give each one a home: **Allot…** (to a remaining or next-year order), **Move…** (e.g. outside for the winter), **Stock plants**, or **Dump**.",
+          "Lots with trays left but no order waiting. Give each one a home: **Allot…** (to a remaining or next-year order), **Move…** (e.g. outside for the winter), **Stock plants**, or **Dump…**.",
+          "**Dump…** asks why, starting at **Cleanup cull** (extras nobody needs). Change it if the trays were diseased or damaged.",
           "Anything you keep as is stays on the floor as [[extras]].",
         ] },
         { heading: "Finishing", body: [
@@ -738,6 +765,57 @@ export const en: HelpText = {
         ] },
       ],
       related: ["start"],
+    },
+
+    backups: {
+      title: "Backups",
+      intro: "Every night the app saves a full [[backup]] of its data. This page shows whether that's working, and lets you make a copy, test one or restore one.",
+      sections: [
+        { heading: "Is everything OK?", body: [
+          "The coloured box at the top is the health check. **Green**: copies are being made and the last test passed. **Yellow**: working, but something needs a look. **Red**: something is wrong, for example no copy in the last two days.",
+          "Each problem says what to do about it. When backups are red, a **Backups need attention** button also shows at the top of every page.",
+          "If the box says the copies are only on the same machine as the app, ask whoever set up the server to point the backups folder at a OneDrive or SharePoint folder, so a copy lives somewhere else too.",
+        ] },
+        { heading: "Back up now", body: [
+          "Makes a copy straight away. Use it before something big, like closing a season or a large import. The app checks the copy can be read back before saving it.",
+        ] },
+        { heading: "Test a copy", body: [
+          "**Test** loads the copy into a throw-away database, counts the orders, lots, plants and spray records inside, and then throws it away. Nothing in the app changes.",
+          "The counts are shown next to what's in the app now, so you can see it's all there. Test the newest copy about once a month.",
+        ] },
+        { heading: "Restore", body: [
+          "Only for when something has gone badly wrong. See [[guide:restore|Restoring a backup]] before you do it.",
+        ] },
+        { heading: "Where the copies are", body: [
+          "The folder is shown under the health box. Copies older than 30 days are cleared out by themselves. A [[safetyCopy]] made before a restore is named \"before-restore\".",
+          "If the app won't open at all, the copies are still in that folder. The restore guide on GitHub (docs/RESTORE.md) explains how to restore without the app.",
+        ] },
+      ],
+      related: ["restore", "seasons"],
+    },
+
+    restore: {
+      title: "Restoring a backup",
+      intro: "Restoring puts ALL the app's data back to how it was when a copy was made. Use it only when something has gone badly wrong.",
+      sections: [
+        { heading: "Before you start", body: [
+          "Anything entered after the copy was made will be gone from the app, for everyone. Write down anything important that was entered since.",
+          "Ask everyone to stop using the app until you're done (it takes about a minute).",
+          "Not sure a copy is good? Press **Test** on it first. Testing never changes anything.",
+        ] },
+        { heading: "Doing it", body: [
+          "On the Backups page, press **Restore…** next to the copy you want, type RESTORE and press **Restore this copy**.",
+          "First the app saves a [[safetyCopy]] of today's data. Then it swaps in the old copy all at once: if anything goes wrong part way, nothing changes.",
+          "When it's done, press **Reload the app**. People and passwords are back to how they were in that copy, so you may need to sign in again.",
+        ] },
+        { heading: "Restored the wrong copy?", body: [
+          "Restore the safety copy (it's named \"before-restore\" and is at the top of the list). That puts everything back to just before your restore.",
+        ] },
+        { heading: "The app won't open", body: [
+          "The step-by-step for that is in the restore guide on GitHub (docs/RESTORE.md). It uses one command to restore from the server.",
+        ] },
+      ],
+      related: ["backups"],
     },
 
     words: {

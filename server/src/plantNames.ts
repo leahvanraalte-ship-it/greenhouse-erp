@@ -96,6 +96,15 @@ export function registerPlantNameRoutes(app: FastifyInstance, h: Helpers) {
                       AND k.kind = m.kind AND k.tray_size = m.tray_size AND k.seeds_per_cell = m.seeds_per_cell)`, [from, into]);
       await db.query("UPDATE plant_methods SET plant_id = $2 WHERE plant_id = $1", [from, into]);
       await db.query("UPDATE plant_aliases SET plant_id = $2 WHERE plant_id = $1", [from, into]);
+      // Growing info: the kept plant's own values win; blanks are filled from the merged plant.
+      const g = (c: string) => `${c} = COALESCE(k.${c}, m.${c})`;
+      await db.query(`INSERT INTO plant_growing_info (plant_id) SELECT $2 WHERE EXISTS (SELECT 1 FROM plant_growing_info WHERE plant_id = $1) ON CONFLICT DO NOTHING`, [from, into]);
+      await db.query(`UPDATE plant_growing_info k SET ${["ph_min", "ph_max", "ec_min", "ec_max", "day_temp_min", "day_temp_max", "night_temp_min", "night_temp_max", "zone_min", "zone_max", "source"].map(g).join(", ")},
+                        light = CASE WHEN cardinality(k.light) > 0 THEN k.light ELSE m.light END,
+                        notes = CASE WHEN k.notes IS NULL THEN m.notes WHEN m.notes IS NULL OR m.notes = k.notes THEN k.notes ELSE k.notes || E'\n' || m.notes END,
+                        updated_by = $3, updated_at = now(), row_version = k.row_version + 1
+                      FROM plant_growing_info m WHERE k.plant_id = $2 AND m.plant_id = $1`, [from, into, by]);
+      await db.query("DELETE FROM plant_growing_info WHERE plant_id = $1", [from]);
       await db.query("UPDATE plants SET active = false, merged_into = $2 WHERE id = $1", [from, into]);
       await keepOldName(db, into, a.name, kind, "Merged in the app", by, req.body.reason || null);
       await h.logChange(db, by, "plant", into, null, null, null, `Merged in ${a.name}${moved.length ? ` (${moved.join(", ")})` : ""}`);
