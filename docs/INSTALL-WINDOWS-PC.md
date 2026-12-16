@@ -107,5 +107,6 @@ in the app), add `--replace` instead.
 
 Install on the Synology with [INSTALL-SYNOLOGY.md](INSTALL-SYNOLOGY.md), but
 skip loading the spreadsheets. Instead, copy your newest backup file
-(`erp-YYYY-MM-DD.dump`) from the OneDrive backups folder and ask Claude for the
-restore step. Everything you entered on the PC moves across.
+(`erp-YYYY-MM-DD.dump`) from the OneDrive backups folder into the Synology's
+`backups` folder and follow [RESTORE.md](RESTORE.md). Everything you entered on
+the PC moves across.

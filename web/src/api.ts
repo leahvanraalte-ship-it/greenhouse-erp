@@ -141,7 +141,19 @@ export type InventoryLot = {
   count: { before: number; counted: number; by: string; on: string } | null; allotted: string[];
 };
 
+// ---------- backups (server/src/backupCore.ts) ----------
+export type BackupFile = { name: string; size: number; modified: string; kind: "nightly" | "manual" | "before-restore" };
+export type BackupLog = { at: string; kind: "nightly" | "manual" | "before-restore" | "test" | "restore"; ok: boolean; file?: string; size?: number; by?: string; message?: string; counts?: Record<string, number> };
+export type BackupProblem = { level: "bad" | "warn"; text: string; fix: string };
+export type BackupHealth = { status: "ok" | "warn" | "bad"; problems: BackupProblem[]; newest: BackupFile | null; lastTest: BackupLog | null; freeBytes: number | null };
+export type BackupsView = { folder: string; files: BackupFile[]; log: BackupLog[]; health: BackupHealth };
+
 export const api = {
+  backups: () => call<BackupsView>("GET", "/api/backups"),
+  backupHealth: () => call<{ status: BackupHealth["status"]; problems: number }>("GET", "/api/backups/health"),
+  backupNow: () => call<BackupLog>("POST", "/api/backups/run"),
+  testBackup: (file: string) => call<BackupLog & { live?: Record<string, number> }>("POST", "/api/backups/test", { file }),
+  restoreBackup: (file: string, confirm: string) => call<BackupLog & { safety?: string }>("POST", "/api/backups/restore", { file, confirm }),
   lists: () => call<Lists>("GET", "/api/lists"),
   seasons: () => call<SeasonRow[]>("GET", "/api/seasons"),
   looseEnds: (y: number) => call<LooseEnds>("GET", `/api/seasons/${y}/loose-ends`),

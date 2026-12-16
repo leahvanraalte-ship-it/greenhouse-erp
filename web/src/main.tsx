@@ -8,6 +8,7 @@ import { can, loadMe, signOut, useMe } from "./auth.ts";
 import { ChangePassword, SignIn, SwitchUser } from "./SignIn.tsx";
 import { Users } from "./Users.tsx";
 import { Seasons } from "./Seasons.tsx";
+import { BackupWarning, Backups } from "./Backups.tsx";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
@@ -25,12 +26,12 @@ import { setWorkMode, useWork } from "./work.ts";
 import { HelpButton, HelpPanel, setHelpPage } from "./help/Help.tsx";
 import type { GuideId } from "./help/index.ts";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "seasons" | "users";
+type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "seasons" | "backups" | "users";
 
 // The guide F1 / Help opens on each tab (help text is in help/en.ts). Every tab must have one.
 export const TAB_GUIDES: Record<Tab, GuideId> = {
   orders: "orders", grid: "grid", todo: "todo", allocate: "allocate", lots: "lots", leadtimes: "leadtimes",
-  names: "names", spray: "spray", reports: "reports", seasons: "seasons", users: "users",
+  names: "names", spray: "spray", reports: "reports", seasons: "seasons", backups: "backups", users: "users",
 };
 
 // Each tab and the permission that shows it (permissions list in server/src/permissions.ts).
@@ -45,6 +46,7 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
   { tab: "spray", label: "Spray records", perm: () => can("spray_tab", "view") },
   { tab: "reports", label: "Reports", perm: () => can("reports_tab", "view") },
   { tab: "seasons", label: "Seasons", perm: () => can("past_seasons", "view") }, // closing needs "new_season", counting needs "tray_log"
+  { tab: "backups", label: "Backups", perm: () => can("backups", "view") }, // restoring needs "backup_restore"
   { tab: "users", label: "Users", perm: () => can("users", "view") || can("permissions", "view") || can("licence") || can("sign_in_history", "view") },
 ];
 
@@ -118,6 +120,7 @@ function App() {
           ))}
           {can("lot_create") && can("lots_tab", "view") && <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>}
         </nav>
+        <BackupWarning onOpen={() => go("backups")} />
         <OthersInApp />
         <HelpButton />
         <div className="who" style={{ marginLeft: 0 }}>
@@ -146,6 +149,7 @@ function App() {
         {ready && !transplanting && tab === "spray" && <Spray key={user} lists={lists} />}
         {ready && !transplanting && tab === "reports" && <Reports key={user} lists={lists} />}
         {ready && !transplanting && tab === "seasons" && <Seasons key={user} lists={lists} />}
+        {ready && !transplanting && tab === "backups" && <Backups key={user} />}
         {ready && !transplanting && tab === "users" && <Users />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
         {ready && !allowed.length && <div className="banner info">Your account doesn't have any screens switched on yet. Ask Leah.</div>}

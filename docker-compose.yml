@@ -20,6 +20,10 @@ services:
       DATABASE_URL: postgres://erp:${DB_PASSWORD}@db:5432/erp
       # Closing a plug season saves an Excel copy of it here (inside the backups folder).
       SEASON_ARCHIVE_DIR: "/backups/plug seasons"
+      # Where the backups folder is on this machine, shown on the Backups tab.
+      BACKUP_HOST_DIR: ${BACKUP_DIR:-./backups}
+      # "yes" when something else already copies the backups folder off-site (Synology Cloud Sync, Hyper Backup).
+      BACKUP_OFFSITE: ${BACKUP_OFFSITE:-no}
     ports:
       - "${APP_PORT:-3000}:3000"
     volumes:
@@ -36,6 +40,7 @@ services:
     depends_on: [db]
     environment:
       PGPASSWORD: ${DB_PASSWORD}
+      TZ: America/Toronto
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups
       - ./scripts/backup.sh:/backup.sh:ro

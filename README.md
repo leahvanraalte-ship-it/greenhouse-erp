@@ -12,7 +12,7 @@ when it leaves the floor.
 | `db/migrations/` | The database design, in plain SQL. Each file runs once, in order. |
 | `server/` | The app server (TypeScript). |
 | `scripts/import/` | One-time import of the current spreadsheets. |
-| `scripts/backup.sh` | Nightly database copy, kept 30 days. |
+| `scripts/backup.sh` | Nightly database copy, kept 30 days. The **Backups** tab checks it's working. |
 | `docker-compose.yml` | Runs the database, the app and the backups together. |
 
 ## Running it on the company server
@@ -26,6 +26,17 @@ Step-by-step for the Synology: [docs/INSTALL-SYNOLOGY.md](docs/INSTALL-SYNOLOGY.
    `BACKUP_DIR` at a folder that syncs to SharePoint or OneDrive.
 3. `docker compose up -d`
 4. Open `http://<server>:3000`.
+
+## Backups
+
+Every night the `backup` container saves a full copy of the database into
+`BACKUP_DIR` (kept 30 days). The app's **Backups** tab shows a health check,
+and has **Back up now**, **Test** (loads a copy into a throw-away database and
+counts what's inside, changing nothing) and **Restore** (makes a safety copy
+first; all-or-nothing). Test the newest copy about once a month.
+
+If the app won't open, restore from the command line instead:
+[docs/RESTORE.md](docs/RESTORE.md). Print that page and keep it by the server.
 
 ## Moving it later
 
