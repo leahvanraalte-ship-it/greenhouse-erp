@@ -138,7 +138,7 @@ export async function addStep(db: Client, h: Pick<Helpers, "logChange">, by: str
     const other = await lotNow(db, c.lot_id);
     if (other.plant_id !== now.plant_id) throw bad(`${other.lot_code} is a different variety. Only the same variety can be combined.`);
     if (cUsed > other.trays + 0.001) throw bad(`Only ${fmt(other.trays)} ${other.trays === 1 ? "tray" : "trays"} of ${other.size}s available in ${other.lot_code}.`);
-    const text = `${fmt(cUsed)} × ${other.size}`;
+    const text = `${fmt(cUsed)} trays of ${other.size}`;
     await db.query(
       "INSERT INTO lot_events (lot_id, happened_on, kind, stage, trays, trays_change, related_lot_id, notes, created_by) VALUES ($1,$2,'split off',$3,$4,$5,$6,$7,$8)",
       [other.id, b.done_on, other.stage, cUsed, -cUsed, target, `${text} combined into ${targetCode} (${b.to_size}s)`, by]);
@@ -159,7 +159,7 @@ export async function addStep(db: Client, h: Pick<Helpers, "logChange">, by: str
     [target, next, b.done_on, fromSize, b.to_size, used, Number(b.trays), b.per_cell ?? null, b.location_id || null, stepNotes, by]);
   if (b.location_id) await db.query("UPDATE lots SET location_id = $2 WHERE id = $1", [target, b.location_id]);
   await h.logChange(db, by, "lot", target, null, null, null,
-    `${reason}: ${fmt(used)} × ${fromSize}${combinedText.length ? ` + ${combinedText.join(" + ")}` : ""} → ${fmt(b.trays)} × ${b.to_size}${b.per_cell ? ` at ${fmt(b.per_cell)} per plug` : ""}`);
+    `${reason}: ${fmt(used)} trays of ${fromSize}${combinedText.length ? ` + ${combinedText.join(" + ")}` : ""} → ${fmt(b.trays)} trays of ${b.to_size}${b.per_cell ? ` at ${fmt(b.per_cell)} per plug` : ""}`);
   await syncLot(db, target);
   return target;
 }

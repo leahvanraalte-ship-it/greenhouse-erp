@@ -280,7 +280,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                 const plan = left !== null && left >= 0.25 && ACTIVE.includes(t.status) ? fillPlan(t, left * (plantsPerTray(t) || 0)) : [];
                 return (
                   <th key={t.id} className="lothead">
-                    <div className="lt-trays">{fmtNum(total)} <Unit of="trays" n={total} /> <span>× {lotSize(t)}</span></div>
+                    <div className="lt-trays">{fmtNum(total)} <Unit of="trays" n={total} /> <span>of {lotSize(t)}</span></div>
                     <div className="lt-code">{t.lot_code}{num(t.current_per_cell ?? t.per_cell) && Number(t.current_per_cell ?? t.per_cell) !== 1 ? ` · ${fmtNum(t.current_per_cell ?? t.per_cell)}/cell` : ""}</div>
                     <div className="lt-sub">{t.status}, {t.method}{t.started_on ? `, ${shortDate(t.started_on)}` : ""}</div>
                     {Number(t.take_pct) < 100 && <div className="lt-sub" title="Expected germination or rooting">≈ {fmtNum(q2(total * Number(t.take_pct) / 100))} trays good ({fmtNum(t.take_pct)}%)</div>}
@@ -322,7 +322,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                       <><b>{r.name}</b><div className="muted">set aside, no specific order</div></>
                     )}
                   </td>
-                  <td className="num needs">{lt ? (lt.need !== null ? <><b>{fmtNum(lt.need)}</b> <Unit of="trays" n={lt.need} /> <span className="muted">× {r.kind === "line" ? r.line.size : ""}</span></> : <span title="Not a tray size">{fmtInt(lt.needPlugs)} <Unit of="plugs" /></span>) : ""}</td>
+                  <td className="num needs">{lt ? (lt.need !== null ? <><b>{fmtNum(lt.need)}</b> <Unit of="trays" n={lt.need} /> <span className="muted">of {r.kind === "line" ? r.line.size : ""}</span></> : <span title="Not a tray size">{fmtInt(lt.needPlugs)} <Unit of="plugs" /></span>) : ""}</td>
                   <td className="num">
                     {r.kind !== "line" ? "" : lt!.needPlugs <= 0 ? <span className="chip ok">shipped</span>
                       : Math.abs(diffPlugs) < 0.5 ? <span className="chip ok">covered</span>
@@ -336,7 +336,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                     const swap = r.kind === "line" && v && needsMoveUp(lotSize(t), r.line.size);
                     return (
                       <td key={t.id} className={`cellin ${v ? "has" : ""}`}>
-                        <input value={v} inputMode="decimal" data-cell={`${ri}:${ci}`} data-key={k}
+                        <input value={v} inputMode="decimal" placeholder="trays" data-cell={`${ri}:${ci}`} data-key={k}
                           aria-label={`Trays of ${t.lot_code} for ${r.kind === "line" ? `${r.line.customer} ${r.line.target_date}` : r.name}`}
                           disabled={v === "all" || !plantsPerTray(t)}
                           onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}

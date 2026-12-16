@@ -165,7 +165,7 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
                       <td className="plan">
                         {plan.parts.map((p) => (
                           <span key={p.lot.id} className="planlot" title={p.spare ? "Not allotted to this order beforehand: taken from this lot's spare trays" : "Allotted to this order"}>
-                            {p.lot.lot_code} <span className="muted">{p.trays !== null ? `${fmtNum(p.trays)} ${p.trays === 1 ? "tray" : "trays"} × ${p.lot.current_size}` : `${fmtNum(p.plugs)} plugs`}{p.spare ? " (spare)" : ""}</span>
+                            {p.lot.lot_code} <span className="muted">{p.trays !== null ? `${fmtNum(p.trays)} ${p.trays === 1 ? "tray" : "trays"} of ${p.lot.current_size}` : `${fmtNum(p.plugs)} plugs`}{p.spare ? " (spare)" : ""}</span>
                           </span>
                         ))}
                         {plan.short > 0 && <span className="chip bad">not enough on the floor: {fmtNum(plan.short)} plugs short</span>}

@@ -374,3 +374,4 @@ th .unit { font-size: 10px; }
 .field .unit { vertical-align: 0; }
 .qtybox { display: inline-flex; align-items: center; gap: 4px; }
 .qty-echo { font-size: 11px; color: #5b6570; margin-top: 2px; white-space: nowrap; }
+.at td.cellin input::placeholder, .shipqty::placeholder { color: #b9c7ad; font-weight: 400; font-size: 11px; }

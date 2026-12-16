@@ -191,7 +191,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <NewLotRow lists={lists} lines={lines} lastLot={lastSaved ?? (lots?.[0] ?? null)} focusSignal={newFocus}
-        onSaved={(lot) => { replace([lot]); setLastSaved(lot); setSel(lot.id); setFlash(`Saved ${lot.lot_code}: ${lot.plant}, ${fmtNum(lot.flats)} × ${lot.initial_size}. Press Esc then P for its tag.`); }} />
+        onSaved={(lot) => { replace([lot]); setLastSaved(lot); setSel(lot.id); setFlash(`Saved ${lot.lot_code}: ${lot.plant}, ${fmtNum(lot.flats)} trays of ${lot.initial_size}. Press Esc then P for its tag.`); }} />
       {toCheck > 0 && (
         <div className="banner info">
           {toCheck} lots need a quick check. The reason is under each "check" tag.{" "}
@@ -352,7 +352,7 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
         <dt>Now</dt><dd><b>{trays(lot.current_trays)} of {lot.current_size}s</b>{lot.current_per_cell ? `, ${fmtNum(lot.current_per_cell)}/${lot.transplanted ? "plug" : "cell"}` : ""}</dd>
         {(spare ?? 0) < -0.5 && <><dt></dt><dd><span className="chip bad">over-allotted</span> More is allotted to orders than this lot is expected to give. Open it in Allocate (A).</dd></>}
         <dt>Where</dt><dd>{lot.location ?? <span className="muted">not recorded</span>}</dd>
-        <dt>Started</dt><dd className="hover-count" title={startCount(lot)}>{fmtDate(lot.started_on)} · {lot.method ?? "method?"} · {fmtNum(lot.flats)} × {lot.initial_size}{lot.start_per_cell ? `, ${fmtNum(lot.start_per_cell)}/cell` : ""}</dd>
+        <dt>Started</dt><dd className="hover-count" title={startCount(lot)}>{fmtDate(lot.started_on)} · {lot.method ?? "method?"} · {fmtNum(lot.flats)} trays of {lot.initial_size}{lot.start_per_cell ? `, ${fmtNum(lot.start_per_cell)}/cell` : ""}</dd>
         <dt>Supplier</dt><dd>{supplierLabel(lot.supplier, lot.supplier_month) || <span className="muted">not recorded</span>}</dd>
         {lot.saleable_on && <><dt>Saleable</dt><dd>{fmtDate(lot.saleable_on)}</dd></>}
         <dt>Grown for</dt><dd>{lot.allocations.map((a) => `${a.label}${a.plugs ? ` (${fmtNum(a.plugs)} plugs)` : a.trays ? ` (${fmtNum(a.trays)} trays)` : ""}`).join(", ") || <span className="muted">Not allotted{lot.intended_customer ? `. Master Records said: ${lot.intended_customer}` : ""}</span>}</dd>
@@ -363,11 +363,11 @@ function LotPanel({ lot, lineMap, onClose, onAction, onOpenLot, onChanged, setEr
       </dl>
       <h3>Timeline</h3>
       <ol className="timeline">
-        <li><span className="when">{short(lot.started_on)}</span> Started {fmtNum(lot.flats)} × {lot.initial_size} ({lot.method ?? "?"})</li>
+        <li><span className="when">{short(lot.started_on)}</span> Started {fmtNum(lot.flats)} trays of {lot.initial_size} ({lot.method ?? "?"})</li>
         {[
           ...lot.steps.map((s) => ({ date: s.done_on, order: s.step_no * 2, el: (
             <li key={`s${s.id}`} className="step">
-              <span className="when">{short(s.done_on)}</span> Transplanted {s.trays_used !== null ? `${fmtNum(s.trays_used)} × ${s.from_size}` : s.from_size} → <b>{fmtNum(s.trays)} × {s.to_size}</b>
+              <span className="when">{short(s.done_on)}</span> Transplanted {s.trays_used !== null ? `${fmtNum(s.trays_used)} trays of ${s.from_size}` : `${s.from_size}s`} → <b>{fmtNum(s.trays)} trays of {s.to_size}</b>
               {s.per_cell ? ` at ${fmtNum(s.per_cell)}/plug` : ""}{s.location ? `, to ${s.location}` : ""}{s.notes ? ` · ${s.notes}` : ""} <span className="muted">{s.by}</span>
               {s.step_no === lot.stage && <button className="x" title="Remove this transplant (typo)" onClick={undoStep}>×</button>}
             </li>) })),
@@ -456,7 +456,7 @@ export function Transplant({ lot, lots, lists, onClose, onSaved, startSize, side
   const candidates = useMemo(() => lots.filter((l) =>
     l.id !== lot.id && l.plant_id === lot.plant_id && !CLOSED.includes(l.status) && Number(l.current_trays) > 0.001), [lots, lot]);
   const candOptions: Option[] = candidates.map((l) => ({
-    value: String(l.id), label: `${l.lot_code}: ${fmtNum(l.current_trays)} × ${l.current_size}`,
+    value: String(l.id), label: `${l.lot_code}: ${fmtNum(l.current_trays)} trays of ${l.current_size}`,
     hint: `started ${short(l.started_on)}${l.location ? `, ${l.location}` : ""}`,
   }));
   const extraLot = (id: string) => candidates.find((l) => String(l.id) === id);

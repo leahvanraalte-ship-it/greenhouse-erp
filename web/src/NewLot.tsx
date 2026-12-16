@@ -5,6 +5,7 @@ import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
+import { Unit } from "./parts.tsx";
 import { useWork, workDate, workMode } from "./work.ts";
 
 export const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
@@ -144,7 +145,7 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
     }
   }
 
-  const cell = (k: keyof Row, label: string, el: React.ReactNode, w: number | string) => (
+  const cell = (k: keyof Row, label: React.ReactNode, el: React.ReactNode, w: number | string) => (
     <label className="nl-cell" data-f={k} style={{ width: w }}>
       <span>{label}</span>{el}
     </label>
@@ -171,7 +172,7 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
         {cell("supplier", "Supplier", combo("supplier", useMemo(() => [{ value: "", label: "Not recorded" }, ...supplierOptions(lists)], [lists])), 120)}
         {isCuttings && cell("arrival", "Arrived", combo("arrival", arrivalOptions, "Month"), 100)}
         {cell("size", "Size", combo("size", sizeOptions), 70)}
-        {cell("trays", "Trays", numBox("trays"), 70)}
+        {cell("trays", <>How many <Unit of="trays" /></>, numBox("trays"), 100)}
         {cell("perCell", "#/cell", numBox("perCell", suggestedPer !== null ? String(suggestedPer) : ""), 65)}
         {cell("location", "Where", combo("location", useMemo(() => [{ value: "", label: "Not recorded" }, ...locationOptions(lists)], [lists])), 100)}
         {cell("forWho", "Grown for", combo("forWho", forOptions), 180)}
@@ -183,7 +184,7 @@ export function NewLotRow({ lists, lines, lastLot, focusSignal, onSaved }: {
       {error && <div className="banner err nl-msg">{error}</div>}
       {similar && (
         <div className="banner info nl-msg">
-          This looks like a lot that's already entered: {similar.map((s) => `${s.lot_code} (${s.plant}, ${s.initial_size}s × ${fmtNum(s.flats)}, started ${fmtDate(s.started_on)}, by ${s.created_by ?? "import"})`).join("; ")}.
+          This looks like a lot that's already entered: {similar.map((s) => `${s.lot_code} (${s.plant}, ${fmtNum(s.flats)} trays of ${s.initial_size}s, started ${fmtDate(s.started_on)}, by ${s.created_by ?? "import"})`).join("; ")}.
           {" "}Save again to keep it anyway, or Esc to clear.
         </div>
       )}

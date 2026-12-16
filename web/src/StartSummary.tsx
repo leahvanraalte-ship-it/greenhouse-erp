@@ -7,6 +7,7 @@ import { api, fmtDate, fmtNum, num, today, type LineStartBy, type Lists, type Lo
 import { StartByChips } from "./StartBy.tsx";
 import { usePref } from "./prefs.ts";
 import { cellsOf, fmtInt, perPlug, sparePlants, stillNeeds } from "./plants.ts";
+import { Unit } from "./parts.tsx";
 
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const ACTIVE = ["growing", "saleable"];
@@ -110,7 +111,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
         <label className="check"><input type="checkbox" checked={allMethods} onChange={(e) => setAllMethods(e.target.checked)} /> All prop codes</label>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
-        Counts are in plugs. Spare trays on the floor and jobs already on a list are taken off (worked out with each order's #/ from Plant List Reference
+        Counts are in <Unit of="plugs" />. Spare trays on the floor and jobs already on a list are taken off (worked out with each order's #/ from Plant List Reference
         and expected germination).
         <Term id="startBy">Start by</Term> = the last possible start date from your lead time history (grade A to E shows how much history it's based on); the list is sorted by it.
         Click a plant to see the orders and ways to start it.
@@ -119,8 +120,8 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
         <div className="scroll" style={{ maxHeight: 560, overflowY: "auto" }}>
           <table className="t">
             <thead><tr>
-              <th>Plant</th><th title="Last possible start date for the earliest order, from the lead time history">Start by</th><th>First ship</th><th>Plugs still needed</th>
-              <th className="num">Spare on floor</th><th className="num">On a list</th><th className="num">Still to start</th><th></th>
+              <th>Plant</th><th title="Last possible start date for the earliest order, from the lead time history">Start by</th><th>First ship</th><th>Still needed <Unit of="plugs" /></th>
+              <th className="num">Spare on floor <Unit of="plugs" /></th><th className="num">On a list <Unit of="plugs" /></th><th className="num">Still to start <Unit of="plugs" /></th><th></th>
             </tr></thead>
             <tbody>
               {shown.map((r) => (
@@ -158,7 +159,7 @@ function summarizeSizes(r: Row) {
     v.plugs += x.short;
     m.set(k, v);
   }
-  return [...m.entries()].map(([k, v]) => `${fmtInt(v.plugs)} × ${k.split("|")[0]}s (${fmtNum(v.per)}/plug)`).join(", ");
+  return [...m.entries()].map(([k, v]) => `${fmtInt(v.plugs)} in ${k.split("|")[0]}s (${fmtNum(v.per)}/plug)`).join(", ");
 }
 
 function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void }) {
@@ -235,14 +236,14 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
         <div className="muted" style={{ alignSelf: "center" }}>Still to start: <b>{fmtInt(asPlugs(r, need))} plugs</b></div>
       </div>
       <table className="t" style={{ marginBottom: 12 }}>
-        <thead><tr><th>Way to start</th><th className="num">Trays</th><th className="num">Covers about</th><th className="num">Extra plugs</th><th></th></tr></thead>
+        <thead><tr><th>Way to start</th><th className="num"><Unit of="trays" /></th><th className="num">Covers about <Unit of="plugs" /></th><th className="num">Extra <Unit of="plugs" /></th><th></th></tr></thead>
         <tbody>
           {options.map((o) => {
             const trays = traysFor(o.size, o.per);
             const m = makes(o.size, o.per, trays);
             return (
               <tr key={`${o.size}|${o.per}`}>
-                <td>{fmtNum(trays)} × {o.size}, {fmtNum(o.per)} per cell {o.saved && <span className="chip none">saved</span>}</td>
+                <td>{fmtNum(trays)} {trays === 1 ? "tray" : "trays"} of {o.size}, {fmtNum(o.per)} per cell {o.saved && <span className="chip none">saved</span>}</td>
                 <td className="num">{fmtNum(trays)}</td>
                 <td className="num">{fmtInt(asPlugs(r, m))} plugs</td>
                 <td className="num">{fmtInt(asPlugs(r, m - need))}</td>
@@ -254,7 +255,7 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
             <td>
               <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                 Your own:
-                <input type="number" min={0.25} step={seed ? 1 : 0.25} value={cTrays} placeholder={fmtNum(customTrays)} onChange={(e) => setCTrays(e.target.value)} style={{ width: 70 }} /> ×
+                <input type="number" min={0.25} step={seed ? 1 : 0.25} value={cTrays} placeholder={fmtNum(customTrays)} onChange={(e) => setCTrays(e.target.value)} style={{ width: 70 }} /> <Unit of="trays" /> of
                 <select value={cSize} onChange={(e) => setCSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>,
                 <input type="number" min={0.5} step={0.5} value={cPer} onChange={(e) => setCPer(e.target.value)} style={{ width: 60 }} /> per cell
               </span>
@@ -271,7 +272,7 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
       </table>
       <div className="muted" style={{ marginBottom: 4 }}>Orders this covers, earliest first</div>
       <table className="t">
-        <thead><tr><th>Ships</th><th>Start by</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Plugs still needed</th><th className="num">#/ per plug</th></tr></thead>
+        <thead><tr><th>Ships</th><th>Start by</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Still needed <Unit of="plugs" /></th><th className="num" title="Seeds or cuttings per plug">#/ per plug</th></tr></thead>
         <tbody>
           {r.lines.map((x) => (
             <tr key={x.line.id}>
