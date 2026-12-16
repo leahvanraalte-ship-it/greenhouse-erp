@@ -11,7 +11,10 @@ export function SignIn({ startName = "", onCancel }: { startName?: string; onCan
   const [again, setAgain] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (first === null) setupNeeded().then(setFirst, () => setFirst(false)); }, [first]);
+  const [down, setDown] = useState("");
+  // If the server can't answer (database not running or not set up), say so instead of showing a sign-in that can't work.
+  useEffect(() => { if (first === null) setupNeeded().then(setFirst, () => setDown("The app can't reach its database, so nobody can sign in yet. Make sure the database is running (docker compose up -d), then reload this page.")); }, [first]);
+  if (down) return <div className="signin-page"><div className="signin"><div className="signin-brand">Plugs</div><div className="banner err">{down}</div></div></div>;
 
   async function go(e: React.FormEvent) {
     e.preventDefault();
