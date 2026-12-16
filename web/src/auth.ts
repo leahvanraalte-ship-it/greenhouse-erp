@@ -40,7 +40,11 @@ export async function loadMe(): Promise<Me | null> {
   return me;
 }
 
-export const setupNeeded = async () => ((await (await fetch("/api/auth/state")).json()) as { setup_needed: boolean }).setup_needed;
+export const setupNeeded = async () => {
+  const res = await fetch("/api/auth/state");
+  if (!res.ok) throw new Error(`Server problem (${res.status})`);
+  return ((await res.json()) as { setup_needed: boolean }).setup_needed;
+};
 export const setup = async (password: string) => { await post("/api/auth/setup", { password }); return loadMe(); };
 export const signIn = async (username: string, password: string) => { await post("/api/auth/sign-in", { username, password }); return loadMe(); };
 export const signOut = async () => { await post("/api/auth/sign-out"); return loadMe(); };
