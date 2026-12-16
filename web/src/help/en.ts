@@ -308,9 +308,16 @@ export const en: HelpText = {
           "**f** (crop failed) is set by hand: click the number and change **Status** in the line. It stays, whatever the lots say.",
         ] },
         { heading: "Narrowing it", body: [
-          "**Search** for a plant, and pick **From** and **To** months to look at part of the season.",
+          "**Search** for a plant. Type exact ship dates in **Ship from** and **to** (e.g. jan 5, 3/15) to see only orders shipping in between. **All dates** clears them.",
+          "Pick orders straight from the table, like \"Show selected order group\" in Liner Sales: click a customer's heading to select it, drag across headings (or Shift+click) to select a run of them, or Ctrl+click to add one. Then press **Show selected orders**. Double-click a heading to show just that order. **Show all orders** brings everything back.",
           "Click **Seed**, **Cuttings** or **Split** above the table to show only those varieties. Seed also shows varieties marked **b** (both), and so does Cuttings. **All** shows everything.",
         ] },
+      ],
+      keys: [
+        { keys: "Shift+click a heading", does: "Select every order between the last one picked and this one" },
+        { keys: "Ctrl+click a heading", does: "Add or remove one order from the selection" },
+        { keys: "Space (on a heading)", does: "Add or remove that order" },
+        { keys: "Enter (on a heading)", does: "Show the selected orders (or just this one)" },
       ],
       related: ["orders", "todo"],
     },

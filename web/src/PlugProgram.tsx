@@ -1,7 +1,8 @@
 // Plug Program: the familiar grid of varieties down the side and shipments across the top.
 import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { DateBox } from "./Combo.tsx";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
@@ -15,8 +16,14 @@ export function PlugProgram({ lists }: { lists: Lists }) {
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [fromMonth, setFromMonth] = usePref("plugprogram", "from", "");
-  const [toMonth, setToMonth] = usePref("plugprogram", "to", "");
+  const [fromDate, setFromDate] = usePref("plugprogram", "fromDate", "");
+  const [toDate, setToDate] = usePref("plugprogram", "toDate", "");
+  // Order picking, like Liner Sales "Show selected order group": click, drag, Shift+click or Ctrl+click headers.
+  const [picked, setPicked] = useState<number[]>([]);
+  const [only, setOnly] = useState<Set<number> | null>(null);
+  const anchor = useRef<number | null>(null);
+  const dragging = useRef(false);
+  useEffect(() => { const up = () => { dragging.current = false; }; window.addEventListener("mouseup", up); return () => window.removeEventListener("mouseup", up); }, []);
   const [millgrove, setMillgrove] = usePref("plugprogram", "millgrove", false);
   const [onlyToStart, setOnlyToStart] = usePref("plugprogram", "onlyToStart", false);
   const [prop, setProp] = usePref("plugprogram", "prop", "");
@@ -27,20 +34,34 @@ export function PlugProgram({ lists }: { lists: Lists }) {
   useEffect(() => { load(); }, []);
   useAutoRefresh(load);
 
-  const months = useMemo(() => [...new Set((lines ?? []).map((l) => l.target_date.slice(0, 7)))].sort(), [lines]);
   const grid = useMemo(
     () => {
       const internal = new Set(lists.customers.filter((c) => c.kind === "internal").map((c) => c.name));
-      return buildGrid((lines ?? []) as GridLine[], floorLots(lots, internal), { millgrove, fromMonth, toMonth, search, prop });
+      return buildGrid((lines ?? []) as GridLine[], floorLots(lots, internal), { millgrove, fromDate, toDate, search, prop, shipments: only });
     },
-    [lines, lots, lists, millgrove, fromMonth, toMonth, search, prop],
+    [lines, lots, lists, millgrove, fromDate, toDate, search, prop, only],
   );
   const groups = onlyToStart
     ? grid.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => (r.traysToStart ?? 0) > 0) })).filter((g) => g.rows.length)
     : grid.groups;
 
   const exportUrl = `/api/export.xlsx?millgrove=${millgrove ? 1 : 0}`;
-  const monthLabel = (m: string) => fmtDate(`${m}-01`).replace(/ 1,/, "");
+  const colIds = grid.columns.map((c) => c.shipment_id);
+  const range = (a: number, b: number) => {
+    const i = colIds.indexOf(a), j = colIds.indexOf(b);
+    if (i < 0 || j < 0) return [b];
+    return colIds.slice(Math.min(i, j), Math.max(i, j) + 1);
+  };
+  const pickDown = (id: number, e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (e.shiftKey && anchor.current !== null) setPicked(range(anchor.current, id));
+    else if (e.ctrlKey || e.metaKey) { setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); anchor.current = id; }
+    else { setPicked([id]); anchor.current = id; dragging.current = true; }
+  };
+  const pickEnter = (id: number) => { if (dragging.current && anchor.current !== null) setPicked(range(anchor.current, id)); };
+  const showPicked = (ids = picked) => { if (ids.length) { setOnly(new Set(ids)); setPicked([]); } };
+  const showAll = () => { setOnly(null); setPicked([]); };
   const nCols = grid.columns.length * 2 + 5;
 
   return (
@@ -53,18 +74,9 @@ export function PlugProgram({ lists }: { lists: Lists }) {
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
         <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant" /></label>
-        <label>From
-          <select value={fromMonth} onChange={(e) => setFromMonth(e.target.value)}>
-            <option value="">Start</option>
-            {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-          </select>
-        </label>
-        <label>To
-          <select value={toMonth} onChange={(e) => setToMonth(e.target.value)}>
-            <option value="">End</option>
-            {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-          </select>
-        </label>
+        <label>Ship from<DateBox value={fromDate} onChange={setFromDate} future ariaLabel="Ship from" width={130} /></label>
+        <label>to<DateBox value={toDate} onChange={setToDate} future ariaLabel="Ship to" width={130} /></label>
+        {(fromDate || toDate) && <button type="button" className="btn" onClick={() => { setFromDate(""); setToDate(""); }}>All dates</button>}
         <div className="seg" role="group" aria-label="Started by">
           {[["", "All"], ["s", "Seed"], ["c", "Cuttings"], ["sp", "Split"]].map(([v, t]) => (
             <button key={v} type="button" className={prop === v ? "on" : ""} aria-pressed={prop === v} onClick={() => setProp(v)}>{t}</button>
@@ -74,6 +86,15 @@ export function PlugProgram({ lists }: { lists: Lists }) {
         <label className="check"><input type="checkbox" checked={onlyToStart} onChange={(e) => setOnlyToStart(e.target.checked)} /> Only rows with trays to start</label>
         {can("export") && <a className="btn" href={exportUrl} style={{ textDecoration: "none" }}>Download Excel</a>}
       </div>
+      {lines && (
+        <div className="bar pick-bar">
+          {picked.length === 0 && !only && <span className="muted">Pick orders by clicking or dragging across the customer headings, then show just those.</span>}
+          {picked.length > 0 && <button type="button" className="btn primary" onClick={() => showPicked()}>Show selected {picked.length === 1 ? "order" : `orders (${picked.length})`}</button>}
+          {picked.length > 0 && <button type="button" className="btn" onClick={() => setPicked([])}>Clear selection</button>}
+          {only && <span>Showing {only.size === 1 ? "1 selected order" : `${only.size} selected orders`}.</span>}
+          {only && <button type="button" className="btn" onClick={showAll}>Show all orders</button>}
+        </div>
+      )}
       <div className="legend">
         <span><i style={{ background: "#e1f0e5" }} />Millgrove column</span>
         <span><i style={{ background: "#fce8d4" }} />Trays still to start</span>
@@ -89,7 +110,15 @@ export function PlugProgram({ lists }: { lists: Lists }) {
                 <th>Size</th>
                 {grid.columns.map((c) => (
                   <Fragment key={c.shipment_id}>
-                    <th colSpan={2} className={`ship ${c.customer_kind === "internal" ? "mg" : ""}`} title={`${c.customer}, ${fmtDate(c.target_date)}`}>
+                    <th colSpan={2} className={`ship ${c.customer_kind === "internal" ? "mg" : ""} ${picked.includes(c.shipment_id) ? "picked" : ""}`}
+                        title={`${c.customer}, ${fmtDate(c.target_date)}. Click to select; drag, Shift+click or Ctrl+click for more; double-click to show just this order.`}
+                        tabIndex={0} aria-selected={picked.includes(c.shipment_id)}
+                        onMouseDown={(e) => pickDown(c.shipment_id, e)} onMouseEnter={() => pickEnter(c.shipment_id)}
+                        onDoubleClick={() => showPicked([c.shipment_id])}
+                        onKeyDown={(e) => {
+                          if (e.key === " ") { e.preventDefault(); setPicked((p) => (p.includes(c.shipment_id) ? p.filter((x) => x !== c.shipment_id) : [...p, c.shipment_id])); anchor.current = c.shipment_id; }
+                          if (e.key === "Enter") { e.preventDefault(); showPicked(picked.length ? picked : [c.shipment_id]); }
+                        }}>
                       <div className="cust">{c.customer}</div><div className="muted">{shortDate(c.target_date)}</div>
                     </th>
                   </Fragment>

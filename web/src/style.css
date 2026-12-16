@@ -358,3 +358,7 @@ table.t.growing td, table.t.growing th { padding-top: 3px; padding-bottom: 3px; 
 .seg button.on { background: var(--green); color: #fff; }
 .pp td.stcol.click { cursor: pointer; }
 .pp td.stcol.click:hover { outline: 2px solid var(--green); outline-offset: -2px; }
+.pp th.ship { cursor: pointer; user-select: none; }
+.pp th.ship:hover { background: #e6eee8; }
+.pp thead th.ship.picked { background: #cfe3d5; box-shadow: inset 0 -3px 0 var(--green); }
+.pick-bar { min-height: 46px; box-sizing: border-box; align-items: center; background: #eef4ef; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }

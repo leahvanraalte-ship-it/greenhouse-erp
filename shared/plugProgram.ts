@@ -24,7 +24,13 @@ export type FloorLot = { plant: string | null; size: string | null; trays: numbe
 
 export type Grid = { columns: GridColumn[]; groups: { genus: string; rows: GridRow[] }[]; plugs: number; traysNeeded: number; traysOnFloor: number; traysToStart: number };
 
-export type GridOptions = { millgrove: boolean; fromMonth?: string; toMonth?: string; search?: string; prop?: string };
+export type GridOptions = {
+  millgrove: boolean; fromMonth?: string; toMonth?: string; search?: string; prop?: string;
+  /** Exact ship-date range (YYYY-MM-DD, both ends included). */
+  fromDate?: string; toDate?: string;
+  /** Only these shipments ("Show selected orders"). */
+  shipments?: Set<number> | null;
+};
 
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
 
@@ -35,6 +41,9 @@ export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions
     (opt.millgrove || l.customer_kind !== "internal") &&
     (!opt.fromMonth || l.target_date.slice(0, 7) >= opt.fromMonth) &&
     (!opt.toMonth || l.target_date.slice(0, 7) <= opt.toMonth) &&
+    (!opt.fromDate || l.target_date.slice(0, 10) >= opt.fromDate) &&
+    (!opt.toDate || l.target_date.slice(0, 10) <= opt.toDate) &&
+    (!opt.shipments || opt.shipments.has(l.shipment_id)) &&
     (!q || (l.plant ?? "").toLowerCase().includes(q)) &&
     propMatches(opt.prop ?? "", (l.prop_method ?? "").trim() || l.plant_prop));
 
