@@ -96,12 +96,12 @@ function SprayReport({ apps, products, from, to }: { apps: SprayApp[]; products:
   for (const a of inRange) for (const p of a.applicators) perPerson.set(p, (perPerson.get(p) ?? 0) + 1);
 
   // Per product: times used, total amount, water those sprays used.
-  type P = { id: number; name: string; group: string | null; kind: string; times: number; g: number; mL: number; unread: number; water: number };
+  type P = { id: number; name: string; group: string | null; kind: string; uses: string[]; times: number; g: number; mL: number; unread: number; water: number };
   const perProduct = new Map<number, P>();
   for (const a of inRange) for (const m of a.mix) {
     const p = byId.get(m.product_id);
     let r = perProduct.get(m.product_id);
-    if (!r) perProduct.set(m.product_id, (r = { id: m.product_id, name: m.product, group: p?.group_code ?? m.group_code, kind: p?.kind ?? m.kind, times: 0, g: 0, mL: 0, unread: 0, water: 0 }));
+    if (!r) perProduct.set(m.product_id, (r = { id: m.product_id, name: m.product, group: p?.group_code ?? m.group_code, kind: p?.kind ?? m.kind, uses: p?.uses ?? [], times: 0, g: 0, mL: 0, unread: 0, water: 0 }));
     r.times++;
     r.water += Number(a.water_litres) || 0;
     const amt = readAmount(m.amount);
@@ -173,14 +173,14 @@ function SprayReport({ apps, products, from, to }: { apps: SprayApp[]; products:
         <p className="muted" style={{ marginTop: 0 }}>Added up from the "Amount used" on each spray. Amounts that aren't written as grams or mL (e.g. "1 pack", "2 tablespoons") can't be added and are counted on the right.</p>
         <div className="scroll">
           <table className="t">
-            <thead><tr><th>Product</th><th>Group</th><th>For</th><th className="num">Times used</th><th className="num">Amount used</th><th className="num">Water in those sprays</th><th className="num">Amounts not added</th></tr></thead>
+            <thead><tr><th>Product</th><th>Group</th><th>Used for</th><th className="num">Times used</th><th className="num">Amount used</th><th className="num">Water in those sprays</th><th className="num">Amounts not added</th></tr></thead>
             <tbody>
               {productRows.length === 0 && <tr><td colSpan={7} className="muted">Nothing in this time range.</td></tr>}
               {productRows.map((r) => (
                 <tr key={r.id}>
                   <td><b>{r.name}</b></td>
                   <td>{r.group && <span className="chip none">{r.group}</span>}</td>
-                  <td>{KIND_SHORT[r.kind] ?? r.kind}</td>
+                  <td style={{ maxWidth: 260 }}>{r.uses.length ? r.uses.join(", ") : <span className="muted">{KIND_SHORT[r.kind] ?? r.kind}</span>}</td>
                   <td className="num">{r.times}</td>
                   <td className="num">{[r.g ? fmtAmount(r.g, "g") : "", r.mL ? fmtAmount(r.mL, "mL") : ""].filter(Boolean).join(" + ") || "—"}</td>
                   <td className="num">{r.water ? `${fmtInt(r.water)} L` : "—"}</td>

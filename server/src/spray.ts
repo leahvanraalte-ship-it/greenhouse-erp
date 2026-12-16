@@ -31,7 +31,7 @@ type AppIn = {
   location_ids?: number[]; location_note?: string | null; re_entry_hours?: number | string | null; applicators?: string[];
   licensed_by?: string | null; notes?: string | null; mix: MixIn[]; expected_version?: number;
 };
-type ProductIn = { name?: string; pcp_number?: string | null; group_code?: string | null; kind?: string; label_rate?: string | null; re_entry_hours?: number | string | null; notes?: string | null; active?: boolean };
+type ProductIn = { uses?: string[]; name?: string; pcp_number?: string | null; group_code?: string | null; kind?: string; label_rate?: string | null; re_entry_hours?: number | string | null; notes?: string | null; active?: boolean };
 
 const blank = (v: unknown) => v === undefined || v === null || String(v).trim() === "";
 const numOrNull = (v: unknown) => (blank(v) ? null : Number(v));
@@ -46,8 +46,12 @@ export function registerSprayRoutes(app: FastifyInstance, h: Helpers) {
     return {
       applications: (await poolQuery(`${APPS_SQL} ORDER BY a.applied_on DESC, a.start_time DESC NULLS LAST, a.id DESC`)),
       products: await poolQuery(`SELECT p.*, (SELECT MAX(a.applied_on) FROM spray_mix m JOIN spray_applications a ON a.id = m.application_id WHERE m.product_id = p.id) AS last_used,
-                                        (SELECT COUNT(*) FROM spray_mix m WHERE m.product_id = p.id)::int AS times_used
+                                        (SELECT COUNT(*) FROM spray_mix m WHERE m.product_id = p.id)::int AS times_used,
+                                        COALESCE((SELECT array_agg(u.name ORDER BY pu.position, u.name) FROM spray_product_uses pu JOIN spray_uses u ON u.id = pu.use_id WHERE pu.product_id = p.id), '{}') AS uses
                                  FROM spray_products p ORDER BY p.name`),
+      // The growers' own list of what products are used for ("mildew", "aphids" ...).
+      uses: await poolQuery(`SELECT u.id, u.name, u.active, (SELECT COUNT(*) FROM spray_product_uses pu WHERE pu.use_id = u.id)::int AS products
+                             FROM spray_uses u ORDER BY lower(u.name)`),
     };
   });
 
@@ -164,7 +168,7 @@ export function registerSprayRoutes(app: FastifyInstance, h: Helpers) {
   // ---------- products ----------
 
   async function saveProduct(db: Client, by: string, id: number | null, b: ProductIn) {
-    if (b.kind !== undefined && !KINDS.includes(b.kind)) throw bad("Pick what the product is for.");
+    if (b.kind !== undefined && !KINDS.includes(b.kind)) throw bad("Pick the product type.");
     if (id === null) {
       if (blank(b.name)) throw bad("Enter the product name.");
       const name = String(b.name).trim().replace(/\s+/g, " ");
@@ -177,6 +181,7 @@ export function registerSprayRoutes(app: FastifyInstance, h: Helpers) {
           b.kind ?? "other", blank(b.label_rate) ? null : String(b.label_rate).trim(), numOrNull(b.re_entry_hours), blank(b.notes) ? null : b.notes, by],
       )).rows;
       await h.logChange(db, by, "spray_product", row.id, null, null, null, `Product added: ${name}`);
+      if (b.uses) await saveUses(db, by, row.id, b.uses);
       return row.id as number;
     }
     const [cur] = (await db.query("SELECT * FROM spray_products WHERE id = $1 FOR UPDATE", [id])).rows;
@@ -192,10 +197,58 @@ export function registerSprayRoutes(app: FastifyInstance, h: Helpers) {
       await db.query(`UPDATE spray_products SET ${f} = $2 WHERE id = $1`, [id, v]);
       await h.logChange(db, by, "spray_product", id, f, cur[f], v);
     }
+    if (b.uses) await saveUses(db, by, id, b.uses);
     return id;
   }
 
-  const oneProduct = async (db: Client, id: number) => (await db.query("SELECT * FROM spray_products WHERE id = $1", [id])).rows[0];
+  /** What a product is used for, in the growers' words. A new word joins the list. */
+  async function saveUses(db: Client, by: string, productId: number, names: string[]) {
+    const clean = [...new Map(names.map((n) => String(n).trim().replace(/\s+/g, " ")).filter(Boolean).map((n) => [n.toLowerCase(), n])).values()];
+    const before = (await db.query(`SELECT string_agg(u.name, ', ' ORDER BY pu.position) AS v FROM spray_product_uses pu JOIN spray_uses u ON u.id = pu.use_id WHERE pu.product_id = $1`, [productId])).rows[0]?.v ?? null;
+    await db.query("DELETE FROM spray_product_uses WHERE product_id = $1", [productId]);
+    let pos = 1;
+    for (const n of clean) {
+      let [u] = (await db.query("SELECT id FROM spray_uses WHERE lower(name) = lower($1)", [n])).rows;
+      if (!u) [u] = (await db.query("INSERT INTO spray_uses (name, created_by) VALUES ($1, $2) RETURNING id", [n, by])).rows;
+      else await db.query("UPDATE spray_uses SET active = TRUE WHERE id = $1", [u.id]);
+      await db.query("INSERT INTO spray_product_uses (product_id, use_id, position) VALUES ($1, $2, $3)", [productId, u.id, pos++]);
+    }
+    await h.logChange(db, by, "spray_product", productId, "used for", before, clean.join(", ") || null);
+  }
+
+  const oneProduct = async (db: Client, id: number) => (await db.query(`SELECT p.*, COALESCE((SELECT array_agg(u.name ORDER BY pu.position, u.name) FROM spray_product_uses pu JOIN spray_uses u ON u.id = pu.use_id WHERE pu.product_id = p.id), '{}') AS uses FROM spray_products p WHERE p.id = $1`, [id])).rows[0];
+
+  // Rename a use (every product with it follows) or take it off the list.
+  app.patch<{ Params: { id: string }; Body: { name?: string; active?: boolean } }>("/api/spray/uses/:id", async (req) => {
+    const by = h.who(req);
+    const id = Number(req.params.id);
+    return h.inTransaction(async (db) => {
+      const [cur] = (await db.query("SELECT * FROM spray_uses WHERE id = $1 FOR UPDATE", [id])).rows;
+      if (!cur) throw bad("That use is gone.", 404);
+      if (req.body.name !== undefined) {
+        const name = String(req.body.name).trim().replace(/\s+/g, " ");
+        if (!name) throw bad("Give it a name.");
+        const [dupe] = (await db.query("SELECT id, name FROM spray_uses WHERE lower(name) = lower($1) AND id <> $2", [name, id])).rows;
+        if (dupe) {
+          // Same word already there: merge this one into it.
+          await db.query(`INSERT INTO spray_product_uses (product_id, use_id, position)
+                          SELECT product_id, $1, position FROM spray_product_uses WHERE use_id = $2 ON CONFLICT DO NOTHING`, [dupe.id, id]);
+          await db.query("DELETE FROM spray_product_uses WHERE use_id = $1", [id]);
+          await db.query("DELETE FROM spray_uses WHERE id = $1", [id]);
+          await h.logChange(db, by, "spray_use", dupe.id, null, null, null, `“${cur.name}” merged into “${dupe.name}”`);
+          return { ok: true, merged_into: dupe.id };
+        }
+        await db.query("UPDATE spray_uses SET name = $2 WHERE id = $1", [id, name]);
+        await h.logChange(db, by, "spray_use", id, "name", cur.name, name);
+      }
+      if (req.body.active !== undefined) {
+        await db.query("UPDATE spray_uses SET active = $2 WHERE id = $1", [id, !!req.body.active]);
+        if (!req.body.active) await db.query("DELETE FROM spray_product_uses WHERE use_id = $1", [id]);
+        await h.logChange(db, by, "spray_use", id, "active", cur.active, !!req.body.active);
+      }
+      return { ok: true };
+    });
+  });
   app.post<{ Body: ProductIn }>("/api/spray/products", async (req) => {
     const by = h.who(req);
     return h.inTransaction(async (db) => oneProduct(db, await saveProduct(db, by, null, req.body)));
