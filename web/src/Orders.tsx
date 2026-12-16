@@ -4,11 +4,11 @@ import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
-import { History, Modal } from "./parts.tsx";
+import { History, Modal, OtherUnit, Unit } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { refreshNow, useAutoRefresh, useFollow } from "./refresh.ts";
 import { ShipOrder } from "./ShipOrder.tsx";
-import { NewOrder } from "./NewOrder.tsx";
+import { NewOrder, parseQty } from "./NewOrder.tsx";
 import { currentSeason, seasonOf, seasonStarting } from "./season.ts";
 import type { SeasonRow } from "./api.ts";
 
@@ -185,7 +185,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
           <table className="t">
             <thead>
               <tr>
-                <th>{byVariety ? "Ships · Customer" : "Plant"}</th><th className="num">Size</th><th>Prop</th><th className="num" title="Plugs shipped so far">Shipped</th><th className="num">Plugs</th><th>Status</th><th>Supplier</th>
+                <th>{byVariety ? "Ships · Customer" : "Plant"}</th><th className="num">Size</th><th>Prop</th><th className="num" title="Plugs shipped so far">Shipped <Unit of="plugs" /></th><th className="num">Ordered <Unit of="plugs" /></th><th>Status</th><th>Supplier</th>
                 <th>Allotted from lots</th><th>Notes</th><th title="Last possible start date from the lead time history, so it's saleable by the ship date">Start by</th><th></th>
               </tr>
             </thead>
@@ -270,7 +270,8 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
   const [notes, setNotes] = useFollow(line.production_notes ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  const qtyChanged = Number(qty) !== line.qty_plugs;
+  const qtyPlugs = parseQty(qty, line.size); // plugs, or trays with a t (5t)
+  const qtyChanged = qtyPlugs !== line.qty_plugs;
   async function setLineCancelled(cancelled: boolean) {
     if (cancelled && !reason.trim()) return setError("Say why it's cancelled in the box below, for example \"customer dropped it\".");
     try {
@@ -279,9 +280,10 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
     } catch (e) { setError((e as Error).message); }
   }
   async function save() {
+    if (qtyPlugs === null) return setError("Type the plugs (or trays with a t, like 5t).");
     if (qtyChanged && !reason.trim()) return setError("Say why the quantity changed, for example \"customer added 2 trays\".");
     try {
-      await api.updateOrderLine(line.id, { qty_plugs: Number(qty), status, production_notes: notes, reason, expected_version: line.row_version });
+      await api.updateOrderLine(line.id, { qty_plugs: qtyPlugs, status, production_notes: notes, reason, expected_version: line.row_version });
       onSaved();
     } catch (e) { setError((e as Error).message); }
   }
@@ -289,7 +291,9 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
     <Modal title={`${line.customer} · ${fmtDate(line.target_date)}: ${line.plant}`} onClose={onClose} item={`order_line:${line.id}`} help="orders">
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
-        <label className="field">Plugs<input type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+        <label className="field"><span>Ordered <Unit of="plugs" /> <span className="muted">(or trays: 5t)</span></span>
+          <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={qtyPlugs === null ? "invalid" : ""} />
+          <OtherUnit plugs={qtyPlugs} size={line.size} typedTrays={/t/i.test(qty)} /></label>
         <label className="field">Status<input value={status} onChange={(e) => setStatus(e.target.value)} placeholder="s, c, tp…" /></label>
       </div>
       <label className="field" style={{ marginTop: 14 }}>Notes<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>

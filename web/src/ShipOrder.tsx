@@ -6,7 +6,8 @@ import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, today, type Lot, type OrderLine } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
-import { Modal } from "./parts.tsx";
+import { Modal, OtherUnit, Unit } from "./parts.tsx";
+import { parseQty } from "./NewOrder.tsx";
 import { workDate } from "./work.ts";
 
 const cellsOf = (size: string | null | undefined) => (size && /^\d+$/.test(size) ? Number(size) : null);
@@ -64,7 +65,8 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
   const inputs = useRef<Record<number, HTMLInputElement | null>>({});
   useEffect(() => { if (shippable[0]) inputs.current[shippable[0].id]?.focus(); }, []);
 
-  const plugsFor = (l: OrderLine) => Number(qty[l.id]) || 0;
+  // Plugs, or trays with a t ("5t" = 5 trays of the line's size).
+  const plugsFor = (l: OrderLine) => parseQty(qty[l.id] ?? "", l.size) ?? 0;
   const going = open.filter((l) => plugsFor(l) > 0);
   const totalPlugs = going.reduce((n, l) => n + plugsFor(l), 0);
   const plans = useMemo(() => {
@@ -128,16 +130,16 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
           {everything
-            ? "Every line is filled in. Change the few that went out short (type 0 for a line that didn't go)."
-            : "Type the plugs for just the lines that went out. Blank lines stay on the order."}
+            ? <>Every line is filled in, in <Unit of="plugs" />. Change the few that went out short (type 0 for a line that didn't go). To type trays, add a t: <b>5t</b>.</>
+            : <>Type the <Unit of="plugs" /> for just the lines that went out (or trays with a t: <b>5t</b>). Blank lines stay on the order.</>}
         </p>
         <div className="scroll" style={{ maxHeight: "55vh", overflow: "auto" }}>
           <table className="t dense ship">
             <thead>
               <tr>
-                <th>Plant</th><th className="num">Size</th><th className="num">Ordered</th>
-                {anyShipped && <th className="num" title="Plugs of this line that went out on an earlier shipment">Already shipped</th>}
-                <th className="num">Shipping now</th><th>Comes off these lots</th>
+                <th>Plant</th><th className="num">Size</th><th className="num">Ordered <Unit of="plugs" /></th>
+                {anyShipped && <th className="num" title="Plugs of this line that went out on an earlier shipment">Already shipped <Unit of="plugs" /></th>}
+                <th className="num">Shipping now <Unit of="plugs" /></th><th>Comes off these lots</th>
               </tr>
             </thead>
             <tbody>
@@ -156,13 +158,14 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
                         <input ref={(el) => { inputs.current[l.id] = el; }} data-line={l.id} className={`shipqty ${over || plan.short ? "invalid" : ""}`} inputMode="numeric"
                           value={qty[l.id] ?? ""} placeholder="0"
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) => setQty((q) => ({ ...q, [l.id]: e.target.value.replace(/[^0-9.]/g, "") }))} />
-                        {over && <div className="over-note">more than the {fmtNum(left)} left</div>}
+                          onChange={(e) => setQty((q) => ({ ...q, [l.id]: e.target.value.replace(/[^0-9.tT ]/g, "") }))} />
+                        <OtherUnit plugs={plugsFor(l)} size={l.size} typedTrays={/t/i.test(qty[l.id] ?? "")} />
+                        {over && <div className="over-note">more than the {fmtNum(left)} plugs left</div>}
                       </td>
                       <td className="plan">
                         {plan.parts.map((p) => (
                           <span key={p.lot.id} className="planlot" title={p.spare ? "Not allotted to this order beforehand: taken from this lot's spare trays" : "Allotted to this order"}>
-                            {p.lot.lot_code} <span className="muted">{p.trays !== null ? `${fmtNum(p.trays)} × ${p.lot.current_size}` : `${fmtNum(p.plugs)} plugs`}{p.spare ? " (spare)" : ""}</span>
+                            {p.lot.lot_code} <span className="muted">{p.trays !== null ? `${fmtNum(p.trays)} ${p.trays === 1 ? "tray" : "trays"} × ${p.lot.current_size}` : `${fmtNum(p.plugs)} plugs`}{p.spare ? " (spare)" : ""}</span>
                           </span>
                         ))}
                         {plan.short > 0 && <span className="chip bad">not enough on the floor: {fmtNum(plan.short)} plugs short</span>}

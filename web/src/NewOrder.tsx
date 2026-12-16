@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { lookAlikes, plantNameProblem, suggestPlantName } from "./similar.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
-import { Modal } from "./parts.tsx";
+import { Modal, OtherUnit, Unit } from "./parts.tsx";
 
 const SIZES = ["72", "50", "38", "32", "24", "18", "128", "288", "FLEX"];
 const PROPS: Option[] = [
@@ -169,7 +169,7 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(e.shiftKey); }
       }}>
         <p className="muted" style={{ marginTop: 0 }}>
-          Plugs can be typed as trays: <b>5t</b> = 5 trays.
+          Quantities are in <Unit of="plugs" />. To type trays instead, add a t: <b>5t</b> = 5 trays of the line's size. The other unit shows under the box.
         </p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid" style={{ gridTemplateColumns: "2fr 1.2fr 1.2fr 2fr" }}>
@@ -219,7 +219,7 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
             e.preventDefault();
             setTimeout(() => { boxes[i + 1]?.focus(); boxes[i + 1]?.select(); }, 0);
           }}>
-            <thead><tr><th>#</th><th style={{ minWidth: 300 }}>Plant</th><th>Size</th><th className="num">Plugs</th><th>Prop</th><th className="num" title="From Plant List Reference">#/ plug</th><th style={{ minWidth: 200 }}>Notes</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th style={{ minWidth: 300 }}>Plant</th><th>Size</th><th className="num">Qty <Unit of="plugs" /></th><th>Prop</th><th className="num" title="From Plant List Reference">#/ plug</th><th style={{ minWidth: 200 }}>Notes</th><th></th></tr></thead>
             <tbody>
               {rows.map((r, i) => {
                 const pid = r.plant ? Number(r.plant) : null;
@@ -238,7 +238,7 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
                     <td className="num">
                       <input className={r.qty && q === null ? "invalid" : ""} value={r.qty} onChange={(e) => update(r.key, { qty: e.target.value })}
                         aria-label={`Plugs, line ${i + 1}`} style={{ width: 90, textAlign: "right" }} placeholder="144 or 2t" />
-                      {q !== null && /t/i.test(r.qty) && <div className="muted" style={{ fontSize: 11 }}>{q.toLocaleString("en-US")} plugs</div>}
+                      <OtherUnit plugs={q} size={r.size} typedTrays={/t/i.test(r.qty)} />
                     </td>
                     <td><Combo value={r.prop} options={PROPS} onChange={(v) => update(r.key, { prop: v })} ariaLabel={`Prop, line ${i + 1}`} width={70} /></td>
                     <td className="num muted">{pid ? (() => { const x = perPlug(pid, r.size, r.prop); return x.from ? <i title={`From past records: ${x.from}`}>{x.v}*</i> : x.v; })() : ""}</td>

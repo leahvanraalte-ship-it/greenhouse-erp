@@ -6,6 +6,29 @@ import { api, fmtDate, type HistoryRow, type Lot } from "./api.ts";
 import { GuideLink, useHelpPage } from "./help/Help.tsx";
 import type { GuideId } from "./help/index.ts";
 
+/**
+ * Trays or plugs? Every count a person reads or types says which, with this small tag.
+ * Trays are green, plugs are blue, everywhere in the app, so the colour alone tells them apart.
+ * n: the count, so it can say "1 tray" / "2 trays". Without n it reads "trays" / "plugs".
+ */
+export function Unit({ of, n }: { of: "trays" | "plugs"; n?: number | null }) {
+  const one = n !== undefined && n !== null && Math.abs(n) === 1;
+  return <span className={`unit ${of}`}>{of === "trays" ? (one ? "tray" : "trays") : one ? "plug" : "plugs"}</span>;
+}
+
+/**
+ * Shows the same count in the other unit, under a box: plugs typed -> "= 2.5 trays of 72";
+ * trays typed (5t) -> "= 360 plugs". Nothing when the size isn't a tray size.
+ */
+export function OtherUnit({ plugs, size, typedTrays }: { plugs: number | null; size: string | null | undefined; typedTrays?: boolean }) {
+  if (!plugs) return null;
+  if (typedTrays) return <div className="qty-echo">= {plugs.toLocaleString("en-US")} <Unit of="plugs" n={plugs} /></div>;
+  const cells = size && /^\d+$/.test(size) ? Number(size) : null;
+  if (!cells) return null;
+  const t = Math.round((plugs / cells) * 100) / 100;
+  return <div className="qty-echo">= {t.toLocaleString("en-US")} <Unit of="trays" n={t} /> of {size}</div>;
+}
+
 /** item ("order_line:12", "lot:5" ...) shows who else has the same record open. help: the guide for this pop-up (a "?" by the title, and F1). */
 export function Modal({ title, onClose, children, item, wide, help }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean; help?: GuideId }) {
   useHelpPage(help);

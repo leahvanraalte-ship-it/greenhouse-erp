@@ -11,6 +11,7 @@ import { useAutoRefresh } from "./refresh.ts";
 import { OthersHere } from "./presence.tsx";
 import { lotSize, needsMoveUp } from "./Transplants.tsx";
 import { allocPlants, cellsOf, fmtInt, lotPlants, perPlug, plantsPerTray, plugsFromPlants, r1, sparePlants, stillNeeds, traysOf, unshipped } from "./plants.ts";
+import { Unit } from "./parts.tsx";
 
 const ACTIVE = ["growing", "saleable"];
 
@@ -251,7 +252,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
       <h2 style={{ margin: "0 0 4px" }}>{p.name}</h2>
       <OthersHere item={`allocate:${p.name}`} />
       <p className="muted" style={{ marginTop: 0 }}>
-        Type trays of each lot (quarters are fine: 1.5, 0.25).
+        Every box is in <Unit of="trays" />: type how many trays of each lot go to each order (quarters are fine: 1.5, 0.25). Orders show their <Unit of="plugs" /> under the customer.
         Seed lots allow for <Term id="take">expected germination</Term> (seed {lists.settings.take_seed_pct ?? 90}% unless set for this plant), so one tray may cover a little less than a full tray of plugs.
       </p>
       {error && <div className="banner err">{error}</div>}
@@ -271,7 +272,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
           <thead>
             <tr>
               <th className="stick">Order</th>
-              <th>Needs</th>
+              <th title="Trays of the order's size still needed (plugs if it isn't a tray size)">Still needs</th>
               <th>Short or extra</th>
               {lots.map((t) => {
                 const left = traysLeft(t);
@@ -279,13 +280,13 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                 const plan = left !== null && left >= 0.25 && ACTIVE.includes(t.status) ? fillPlan(t, left * (plantsPerTray(t) || 0)) : [];
                 return (
                   <th key={t.id} className="lothead">
-                    <div className="lt-trays">{fmtNum(total)} <span>× {lotSize(t)}</span></div>
+                    <div className="lt-trays">{fmtNum(total)} <Unit of="trays" n={total} /> <span>× {lotSize(t)}</span></div>
                     <div className="lt-code">{t.lot_code}{num(t.current_per_cell ?? t.per_cell) && Number(t.current_per_cell ?? t.per_cell) !== 1 ? ` · ${fmtNum(t.current_per_cell ?? t.per_cell)}/cell` : ""}</div>
                     <div className="lt-sub">{t.status}, {t.method}{t.started_on ? `, ${shortDate(t.started_on)}` : ""}</div>
-                    {Number(t.take_pct) < 100 && <div className="lt-sub" title="Expected germination or rooting">≈ {fmtNum(q2(total * Number(t.take_pct) / 100))} good ({fmtNum(t.take_pct)}%)</div>}
+                    {Number(t.take_pct) < 100 && <div className="lt-sub" title="Expected germination or rooting">≈ {fmtNum(q2(total * Number(t.take_pct) / 100))} trays good ({fmtNum(t.take_pct)}%)</div>}
                     {t.needs_check && <div className="checknote" title={t.check_reason ?? ""}>⚑ check</div>}
                     <div className={`lt-left ${left === null ? "" : left < -0.05 ? "over" : left >= 0.25 ? "free" : "zero"}`}>
-                      {left === null ? "size?" : left < -0.05 ? `${fmtNum(-left)} over` : `${fmtNum(Math.max(0, left))} left`}
+                      {left === null ? "size?" : left < -0.05 ? `${fmtNum(-left)} ${-left === 1 ? "tray" : "trays"} over` : `${fmtNum(Math.max(0, left))} ${Math.max(0, left) === 1 ? "tray" : "trays"} left`}
                     </div>
                     {plan.length > 0 && (
                       <button className="btn small" style={{ marginTop: 4 }} title={plan.map((x) => `${x.line.customer} ${shortDate(x.line.target_date)}: +${fmtInt(x.add)} plugs`).join("\n")} onClick={() => fillEarliest(t, left! * (plantsPerTray(t) || 0))}>Fill earliest</button>
@@ -321,7 +322,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                       <><b>{r.name}</b><div className="muted">set aside, no specific order</div></>
                     )}
                   </td>
-                  <td className="num needs">{lt ? (lt.need !== null ? <><b>{fmtNum(lt.need)}</b> <span className="muted">× {r.kind === "line" ? r.line.size : ""}</span></> : <span title="Not a tray size">{fmtInt(lt.needPlugs)} plugs</span>) : ""}</td>
+                  <td className="num needs">{lt ? (lt.need !== null ? <><b>{fmtNum(lt.need)}</b> <Unit of="trays" n={lt.need} /> <span className="muted">× {r.kind === "line" ? r.line.size : ""}</span></> : <span title="Not a tray size">{fmtInt(lt.needPlugs)} <Unit of="plugs" /></span>) : ""}</td>
                   <td className="num">
                     {r.kind !== "line" ? "" : lt!.needPlugs <= 0 ? <span className="chip ok">shipped</span>
                       : Math.abs(diffPlugs) < 0.5 ? <span className="chip ok">covered</span>
