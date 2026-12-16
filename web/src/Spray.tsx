@@ -512,7 +512,7 @@ function UsesList({ onClose, onChanged }: { onClose: () => void; onChanged: () =
   }
   const shown = USES.filter((u) => u.active);
   return (
-    <Modal title="What products are used for" onClose={onClose}>
+    <Modal title="What products are used for" help="sprayProducts" onClose={onClose}>
       <p className="muted" style={{ marginTop: 0 }}>Your own words for what each product treats. Rename one and every product with it follows; give it the same name as another and the two are merged. New ones are added right on a product.</p>
       {error && <div className="banner err">{error}</div>}
       <div className="scroll" style={{ maxHeight: "55vh" }}>

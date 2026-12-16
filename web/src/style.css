@@ -346,3 +346,7 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 /* Growing info on the Plant names tab: labels on the left, compact rows */
 table.t.growing th { width: 190px; text-align: left; vertical-align: middle; }
 table.t.growing td, table.t.growing th { padding-top: 3px; padding-bottom: 3px; }
+.pp th.stcol, .pp td.stcol { padding: 0; min-width: 44px; text-align: center; font-size: 12px; }
+.pp td.stcol select { border: 0; background: transparent; font: inherit; font-weight: 600; width: 100%; min-width: 44px; padding: 5px 2px; cursor: pointer; color: inherit; }
+.pp td.stcol select.auto { font-style: italic; }
+.pp td.stcol select:focus { outline: 2px solid var(--green); outline-offset: -2px; }

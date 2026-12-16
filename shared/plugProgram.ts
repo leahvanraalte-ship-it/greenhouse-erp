@@ -1,9 +1,11 @@
 // The Plug Program grid: one row per plant and size, one column per shipment.
 // Used by the screen and by the Excel export, so both always show the same numbers.
+import { propMatches } from "./statuses.ts";
 
 export type GridLine = {
   id: number; shipment_id: number; customer: string; customer_kind: string; target_date: string;
   plant: string | null; size: string; qty_plugs: number; status: string | null; production_notes: string | null;
+  prop_method?: string | null; auto_status?: string | null; row_version?: number;
   cancelled: boolean; trays_needed: string | null; trays_covered: string;
 };
 
@@ -12,7 +14,7 @@ export type GridColumn = { shipment_id: number; customer: string; customer_kind:
 export type GridCell = { line: GridLine; need: number | null };
 
 export type GridRow = {
-  key: string; plant: string; genus: string; size: string;
+  key: string; plant: string; genus: string; size: string; prop: string | null;
   cells: Map<number, GridCell[]>; // by shipment_id (a plant can appear twice on one shipment)
   plugs: number; traysNeeded: number | null; traysOnFloor: number; traysToStart: number | null;
 };
@@ -22,7 +24,7 @@ export type FloorLot = { plant: string | null; size: string | null; trays: numbe
 
 export type Grid = { columns: GridColumn[]; groups: { genus: string; rows: GridRow[] }[]; plugs: number; traysNeeded: number; traysOnFloor: number; traysToStart: number };
 
-export type GridOptions = { millgrove: boolean; fromMonth?: string; toMonth?: string; search?: string };
+export type GridOptions = { millgrove: boolean; fromMonth?: string; toMonth?: string; search?: string; prop?: string };
 
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
 
@@ -33,7 +35,8 @@ export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions
     (opt.millgrove || l.customer_kind !== "internal") &&
     (!opt.fromMonth || l.target_date.slice(0, 7) >= opt.fromMonth) &&
     (!opt.toMonth || l.target_date.slice(0, 7) <= opt.toMonth) &&
-    (!q || (l.plant ?? "").toLowerCase().includes(q)));
+    (!q || (l.plant ?? "").toLowerCase().includes(q)) &&
+    propMatches(opt.prop ?? "", l.prop_method ?? null));
 
   const cols = new Map<number, GridColumn>();
   const rows = new Map<string, GridRow>();
@@ -47,9 +50,11 @@ export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions
     const plant = l.plant ?? "(no plant)";
     const key = `${plant}|${l.size}`;
     let r = rows.get(key);
-    if (!r) rows.set(key, (r = { key, plant, genus: plant.split(/[\s-]/)[0], size: l.size, cells: new Map(), plugs: 0, traysNeeded: null, traysOnFloor: 0, traysToStart: null }));
+    if (!r) rows.set(key, (r = { key, plant, genus: plant.split(/[\s-]/)[0], size: l.size, prop: null, cells: new Map(), plugs: 0, traysNeeded: null, traysOnFloor: 0, traysToStart: null }));
     r.cells.set(l.shipment_id, [...(r.cells.get(l.shipment_id) ?? []), { line: l, need }]);
     r.plugs += l.qty_plugs;
+    const pm = (l.prop_method ?? "").trim();
+    if (pm && !(r.prop ?? "").split(", ").includes(pm)) r.prop = r.prop ? `${r.prop}, ${pm}` : pm;
     if (need !== null) r.traysNeeded = (r.traysNeeded ?? 0) + need;
     r.traysOnFloor += n(l.trays_covered) ?? 0;
   }

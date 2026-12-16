@@ -19,7 +19,7 @@ export type OrderLine = {
   target_date: string; date_kind: string; date_note: string | null; shipment_status: string;
   plant_id: number | null; plant: string | null; size: string; prop_method: string | null; qty_plugs: number;
   status: string | null; production_notes: string | null; supplier: string | null; supplier_month: string | null;
-  cancelled: boolean; shipped_plugs: string; last_shipped_on: string | null; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
+  cancelled: boolean; auto_status: string | null; shipped_plugs: string; last_shipped_on: string | null; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
 };
 
 /** Growing info for one plant (numbers come back from the database as text). */

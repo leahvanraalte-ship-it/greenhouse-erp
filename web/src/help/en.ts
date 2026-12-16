@@ -300,9 +300,21 @@ export const en: HelpText = {
           "**Trays on floor** counts growing or saleable lots for those orders, plus unlinked lots of the same plant and size. **Trays to start** is what's still needed.",
           "The line at the top adds it all up: plugs, trays needed, on the floor, and still to start.",
         ] },
+        { heading: "Status column", body: [
+          "Each shipment has a **Status** column next to its numbers. Click it (or Tab to it) and pick a status; it saves right away. You don't need to open the line.",
+          "Colours are the same as Liner Sales: **s** seeded (light blue), **c** cuttings stuck, **sp** split and **tp** transplanted (blue), **d** done and shipped (dark green), **f** crop failed (red), **st** (purple), **r** (dark blue). The key above the table shows them all.",
+          "Most statuses fill in **by themselves** (shown in italics): once a lot is allotted to the line it shows s, c or sp by how the lot was started, tp once the lot is transplanted, and d once the whole line has shipped. If a line has lots at different stages, it shows the one furthest behind.",
+          "**f**, **st**, **r** and **-** are never automatic. Pick one and it stays, whatever the lots say. Pick the blank choice to go back to automatic.",
+          "Changing a status needs the *Change order lines* permission. Without it you see the colours but can't change them.",
+        ] },
         { heading: "Narrowing it", body: [
           "**Search** for a plant, and pick **From** and **To** months to look at part of the season.",
+          "**Started by** shows only seed, cuttings or split varieties. Seed also shows varieties marked **b** (both), and so does Cuttings.",
         ] },
+      ],
+      keys: [
+        { keys: "Tab", does: "Move to the next box, including the Status boxes" },
+        { keys: "Type a letter", does: "In a Status box, jump to that status (e.g. t for tp)" },
       ],
       related: ["orders", "todo"],
     },
