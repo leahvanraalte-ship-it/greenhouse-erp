@@ -59,6 +59,7 @@ export const ITEMS: Item[] = [
   { key: "names_tab", n: 24, area: "Plant names and lists", label: "Plant names tab", covers: "Name catalogue, former names, Names to fix", options: VN, start: s("view", "view", "view") },
   { key: "name_aliases", n: 25, area: "Plant names and lists", label: "Add former names and spellings", covers: "Add or switch off old names, synonyms", options: EN, start: s("edit", "edit", "none") },
   { key: "plant_rename", n: 26, area: "Plant names and lists", label: "Rename or merge plants", covers: "Change a plant's name, merge two plants, mark reviewed", options: EN, start: s("edit", "edit", "none") },
+  { key: "growing_info", n: 51, area: "Plant names and lists", label: "Growing info", covers: "Per plant: pH and EC ranges, day and night temperatures, light, hardiness zones, growing notes, and their change history", options: EVN, start: s("edit", "edit", "view") },
   { key: "customers", n: 27, area: "Plant names and lists", label: "Customers list", covers: "Rename customers, mark reviewed", options: EN, start: s("edit", "edit", "none") },
   { key: "other_lists", n: 28, area: "Plant names and lists", label: "Other lists", covers: "Locations, suppliers, tray sizes (no screen yet; Grower and Sales will edit later)", options: EVN, start: s("view", "view", "view"), later: true },
   // Spray records
@@ -156,6 +157,9 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "PATCH /api/plant-names/:id": { key: "name_aliases", need: "edit" },
   "POST /api/plants/:id/merge": { key: "plant_rename", need: "edit" },
   "PATCH /api/customers/:id": { key: "customers", need: "edit" },
+  "GET /api/growing-info": { key: "growing_info", need: "view" },
+  "GET /api/plants/:id/growing-info": { key: "growing_info", need: "view" },
+  "PUT /api/plants/:id/growing-info": { key: "growing_info", need: "edit" },
 
   "GET /api/seasons": { key: "past_seasons", need: "view" },
   "GET /api/seasons/:year/loose-ends": { key: "past_seasons", need: "view" },
