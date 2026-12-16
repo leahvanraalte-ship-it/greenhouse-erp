@@ -22,7 +22,7 @@ export type TermId =
   | "grownFor" | "startBy" | "leadTime" | "grade" | "saleable" | "transplant" | "take" | "workDate" | "job" | "plugSeason"
   | "carryOver" | "closedSeason" | "trayLog" | "millgrove" | "flex" | "seedsPer" | "lotStatus" | "check" | "dateType"
   | "marked" | "combine" | "split" | "history" | "inventory" | "rotation" | "pcp" | "reEntry" | "licensed"
-  | "acceptedName" | "otherNames" | "merge" | "role" | "permission" | "overAllotted" | "extras" | "location" | "stockPlants"
+  | "acceptedName" | "otherNames" | "merge" | "role" | "permission" | "overAllotted" | "extras" | "location" | "stockPlants" | "lossReason"
   | "growingInfo" | "ph" | "ec" | "hardiness";
 
 /** Small "?" pop-ups next to a box or heading. */
@@ -31,7 +31,7 @@ export type TipId =
   | "shipEverything" | "allocateHow" | "allocateFillEarliest" | "allocateAside" | "lotsSearch" | "lotsStatus" | "lotsMarked"
   | "workbar" | "todoWindow" | "todoLists" | "gridHow" | "leadtimesHow" | "namesHow" | "fixNamesHow"
   | "sprayRotation" | "sprayReEntry" | "sprayLicensed" | "sprayRemove" | "reportsRange" | "plugSalesCount"
-  | "seasonsHow" | "permissionsLevels" | "newLotRow" | "transplantPart" | "logTraysKinds" | "growingInfo";
+  | "seasonsHow" | "permissionsLevels" | "newLotRow" | "transplantPart" | "logTraysKinds" | "lossReason" | "growingInfo";
 
 export type Section = { heading: string; body: string[] };
 export type KeyRow = { keys: string; does: string };

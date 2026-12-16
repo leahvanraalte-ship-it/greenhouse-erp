@@ -6,6 +6,8 @@ import { api, fmtDate, fmtNum, type Inventory, type InventoryLot, type Lists } f
 import { can } from "./auth.ts";
 import { Modal } from "./parts.tsx";
 import { workDate } from "./work.ts";
+import { LOSS_REASONS } from "../../shared/lossReasons.ts";
+import { HelpTip } from "./help/Help.tsx";
 
 const KIND_HELP: Record<string, string> = {
   "end of season": "Mid-September: count the old plugs, then give each leftover a home (allot it, keep it, stock plants, dump).",
@@ -118,11 +120,16 @@ function CountList({ inv, lots, reload, setError }: { inv: Inventory; lots: Inve
 function Leftovers({ lots, lists, reload, setError, onAllot }: { lots: InventoryLot[]; lists: Lists; reload: () => Promise<unknown>; setError: (s: string) => void; onAllot: () => void }) {
   const [moving, setMoving] = useState<number | null>(null);
   const [loc, setLoc] = useState("");
+  const [dumping, setDumping] = useState<number | null>(null);
+  // Leftovers are usually extras nobody needs, so the reason starts at Cleanup cull.
+  const [reason, setReason] = useState("cleanup");
+  const [why, setWhy] = useState("");
   const act = async (l: InventoryLot, kind: "stock plants" | "dumped" | "moved") => {
     try {
       await api.addEvent(l.id, { kind, happened_on: workDate(), trays: kind === "moved" ? null : l.trays, location_id: kind === "moved" ? Number(loc) : null,
-        notes: kind === "moved" ? "Leftover after the count" : null, expected_version: l.row_version });
-      setMoving(null); setLoc("");
+        notes: kind === "moved" ? "Leftover after the count" : kind === "dumped" ? (why.trim() || "Leftover after the count") : null,
+        loss_reason: kind === "dumped" ? reason : null, expected_version: l.row_version });
+      setMoving(null); setLoc(""); setDumping(null); setWhy("");
       await reload();
     } catch (e: any) { setError(e.message); }
   };
@@ -141,7 +148,18 @@ function Leftovers({ lots, lists, reload, setError, onAllot }: { lots: Inventory
                 <tr key={l.id}>
                   <td>{l.lot_code}</td><td>{l.plant}</td><td>{l.size}s</td><td className="num"><b>{fmtNum(l.trays)}</b></td><td>{l.location ?? ""}</td>
                   <td>
-                    {moving === l.id ? (
+                    {dumping === l.id ? (
+                      <div className="actions" style={{ flexWrap: "nowrap" }}>
+                        <select autoFocus value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Why dump it">
+                          {LOSS_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                        </select>
+                        <HelpTip id="lossReason" />
+                        <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder={reason === "other" ? "Required: say why" : "Note (optional)"}
+                          onKeyDown={(e) => { if (e.key === "Enter" && !(reason === "other" && !why.trim())) act(l, "dumped"); if (e.key === "Escape") setDumping(null); }} />
+                        <button className="btn small primary" disabled={reason === "other" && !why.trim()} onClick={() => act(l, "dumped")}>Dump {fmtNum(l.trays)} trays</button>
+                        <button className="btn small" onClick={() => setDumping(null)}>Cancel</button>
+                      </div>
+                    ) : moving === l.id ? (
                       <div className="actions" style={{ flexWrap: "nowrap" }}>
                         <select autoFocus value={loc} onChange={(e) => setLoc(e.target.value)}>
                           <option value="">Move to…</option>
@@ -154,10 +172,10 @@ function Leftovers({ lots, lists, reload, setError, onAllot }: { lots: Inventory
                       <div className="actions" style={{ flexWrap: "nowrap" }}>
                         {can("allocate") && <button className="btn small primary" onClick={() => allot(l)} title="Open Allocate for this plant">Allot…</button>}
                         {can("tray_log") && <>
-                          <button className="btn small" onClick={() => { setMoving(l.id); setLoc(""); }}>Move…</button>
+                          <button className="btn small" onClick={() => { setMoving(l.id); setLoc(""); setDumping(null); }}>Move…</button>
                           <button className="btn small" onClick={() => act(l, "stock plants")} title="All trays become stock plants and leave plug inventory">Stock plants</button>
-                          <button className="btn small" onClick={() => act(l, "dumped")}>Dump</button>
                         </>}
+                        {can("dump_trays") && <button className="btn small" onClick={() => { setDumping(l.id); setMoving(null); setReason("cleanup"); setWhy(""); }}>Dump…</button>}
                       </div>
                     )}
                   </td>

@@ -49,6 +49,7 @@ export const ITEMS: Item[] = [
   { key: "lot_steps", n: 16, area: "Production", label: "Transplant, split, combine", covers: "Lot steps, including part of a lot", options: EN, start: s("edit", "none", "edit") },
   { key: "tray_log", n: 17, area: "Production", label: "Tray log", covers: "Trays used up or dumped, with a reason", options: EN, start: s("edit", "none", "edit") },
   { key: "lot_bulk", n: 18, area: "Production", label: "Bulk actions on lots", covers: "Move, dump or pot up many lots at once", options: YN, start: s("yes", "yes", "no") },
+  { key: "dump_trays", n: 51, area: "Production", label: "Dump trays, with the reason", covers: "Dump trays from a lot (one lot, marked lots, or an inventory leftover) and say why: disease, pests, heat or cold, didn't take, cleanup, other", options: YN, start: s("yes", "yes", "yes") },
   { key: "lot_undo", n: 19, area: "Production", label: "Undo a lot step or event", covers: "Remove the last step or a logged event", options: YN, start: s("yes", "yes", "no") },
   // Planning
   { key: "lead_times", n: 20, area: "Planning", label: "Lead times tab", covers: "Lead time lookup, start-by dates, what needs starting", options: VN, start: s("view", "view", "none") },
@@ -59,7 +60,7 @@ export const ITEMS: Item[] = [
   { key: "names_tab", n: 24, area: "Plant names and lists", label: "Plant names tab", covers: "Name catalogue, former names, Names to fix", options: VN, start: s("view", "view", "view") },
   { key: "name_aliases", n: 25, area: "Plant names and lists", label: "Add former names and spellings", covers: "Add or switch off old names, synonyms", options: EN, start: s("edit", "edit", "none") },
   { key: "plant_rename", n: 26, area: "Plant names and lists", label: "Rename or merge plants", covers: "Change a plant's name, merge two plants, mark reviewed", options: EN, start: s("edit", "edit", "none") },
-  { key: "growing_info", n: 51, area: "Plant names and lists", label: "Growing info", covers: "Per plant: pH and EC ranges, day and night temperatures, light, hardiness zones, growing notes, and their change history", options: EVN, start: s("edit", "edit", "view") },
+  { key: "growing_info", n: 52, area: "Plant names and lists", label: "Growing info", covers: "Per plant: pH and EC ranges, day and night temperatures, light, hardiness zones, growing notes, and their change history", options: EVN, start: s("edit", "edit", "view") },
   { key: "customers", n: 27, area: "Plant names and lists", label: "Customers list", covers: "Rename customers, mark reviewed", options: EN, start: s("edit", "edit", "none") },
   { key: "other_lists", n: 28, area: "Plant names and lists", label: "Other lists", covers: "Locations, suppliers, tray sizes (no screen yet; Grower and Sales will edit later)", options: EVN, start: s("view", "view", "view"), later: true },
   // Spray records
@@ -144,9 +145,10 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "PATCH /api/lots/:id": { key: "lot_change", need: "edit" },
   "POST /api/lots/:id/steps": { key: "lot_steps", need: "edit" },
   "DELETE /api/lots/:id/steps/last": { key: "lot_undo", need: "edit" },
-  "POST /api/lots/:id/events": { key: "tray_log", need: "edit" },
+  // Dumping has its own item (everyone may dump, Leah Dec 16); other tray log lines need Tray log.
+  "POST /api/lots/:id/events": { key: (b) => (b?.kind === "dumped" ? "dump_trays" : "tray_log"), need: "edit" },
   "DELETE /api/lots/:id/events/:eventId": { key: "lot_undo", need: "edit" },
-  "POST /api/lots/bulk": { key: "lot_bulk", need: "edit" },
+  "POST /api/lots/bulk": { key: (b) => (b?.action === "dumped" ? "dump_trays" : "lot_bulk"), need: "edit" },
 
   "PUT /api/lead-times/leave-out": { key: "lead_leave_out", need: "edit" },
   "PUT /api/settings": { key: "take_pct", need: "edit" },

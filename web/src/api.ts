@@ -50,7 +50,7 @@ export type LotStep = {
 };
 export type LotEvent = {
   id: number; happened_on: string; kind: string; stage: number; trays: number | null; trays_change: number; location: string | null;
-  related_lot: string | null; notes: string | null; by: string | null; for: string | null;
+  related_lot: string | null; loss_reason: string | null; notes: string | null; by: string | null; for: string | null;
 };
 
 export type TaskKind = "seeding" | "cuttings" | "splitting" | "transplanting";

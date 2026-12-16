@@ -77,6 +77,7 @@ export const en: HelpText = {
     ec: { word: "EC", means: "Electrical conductivity: how much fertilizer salt is in the mix or water, in mS/cm. Higher means more feed; too high burns roots." },
     hardiness: { word: "hardiness zone", means: "The coldest and warmest climate zones where the plant survives winter outdoors (e.g. 3 to 8). Use the same zone system as on your plant tags." },
     stockPlants: { word: "stock plants", means: "Plugs kept to grow on as mother plants (for cuttings or divisions). They leave plug inventory." },
+    lossReason: { word: "loss reason", means: "Why trays were dumped: disease, pest damage, heat or cold damage, didn't root or germinate, cleanup cull, or other (with a note). It's kept with the tray log so losses can be added up by cause later." },
     location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
   },
 
@@ -115,6 +116,7 @@ export const en: HelpText = {
     permissionsLevels: { text: "**Edit** can see and change it. **View** can only look. **None** hides it. Single actions are **Yes** or **No**. The Owner always has everything.", guide: "users" },
     newLotRow: { text: "Fill one row per lot, like a spreadsheet. Pick boxes let you type a few letters. Enter moves to the next box.", guide: "newLot" },
     transplantPart: { text: "Using only some of the trays? The trays you move up become a new lot (split off) and the rest stay where they are.", guide: "transplant" },
+    lossReason: { text: "Pick what killed or spoiled the trays. **Cleanup cull** is for weak, leftover or extra trays you don't need. **Other** needs a short note saying why.", guide: "logTrays" },
     logTraysKinds: { text: "Type the first letter: **s** shipped, **d** dumped, **p** potted up, **k** [[stockPlants|stock plants]], **m** moved, **c** counted.", guide: "logTrays" },
   },
 
@@ -383,6 +385,7 @@ export const en: HelpText = {
         { heading: "Changing many lots at once", body: [
           "Tick the box at the start of each lot (or press Space). A yellow bar shows how many are [[marked]].",
           "Then **Dump**, **Pot up**, **Move** or **Status** changes them all in one go. **Unmark** clears the ticks.",
+          "**Dump** asks **Why?** once, and that [[lossReason|loss reason]] goes on every marked lot.",
         ] },
       ],
       keys: [
@@ -470,12 +473,19 @@ export const en: HelpText = {
         { heading: "Kinds of entry", body: [
           "**Shipped**: trays that went to a customer (most shipping is done from Orders with Ship this order).",
           "**Dumped**: thrown out. **Potted up**: moved into pots, so no longer plugs. **Stock plants**: kept as [[stockPlants|stock plants]], so no longer plug inventory.",
-          "**Moved**: to another house or bench. **Counted**: you counted the trays, and the lot is set to your count.",
+          "**Moved**: to another house or bench. **Counted**: you counted the trays, and the lot is set to your count. **Other**: trays found (+2) or lost (−1).",
           "When a lot reaches 0 trays it's marked shipped, dumped or potted up by itself.",
+        ] },
+        { heading: "Why trays were dumped", body: [
+          "Dumping always asks **Why?**, the [[lossReason|loss reason]]: **Disease**, **Pest damage**, **Heat or cold damage**, **Didn't root or germinate**, **Cleanup cull** or **Other**.",
+          "**Other** needs a note saying why. For the rest the note is optional, e.g. **Botrytis on the bottom row**.",
+          "Trays lost with **Other** (a minus number) can have a reason too, if you know it.",
+          "The reason shows in the lot's timeline, e.g. Dumped 3 trays: **Pest damage**.",
         ] },
       ],
       keys: [
         { keys: "s, d, p, k, m, c", does: "Shipped, Dumped, Potted up, Stock plants, Moved, Counted" },
+        { keys: "d, p, h, r, c, o (in Why?)", does: "Disease, Pest damage, Heat or cold, Didn't root, Cleanup cull, Other" },
         { keys: "Enter", does: "Next box" },
         { keys: "Ctrl+Enter", does: "Save" },
       ],
@@ -710,7 +720,8 @@ export const en: HelpText = {
           "You can stop and come back: **Done for now** keeps everything.",
         ] },
         { heading: "2. Leftovers", body: [
-          "Lots with trays left but no order waiting. Give each one a home: **Allot…** (to a remaining or next-year order), **Move…** (e.g. outside for the winter), **Stock plants**, or **Dump**.",
+          "Lots with trays left but no order waiting. Give each one a home: **Allot…** (to a remaining or next-year order), **Move…** (e.g. outside for the winter), **Stock plants**, or **Dump…**.",
+          "**Dump…** asks why, starting at **Cleanup cull** (extras nobody needs). Change it if the trays were diseased or damaged.",
           "Anything you keep as is stays on the floor as [[extras]].",
         ] },
         { heading: "Finishing", body: [
