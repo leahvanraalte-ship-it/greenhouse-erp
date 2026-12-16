@@ -1,5 +1,6 @@
 // Reports > Plug sales: plugs ordered or shipped, customers vs Millgrove, top customers,
 // sizes, varieties, and trays/plugs on the floor on any day.
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { fmtDate, today } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
@@ -99,7 +100,7 @@ export function PlugSalesReport({ from, to, onBounds }: { from: string; to: stri
   return (
     <>
       <div className="bar" style={{ marginBottom: 10 }}>
-        <div className="field">Count
+        <div className="field"><span>Count<HelpTip id="plugSalesCount" /></span>
           <div className="range-pills" role="radiogroup" aria-label="Count">
             {(["ordered", "shipped"] as const).map((k) => (
               <button key={k} role="radio" aria-checked={mode === k} className={`btn small ${mode === k ? "primary" : ""}`} onClick={() => setCount(k)}>

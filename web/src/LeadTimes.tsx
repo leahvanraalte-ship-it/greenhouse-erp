@@ -1,5 +1,6 @@
 // Lead times: the same lookup and reverse planner as Leah's Lead Time Database workbook,
 // working from the history kept in the app plus every finished lot.
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, today, type LeadLookup, type LeadRecordRow, type LeadRecords, type Lists } from "./api.ts";
 import { DEFAULT_LEAD_SETTINGS, monthDistance, normSize, SPECIES_UNSPECIFIED } from "../../shared/leadTime.ts";
@@ -58,7 +59,7 @@ export function LeadTimes({ lists, start }: { lists: Lists; start?: LeadQuery | 
 
   return (
     <>
-      <h1>Lead times</h1>
+      <h1>Lead times<HelpTip id="leadtimesHow" /></h1>
       <p className="sub">
         Your Lead Time Database calculation, inside the app{recs ? `: ${recs.history} records from the workbook plus ${recs.lots} finished lots from the app` : ""}.
         Every lot that reaches its saleable date adds a record, so the numbers improve each season.

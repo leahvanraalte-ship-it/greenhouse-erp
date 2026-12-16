@@ -1,6 +1,7 @@
 // Order entry: replaces the Liner Sales "Add plug order" form. Keyboard only:
 // customer, ship date, then spreadsheet-style lines (plant, size, plugs, prop, notes).
 // Lines go onto the customer's existing order for that date if there is one.
+import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
@@ -163,13 +164,12 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
   }
 
   return (
-    <Modal title="New order" onClose={onClose} wide>
+    <Modal title="New order" onClose={onClose} wide help="newOrder">
       <div onKeyDown={(e) => {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(e.shiftKey); }
       }}>
         <p className="muted" style={{ marginTop: 0 }}>
-          Tab or Enter moves on. Plugs can be typed as trays: <b>5t</b> = 5 trays. Enter on the last box of a line starts a new line.
-          <b> Ctrl+Enter</b> saves; <b>Ctrl+Shift+Enter</b> saves and starts another order.
+          Plugs can be typed as trays: <b>5t</b> = 5 trays.
         </p>
         {error && <div className="banner err">{error}</div>}
         <div className="grid" style={{ gridTemplateColumns: "2fr 1.2fr 1.2fr 2fr" }}>
@@ -191,7 +191,7 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
               </span>
             )}
           </label>
-          <label className="field" title="Fixed = ships that day; Window = around then (say the range in the note); After last frost; Not set">Date type
+          <label className="field" title="Fixed = ships that day; Window = around then (say the range in the note); After last frost; Not set"><span>Date type<HelpTip id="ordersDateType" /></span>
             <Combo value={kind || joining?.kind || ""} options={DATE_KINDS} onChange={setKind} ariaLabel="Date type" placeholder="f, w, a or n" />
           </label>
           <label className="field">Date note <span className="muted">(optional)</span>
@@ -317,7 +317,7 @@ function AddNew({ lists, adding, aliasesOf, onCancel, onPicked }: {
         </div>
       ) : <div className="muted" style={{ marginTop: 4 }}>No similar {plant ? "plants" : "customers"} found.</div>}
       <div className="row-end" style={{ marginTop: 6 }}>
-        <button className="btn" onClick={onCancel}>Cancel (Esc)</button>
+        <button className="btn" onClick={onCancel}>Cancel</button>
         <button className="btn primary" disabled={busy || name.trim().length < 2 || !!problem} onClick={add}>Add {plant ? "plant" : "customer"}{alikes.length ? " anyway" : ""}</button>
       </div>
       <div className="muted" style={{ fontSize: 12 }}>It's added right away and marked "new, to check" so someone can confirm the spelling{plant ? " and fill in its Plant List sizes" : ""} later.</div>

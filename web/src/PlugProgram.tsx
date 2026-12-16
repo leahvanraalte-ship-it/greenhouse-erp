@@ -1,4 +1,5 @@
 // Plug Program: the familiar grid of varieties down the side and shipments across the top.
+import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
@@ -40,7 +41,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
 
   return (
     <>
-      <h1>Plug Program</h1>
+      <h1>Plug Program<HelpTip id="gridHow" /></h1>
       <p className="sub">
         Every variety and size against every shipment. Click a number to change it. Trays on the floor counts growing or saleable lots linked to these orders, plus unlinked lots of the same plant and tray size.{" "}
         {lines && `${grid.plugs.toLocaleString("en-US")} plugs, ${fmtNum(grid.traysNeeded)} trays needed, ${fmtNum(grid.traysOnFloor)} on the floor, ${fmtNum(grid.traysToStart)} still to start.`}

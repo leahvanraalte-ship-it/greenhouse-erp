@@ -2,6 +2,7 @@
 // People type trays of the lot going to each order. Behind the scenes lots are measured
 // in plants (trays x cells x per cell x expected take) and orders in plugs, with plants
 // per plug from Plant List Reference, so one lot can feed orders of different sizes.
+import { HelpTip, Term } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { lotTrays, shortDate } from "../../shared/plugProgram.ts";
@@ -69,8 +70,8 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
     <>
       <h1>Allocate</h1>
       <p className="sub">
-        Pick a plant. Its orders are listed earliest first, and each lot on the floor is a column with its trays at the top.
-        Type how many trays of a lot go to each order; the lot's "left" count updates as you type.
+        Pick a plant. Its orders are listed earliest first, and each <Term id="lot" /> on the floor is a column with its trays at the top.
+        Type how many <Term id="tray">trays</Term> of a lot go to each order; the lot's "left" count updates as you type.<HelpTip id="allocateHow" />
       </p>
       {error && <div className="banner err">{error}</div>}
       {!lines && !error && <p>Loading…</p>}
@@ -250,8 +251,8 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
       <h2 style={{ margin: "0 0 4px" }}>{p.name}</h2>
       <OthersHere item={`allocate:${p.name}`} />
       <p className="muted" style={{ marginTop: 0 }}>
-        Type trays of each lot (quarters are fine: 1.5, 0.25). Arrow keys and Enter move between cells; Esc undoes a cell you're typing in.
-        Seed lots allow for expected germination (seed {lists.settings.take_seed_pct ?? 90}% unless set for this plant), so one tray may cover a little less than a full tray of plugs.
+        Type trays of each lot (quarters are fine: 1.5, 0.25).
+        Seed lots allow for <Term id="take">expected germination</Term> (seed {lists.settings.take_seed_pct ?? 90}% unless set for this plant), so one tray may cover a little less than a full tray of plugs.
       </p>
       {error && <div className="banner err">{error}</div>}
       {lots.map((t) => ({ t, left: traysLeft(t) })).filter((x) => x.left !== null && x.left < -0.05).map(({ t, left }) => (
@@ -352,7 +353,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
         </table>
       </div>
       <div className="bar" style={{ marginTop: 12 }}>
-        <label>Set trays aside for a customer, Stock or Orders (no specific order)
+        <label><span>Set trays aside for a customer, Stock or Orders (no specific order)<HelpTip id="allocateAside" /></span>
           <select value="" onChange={(e) => e.target.value && setExtraRows([...extraRows, Number(e.target.value)])}>
             <option value="">Add a row…</option>
             {addable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

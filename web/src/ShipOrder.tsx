@@ -2,6 +2,7 @@
 // default) fills every line; change a few, or turn it off and type just what went out.
 // On save, the plugs come off the lots allotted to each line (oldest lot first), then off
 // the variety's spare trays on the floor.  ↑ ↓ move between lines · Ctrl+Enter ships
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtDate, fmtNum, num, today, type Lot, type OrderLine } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
@@ -116,20 +117,19 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
   }
 
   return (
-    <Modal title={`Ship ${s.customer} · ${fmtDate(s.target_date)}`} onClose={onClose} item={`shipment:${s.shipment_id}`} wide>
+    <Modal title={`Ship ${s.customer} · ${fmtDate(s.target_date)}`} onClose={onClose} item={`shipment:${s.shipment_id}`} wide help="ship">
       <div onKeyDown={onKeyDown}>
         {error && <div className="banner err">{error}</div>}
         <div className="bar" style={{ marginBottom: 8 }}>
           <label>Ship date<DateBox value={date} onChange={setDate} width={150} /></label>
           <label className="check ship-all"><input type="checkbox" checked={everything} onChange={(e) => setEverythingTo(e.target.checked)} />
-            Ship everything that's left <span className="muted">(Alt+E)</span></label>
+            Ship everything that's left<HelpTip id="shipEverything" /></label>
           <label style={{ flex: "1 1 220px" }}>Note (optional)<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Truck 1 of 2" /></label>
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
           {everything
             ? "Every line is filled in. Change the few that went out short (type 0 for a line that didn't go)."
             : "Type the plugs for just the lines that went out. Blank lines stay on the order."}
-          {" "}↑ ↓ or Enter move between lines, Ctrl+Enter ships.
         </p>
         <div className="scroll" style={{ maxHeight: "55vh", overflow: "auto" }}>
           <table className="t dense ship">

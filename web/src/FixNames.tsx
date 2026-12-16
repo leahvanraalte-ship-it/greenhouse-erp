@@ -1,6 +1,7 @@
 // Names to fix: plants whose names break the "Genus species- Cultivar" rule, plus plants
 // and customers added while entering an order that still need a spelling check.
 // Renaming a plant keeps its old name as an alias, so imports and searches still find it.
+import { HelpTip } from "./help/Help.tsx";
 import { useMemo, useState } from "react";
 import { api, type Lists } from "./api.ts";
 import { lookAlikes, plantNameProblem, suggestPlantName } from "./similar.ts";
@@ -50,7 +51,7 @@ export function FixNames({ lists, reloadLists }: { lists: Lists; reloadLists: ()
 
   return (
     <>
-      <h1>Plant names to fix</h1>
+      <h1>Plant names to fix<HelpTip id="fixNamesHow" /></h1>
       <p className="sub">
         Plant names must be "Genus species- Cultivar" (genus capitalized, species lower case, a dash and a space before the cultivar; no brackets).
         Each row has a suggested name you can change. Enter saves it and moves to the next. Renamed plants keep their old name as an alias, so old spellings still find them.

@@ -1,6 +1,7 @@
 // Work bar, under the tabs: the day being entered and the job being done.
 //   W          jump to the date (t, y, -2, 12/11, ↑↓ a day at a time), Enter: on to the job
 //   Job        n normal, s seeding, c sticking cuttings, t transplanting
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useRef } from "react";
 import { fmtDate, today } from "./api.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
@@ -35,7 +36,7 @@ export function WorkBar() {
   }, []);
   return (
     <div ref={wrap} className={`workbar ${notToday ? "back" : ""} ${w.mode !== "normal" ? "moded" : ""}`}>
-      <span className="wb-label">Working on <kbd>W</kbd></span>
+      <span className="wb-label" title="Shortcut: W">Working on<HelpTip id="workbar" /></span>
       <span className="wb-date"><DateBox value={w.date} onChange={setWorkDate} onEnter={() => job.current?.focus()} ariaLabel="Work date" width={130} /></span>
       {notToday
         ? <span className="wb-note">Not today: new entries are dated <b>{fmtDate(w.date)}</b>. <button className="btn small" onClick={() => setWorkDate(today())}>Back to today</button></span>

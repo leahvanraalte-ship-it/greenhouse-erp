@@ -2,6 +2,7 @@
 // (former accepted names, spellings found in old records, synonyms), like the PlantAliases
 // sheet in the Lead Time Database. Renames and merges keep history: records stay linked to
 // the plant, and old names keep finding it.
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, type Lists, type PlantAlias, type PlantNames as Catalogue } from "./api.ts";
 import { Combo, type Option } from "./Combo.tsx";
@@ -48,7 +49,7 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
 
   return (
     <>
-      <h1>Plant names</h1>
+      <h1>Plant names<HelpTip id="namesHow" /></h1>
       <p className="sub">
         Each plant has one accepted name ("Genus species- Cultivar") and can have other names: former accepted names, spellings found in old records, and synonyms.
         Any of them finds the plant when importing or searching. Renaming or merging never loses history: orders, lots and lead time records stay with the plant.

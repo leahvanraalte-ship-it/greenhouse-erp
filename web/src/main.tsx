@@ -22,8 +22,16 @@ import { Spray } from "./Spray.tsx";
 import { Reports } from "./Reports.tsx";
 import { Transplanting } from "./Transplanting.tsx";
 import { setWorkMode, useWork } from "./work.ts";
+import { HelpButton, HelpPanel, setHelpPage } from "./help/Help.tsx";
+import type { GuideId } from "./help/index.ts";
 
 type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "seasons" | "users";
+
+// The guide F1 / Help opens on each tab (help text is in help/en.ts). Every tab must have one.
+export const TAB_GUIDES: Record<Tab, GuideId> = {
+  orders: "orders", grid: "grid", todo: "todo", allocate: "allocate", lots: "lots", leadtimes: "leadtimes",
+  names: "names", spray: "spray", reports: "reports", seasons: "seasons", users: "users",
+};
 
 // Each tab and the permission that shows it (permissions list in server/src/permissions.ts).
 const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
@@ -84,6 +92,7 @@ function App() {
   useEffect(() => startAutoRefresh(), []);
   useEffect(() => { startPresence(); }, []);
   useEffect(() => { setScreen(tab); }, [tab, user]);
+  useEffect(() => { setHelpPage(transplanting ? "transplanting" : TAB_GUIDES[tab]); }, [tab, transplanting]);
   useEffect(() => {
     const h = (e: Event) => { setLeadQuery((e as CustomEvent<LeadQuery>).detail); setTab("leadtimes"); };
     window.addEventListener("open-lead-time", h);
@@ -110,7 +119,8 @@ function App() {
           {can("lot_create") && can("lots_tab", "view") && <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>}
         </nav>
         <OthersInApp />
-        <div className="who">
+        <HelpButton />
+        <div className="who" style={{ marginLeft: 0 }}>
           <button className="who-btn" onClick={() => setMenu(menu ? "" : "open")} aria-haspopup="menu">
             <b>{me.user.name}</b> <span className="who-role">{me.roleName}</span> ▾
           </button>
@@ -142,6 +152,7 @@ function App() {
         {menu === "switch" && <SwitchUser me={me} onClose={() => setMenu("")} />}
         {menu === "password" && <ChangePassword onClose={() => setMenu("")} />}
       </main>
+      <HelpPanel />
     </>
   );
 }

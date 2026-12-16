@@ -1,5 +1,6 @@
 // Users screen: the people who sign in, what each role can do, and who signed in when.
 // Kept simple on purpose: Leah runs it and isn't technical.
+import { HelpTip } from "./help/Help.tsx";
 import { Fragment, useEffect, useState } from "react";
 import { can, getMe, loadMe, type Level } from "./auth.ts";
 import { fmtDate } from "./api.ts";
@@ -153,7 +154,7 @@ function AddPerson({ onClose, onSaved }: { onClose: () => void; onSaved: (name: 
     catch (e) { setError((e as Error).message); }
   }
   return (
-    <Modal title="Add a person" onClose={onClose}>
+    <Modal title="Add a person" onClose={onClose} help="users">
       <div className="grid">
         <label className="field">Name <input autoFocus value={name} onChange={(e) => { setName(e.target.value); if (!touchedUser) setUsername(e.target.value.trim().toLowerCase().replace(/\s+/g, ".")); }} placeholder="Andrea" /></label>
         <label className="field">Username <input value={username} onChange={(e) => { setTouchedUser(true); setUsername(e.target.value); }} autoCapitalize="none" /></label>
@@ -175,7 +176,7 @@ function ResetPassword({ person, onClose, onSaved }: { person: Person; onClose: 
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   return (
-    <Modal title={`Temporary password for ${person.name}`} onClose={onClose}>
+    <Modal title={`Temporary password for ${person.name}`} onClose={onClose} help="users">
       <p className="sub" style={{ marginTop: 0 }}>{person.name} signs in with this once, then picks their own. Anywhere they're signed in now is signed out.</p>
       <label className="field">Temporary password <span className="muted">(at least 8 characters)</span><input autoFocus value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" /></label>
       {error && <div className="banner err" style={{ marginTop: 12 }}>{error}</div>}
@@ -206,7 +207,7 @@ function Permissions() {
   return (
     <>
       <p className="sub">
-        <b>Edit</b> can see and change it. <b>View</b> can see it only. <b>None</b> hides it. Single buttons are <b>Yes</b> or <b>No</b>.
+        <HelpTip id="permissionsLevels" /><b>Edit</b> can see and change it. <b>View</b> can see it only. <b>None</b> hides it. Single buttons are <b>Yes</b> or <b>No</b>.
         The Owner always has everything. {grid.can_edit_admin ? "As Owner you can also change the Administrator column." : "Only the Owner can change the Administrator column."}
       </p>
       {error && <div className="banner err">{error}</div>}

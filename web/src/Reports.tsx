@@ -1,5 +1,6 @@
 // Reports: one place for the app's reports: Plug sales and Spray so far; more come later.
 //   Pick a time range (this year, last 12 months, custom …); everything on the page follows it.
+import { HelpTip, Term } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { fmtDate, today, type Lists } from "./api.ts";
@@ -235,7 +236,7 @@ export function Reports({ lists }: { lists: Lists }) {
       <div className="bar">
         <div style={{ flex: "1 1 260px" }}>
           <h1>Reports</h1>
-          <p className="sub" style={{ margin: "4px 0 0" }}>Pick a time range; everything below follows it. A plug season runs {SEASON_RUNS}.</p>
+          <p className="sub" style={{ margin: "4px 0 0" }}>Pick a time range; everything below follows it. A <Term id="plugSeason" /> runs {SEASON_RUNS}.<HelpTip id="reportsRange" /></p>
         </div>
         <button className="btn no-print" onClick={() => window.print()}>Print</button>
       </div>

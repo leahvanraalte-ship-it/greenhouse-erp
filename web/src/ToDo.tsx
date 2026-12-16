@@ -1,6 +1,7 @@
 // To-do lists: seeding, cuttings, splitting and transplanting.
 // People build the lists themselves; the app flags orders that haven't been started
 // and ship within a chosen number of weeks. Marking a job done creates the lot.
+import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
@@ -84,7 +85,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
 
       <section className={`card ${printing ? "print-area" : ""}`} style={{ marginTop: 16 }}>
         <div className="bar" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 200px" }}>{K.label} list</h2>
+          <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 200px" }}>{K.label} list<HelpTip id="todoLists" /></h2>
           <label>Show
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="planned">Planned (to do)</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="all">All</option>
@@ -190,7 +191,7 @@ function EditTask({ task, lists, lines, lots, onClose, onSaved }: { task: Partia
   }
 
   return (
-    <Modal title={task.id ? "Change this job" : "Add to a list"} onClose={onClose} item={task.id ? `task:${task.id}` : undefined}>
+    <Modal title={task.id ? "Change this job" : "Add to a list"} onClose={onClose} item={task.id ? `task:${task.id}` : undefined} help="todo">
       {error && <div className="banner err">{error}</div>}
       <div className="grid">
         <label className="field">List
@@ -309,7 +310,7 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
   }
 
   return (
-    <Modal title={`Done: ${task.plant}`} onClose={onClose} item={`task:${task.id}`}>
+    <Modal title={`Done: ${task.plant}`} onClose={onClose} item={`task:${task.id}`} help="todo">
       <p className="muted" style={{ marginTop: 0 }}>
         {transplant ? `This records the upsize on ${task.source_lot}.` : "This creates the lot and gives you its tag to print."} Change the numbers if what you actually did was different.
       </p>

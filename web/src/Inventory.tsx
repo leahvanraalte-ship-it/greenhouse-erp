@@ -24,7 +24,7 @@ export function InventoryScreen({ id, lists, onClose }: { id: number; lists: Lis
   const counted = lots.filter((l) => l.count).length;
   const leftovers = lots.filter((l) => l.trays > 0 && l.allotted.length === 0 && ["growing", "saleable"].includes(l.status));
   return (
-    <Modal title={inv ? `Inventory: ${inv.name}` : "Inventory"} onClose={onClose} wide>
+    <Modal title={inv ? `Inventory: ${inv.name}` : "Inventory"} onClose={onClose} wide help="inventory">
       {inv && <p className="sub" style={{ marginTop: 0 }}>{KIND_HELP[inv.kind]} Started {fmtDate(inv.started_on)} by {inv.started_by}.
         {inv.finished_at ? ` Marked finished by ${inv.finished_by}.` : ""}</p>}
       {error && <div className="banner err" onClick={() => setError("")}>{error}</div>}
@@ -75,7 +75,7 @@ function CountList({ inv, lots, reload, setError }: { inv: Inventory; lots: Inve
   let lastLoc: string | null | undefined;
   return (
     <>
-      <p>Type the trays left of each lot (0 if it's gone). <kbd>Enter</kbd> saves and moves down; <kbd>↑</kbd> goes back. Each count corrects the lot in the app.</p>
+      <p>Type the trays left of each lot (0 if it's gone). It saves as you go. Each count corrects the lot in the app.</p>
       <div className="bar">
         <label>Find<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Lot, plant or location" /></label>
         <label className="check"><input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} /> Only lots not counted yet</label>
@@ -183,7 +183,7 @@ export function NewInventory({ seasons, onClose, onStarted }: { seasons: { start
     try { onStarted(await api.newInventory(kind, Number(year))); } catch (e: any) { setError(e.message); }
   };
   return (
-    <Modal title="Take an inventory" onClose={onClose}>
+    <Modal title="Take an inventory" onClose={onClose} help="inventory">
       {error && <div className="banner err">{error}</div>}
       <label className="field">Which inventory
         <select value={kind} onChange={(e) => setKind(e.target.value)}>

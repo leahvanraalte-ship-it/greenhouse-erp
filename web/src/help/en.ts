@@ -1,0 +1,745 @@
+// All the app's help, in English. This is the ONLY place help words live, so it can be
+// checked, kept up to date and translated (copy this file to es.ts and translate the words).
+// See types.ts for the little marks (**bold**, [[term]], {{keys}}).
+//
+// When you add or change a screen: update its guide here in the same change.
+// `npm run check-help` fails if a tab has no guide or a [[term]] / tip is missing.
+import type { HelpText } from "./types.ts";
+
+export const en: HelpText = {
+  ui: {
+    help: "Help",
+    helpTitle: "Help for this page (F1 or ?)",
+    close: "Close",
+    search: "Search help",
+    searchPlaceholder: "Type a word, e.g. transplant, ship, password",
+    noMatches: "Nothing in the help matches that yet. Ask Leah, and it can be added.",
+    keys: "Keyboard keys",
+    keysNote: "You never have to use these: everything can be done with the mouse too. They're for speed once you know the page.",
+    seeAlso: "See also",
+    allGuides: "All guides",
+    moreInGuide: "More in the guide",
+    whatIsThis: "What is this?",
+    backTo: "Back",
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // Words. Shown when someone points at or taps an underlined word, and listed in "Words we use".
+  terms: {
+    lot: { word: "lot", means: "One batch of plants started together: the same variety, started on the same day, the same way (seed, cuttings or split). Every lot gets its own lot code and tag." },
+    lotCode: { word: "lot code", means: "The lot's number, like L-0123. It's printed on the tag with a QR code. Type it anywhere to find the lot." },
+    tray: { word: "tray", means: "One plug tray (flat). Half and quarter trays are fine: 1.5 or 0.25." },
+    plug: { word: "plug", means: "One cell of a plug tray, the unit customers order. A 72 tray holds 72 plugs." },
+    size: { word: "size", means: "The tray size, named by how many cells it has: 288, 128, 72, 50, 38, 32, 24, 18. FLEX means Millgrove takes any size." },
+    perCell: { word: "per cell", means: "How many seeds or cuttings go in each cell, e.g. 2/cell. It comes from the #/ column of the Plant List." },
+    prop: { word: "prop code", means: "How a plant is started: s = seed, c = cuttings, b = both (seed or cuttings, you choose), sp = split." },
+    allotted: { word: "allotted", means: "Trays of a lot set aside for an order. You allot them on the Allocate screen or with \"Grown for\" on a lot." },
+    covered: { word: "covered", means: "An order line with enough plugs allotted (or already shipped) to fill it." },
+    short: { word: "short", means: "An order line that doesn't have enough plugs allotted yet. The number tells you how many are missing." },
+    spare: { word: "spare", means: "Trays of a lot not allotted to any order yet. Spare trays can be given to an order that's short." },
+    grownFor: { word: "grown for", means: "Which orders or customers a lot's trays are allotted to." },
+    startBy: { word: "start by", means: "The last day you can start (seed, stick or split) and still have the plugs saleable by the ship date. It comes from your own lead time history." },
+    leadTime: { word: "lead time", means: "How many weeks from starting a lot to it being saleable. The app learns it from past lots, by plant, method, size and start month." },
+    grade: { word: "grade", means: "How much history a lead time is based on. A = lots of records for this exact plant, E = only a rough guess from similar plants. F = not enough to say." },
+    saleable: { word: "saleable", means: "Ready to ship: rooted and good enough to sell." },
+    transplant: { word: "transplant", means: "Moving plugs up into a bigger size, e.g. seeded in 128s, moved up into 38s for the order." },
+    take: { word: "expected take", means: "The share of seeds expected to come up (germination), e.g. 90%. The app allows for it when working out how many plugs a seed tray will give." },
+    workDate: { word: "work date", means: "The day you're entering work for. It's today unless you change it, for example to enter last week's paper tags." },
+    job: { word: "job", means: "What you're doing right now: Everything (normal), Seeding, Sticking cuttings or Transplanting. Picking a job opens the quickest screen for it." },
+    plugSeason: { word: "plug season", means: "December 1 to November 30. Reports, rankings and the Orders season picker use it." },
+    carryOver: { word: "carries over", means: "Unfinished orders, lots with trays and planned to-dos move into the next plug season by themselves, so delayed jobs aren't lost." },
+    closedSeason: { word: "closed season", means: "A plug season that has been counted and closed. Its finished records can be looked at but not changed. A closed season can be reopened." },
+    trayLog: { word: "tray log", means: "The dated list of what happened to a lot's trays: shipped, dumped, potted up, moved, counted. It keeps \"Trays left\" right." },
+    millgrove: { word: "Millgrove", means: "Our own retail side. Millgrove orders are internal: they show on Orders (you can hide them) and are flexible on tray size." },
+    flex: { word: "FLEX", means: "Millgrove's size: any tray size is fine, but the seeds or cuttings per plug still matter." },
+    seedsPer: { word: "#/", means: "The Plant List column that says how many seeds or cuttings go in each cell or plug for this plant, e.g. 2per." },
+    lotStatus: { word: "status", means: "Where a lot is at: growing, saleable, shipped, dumped, potted up or closed. \"On the floor\" means growing or saleable." },
+    check: { word: "check", means: "A yellow flag on something the app wasn't sure about (often from the old spreadsheets). Point at it to see why. Fix it with Update." },
+    dateType: { word: "date type", means: "How firm a ship date is: Fixed (that day), Window (around then, say the range in the note), After last frost, or Not set." },
+    marked: { word: "marked", means: "Lots ticked so you can change several at once (dump, pot up, move, status)." },
+    combine: { word: "combine", means: "Putting trays from several lots of the same variety into one transplant job. They become one lot." },
+    split: { word: "split off", means: "When only part of a lot is transplanted, the moved trays become a new lot and the rest stay in the old one." },
+    history: { word: "history", means: "Every change to a record: who, when, the old and new value, and why." },
+    inventory: { word: "inventory count", means: "Walking the floor and counting the trays left in each lot. The app corrects each lot to your count and shows the differences." },
+    rotation: { word: "rotation group", means: "The chemical group of a pesticide (the number on the label). Using the same group again and again lets pests build resistance, so the app warns you." },
+    pcp: { word: "PCP#", means: "The product's registration number from the label (Pest Control Products number)." },
+    reEntry: { word: "re-entry", means: "How many hours after a spray before people can go back into the area without protection. It's on the label." },
+    licensed: { word: "licensed", means: "Holds a pesticide applicator licence. Every spray needs a licensed person, either spraying or with the person who sprayed." },
+    acceptedName: { word: "accepted name", means: "The one correct name for a plant, written \"Genus species- Cultivar\" (e.g. Echinacea purpurea- White Swan)." },
+    otherNames: { word: "other names", means: "Former names, old spellings and synonyms. Any of them still finds the plant." },
+    merge: { word: "merge", means: "Joining two records that are really the same plant. Everything moves onto the one you keep, and the other name becomes one of its other names." },
+    role: { word: "role", means: "A person's kind of job in the app: Administrator, Owner, Grower, Sales or Staff. The role decides what they can see and change." },
+    permission: { word: "permission", means: "Whether a role can change something (Edit), only look at it (View), or not see it at all (None)." },
+    overAllotted: { word: "over-allotted", means: "More trays given to orders than the lot has (or is expected to give). Lower one of the numbers on Allocate, or fix the lot's trays." },
+    extras: { word: "extras", means: "Trays grown on purpose beyond what's ordered, for safety or for later sale." },
+    stockPlants: { word: "stock plants", means: "Plugs kept to grow on as mother plants (for cuttings or divisions). They leave plug inventory." },
+    location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // Small "?" pop-ups. Keep each one short: two or three sentences.
+  tips: {
+    ordersSeason: { text: "Which [[plugSeason]] to show (Dec 1 to Nov 30). Unfinished orders from earlier seasons [[carryOver|carry over]] and show a \"from 2025-26\" tag.", guide: "orders" },
+    ordersGroupBy: { text: "**Customer and ship date** shows each shipment with its lines, the way a packing list reads. **Variety** shows every order for one plant together, handy for planning a crop.", guide: "orders" },
+    ordersCoverage: { text: "Whether lots on the floor are [[allotted]] to fill each line: **Covered**, **Short** or **Not started**.", guide: "orders" },
+    ordersStartBy: { text: "Only lines not yet covered. Shows the ones whose [[startBy|start by]] date is overdue, this week, or coming up.", guide: "leadtimes" },
+    ordersDates: { text: "Only orders shipping between these two dates. Leave one blank for \"from\" or \"until\". **All dates** clears both.", guide: "orders" },
+    ordersQtyTrays: { text: "Type plugs (360) or trays: **5t** means 5 trays of the line's size.", guide: "newOrder" },
+    ordersDateType: { text: "Type **f** Fixed, **w** Window, **a** After last frost or **n** Not set. For a window, say the range in the note.", guide: "newOrder" },
+    shipEverything: { text: "Ticked: every line is filled in with what's left to ship. Just change the few that went out short (0 for a line that didn't go). Unticked: type only the lines that went.", guide: "ship" },
+    allocateHow: { text: "Each column is a lot, each row an order (earliest first). Type how many trays of that lot go to that order. The lot's \"left\" number at the top updates as you type.", guide: "allocate" },
+    allocateFillEarliest: { text: "Gives this lot's spare trays to the earliest orders that are short, in ship date order. Point at the button first to see what it would do.", guide: "allocate" },
+    allocateAside: { text: "Adds a row so you can hold trays for a customer, for Stock, or for orders in general, without picking one order line.", guide: "allocate" },
+    lotsSearch: { text: "Type any words: plant, lot code, supplier, size, customer, place or notes, e.g. **echinacea 38 darwin**. Every word has to match.", guide: "lots" },
+    lotsStatus: { text: "**On the floor** shows lots still growing or saleable. Pick **All** to see shipped, dumped and potted-up lots too.", guide: "lots" },
+    lotsMarked: { text: "Tick lots to change several at once: dump them, pot them up, move them or change their status.", guide: "lots" },
+    workbar: { text: "The [[workDate|work date]] is the day new entries are dated (change it to enter old paper tags). The [[job]] opens the quickest screen for what you're doing. Both go back to today and Everything each morning.", guide: "workbar" },
+    todoWindow: { text: "How far ahead to look, in weeks. Plants with orders shipping in that time that still need plugs are listed.", guide: "todo" },
+    todoLists: { text: "Your own work lists. Add what you plan to start, mark it done when it's done, and it can become a lot.", guide: "todo" },
+    gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to change it.", guide: "grid" },
+    leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
+    namesHow: { text: "Each plant has one [[acceptedName|accepted name]] and any number of [[otherNames|other names]]. Renaming or merging keeps all the history.", guide: "names" },
+    fixNamesHow: { text: "Each row has a suggested name. Change it if needed, press Enter to save and go to the next one.", guide: "fixNames" },
+    sprayRotation: { text: "The app looks at the last two sprays for the same kind of problem. If the same [[rotation|group]] was used, it warns you so pests don't build resistance. It's a warning only: you can still save.", guide: "spray" },
+    sprayReEntry: { text: "Hours before people can go back in without protection (from the label). With a start time, the app shows when the area is safe again.", guide: "spray" },
+    sprayLicensed: { text: "If nobody who sprayed is [[licensed]], pick the licensed person who was with them.", guide: "spray" },
+    sprayRemove: { text: "Spray records are never really deleted. It stays in the log shaded red with your reason, and no longer counts in reports or warnings.", guide: "spray" },
+    reportsRange: { text: "Pick a time range and everything on the page follows it. Plug season ranges run Dec 1 to Nov 30.", guide: "reports" },
+    plugSalesCount: { text: "**Ordered** counts plugs by ship date on the order. **Shipped** counts what actually went out. **Auto** uses shipped for the past and ordered for the future.", guide: "reports" },
+    seasonsHow: { text: "Close a season after it's over: check open orders, count the floor, check to-dos, then close. Nothing is deleted and it can be reopened.", guide: "closeSeason" },
+    permissionsLevels: { text: "**Edit** can see and change it. **View** can only look. **None** hides it. Single actions are **Yes** or **No**. The Owner always has everything.", guide: "users" },
+    newLotRow: { text: "Fill one row per lot, like a spreadsheet. Pick boxes let you type a few letters. Enter moves to the next box.", guide: "newLot" },
+    transplantPart: { text: "Using only some of the trays? The trays you move up become a new lot (split off) and the rest stay where they are.", guide: "transplant" },
+    logTraysKinds: { text: "Type the first letter: **s** shipped, **d** dumped, **p** potted up, **k** [[stockPlants|stock plants]], **m** moved, **c** counted.", guide: "logTrays" },
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // Guides: the longer "how to" for each page, opened with the Help button or F1.
+  guides: {
+    start: {
+      title: "Getting around the app",
+      intro: "The basics that work the same on every page.",
+      sections: [
+        { heading: "Signing in and switching people", body: [
+          "Everyone has their own username and password. Your name and [[role]] are at the top right.",
+          "Sharing a computer? Click your name, then **Switch user**. The app asks whether to sign you out. If you stay signed in, you can switch back later without your password.",
+          "**Change my password** is in the same menu. If someone gave you a temporary password, the app asks you to pick your own the first time.",
+        ] },
+        { heading: "Tabs", body: [
+          "The tabs across the top are the pages. You only see the ones your role is allowed to use. If something's missing, ask Leah.",
+          "**+ New lot** opens the Lots page with a new row ready to fill in.",
+        ] },
+        { heading: "Pick boxes (type to pick)", body: [
+          "Boxes for plants, customers, suppliers and places are pick boxes: type a few letters and the list narrows. Use the arrow keys or the mouse to choose, then Enter or Tab.",
+          "Several words work: **ech whi** finds Echinacea purpurea- White Swan. Old spellings and former names find the plant too.",
+          "Not in the list? Some boxes offer **+ Add …** at the bottom so you can add a new one on the spot. Likely misspellings are flagged.",
+        ] },
+        { heading: "Typing dates", body: [
+          "Date boxes understand short ways of writing a date: **t** today, **y** yesterday, **-2** two days ago, **12/14**, **dec 14** or **14 dec**. A little note under the box shows the date it understood.",
+          "Ship dates look ahead (dec 14 means the next Dec 14). Work dates look back (the most recent one).",
+        ] },
+        { heading: "Help", body: [
+          "A small **?** next to a box explains it. An [[lot|underlined word]] explains itself when you point at it or tap it.",
+          "The **Help** button at the top (or F1) opens the guide for the page you're on. Use the search box at the top of the guide to look up anything.",
+        ] },
+        { heading: "Working together", body: [
+          "The app refreshes by itself, so you see others' changes within a few seconds.",
+          "If someone else has the same record open, you'll see their name at the top of it. If they save first, the app tells you and shows their change before you save yours.",
+          "Every change is kept in the [[history]] with who did it and why.",
+        ] },
+      ],
+      keys: [
+        { keys: "F1 or ?", does: "Open the guide for this page" },
+        { keys: "W", does: "Jump to the work date box" },
+        { keys: "Tab or Enter", does: "Next box" },
+        { keys: "Shift+Tab", does: "Back one box" },
+        { keys: "Alt+↓ or F4", does: "Show the whole list in a pick box" },
+        { keys: "Esc", does: "Put back what was in a box, or close a pop-up" },
+        { keys: "Ctrl+Enter", does: "Save, in most forms" },
+      ],
+      related: ["workbar", "words"],
+    },
+
+    workbar: {
+      title: "The work bar (date and job)",
+      intro: "The thin bar under the tabs. It sets the day you're entering work for, and the job you're doing.",
+      sections: [
+        { heading: "Work date", body: [
+          "New lots, transplants and tray log entries are dated with the [[workDate|work date]]. It's today unless you change it.",
+          "Entering old paper tags? Set the date to that day (type **dec 9** or **-3**) and everything you enter is dated that day. The bar turns a different colour so you don't forget, and **Back to today** puts it right.",
+          "Each person has their own work date, and it goes back to today every morning.",
+        ] },
+        { heading: "Job", body: [
+          "**Seeding** and **Sticking cuttings** open the new lot row on Lots, ready to type.",
+          "**Transplanting** opens the Transplanting screen: find the lot from its tag, then record the move up.",
+          "**Everything** is the normal app. Clicking any tab also goes back to Everything.",
+        ] },
+      ],
+      keys: [
+        { keys: "W", does: "Jump to the work date" },
+        { keys: "↑ / ↓", does: "In the date box: a day earlier or later" },
+        { keys: "Enter", does: "From the date, on to the job" },
+        { keys: "n, s, c, t", does: "In the job box: Everything, Seeding, Cuttings, Transplanting" },
+      ],
+      related: ["lots", "transplanting"],
+    },
+
+    orders: {
+      title: "Orders",
+      intro: "Every customer order, its lines, and whether lots are growing to fill each line. You can add orders, change them and ship them here.",
+      sections: [
+        { heading: "Reading the list", body: [
+          "Each shaded row is one shipment: the customer, the ship date and its [[dateType|date type]]. The lines under it are the plants on that shipment.",
+          "**Shipped** shows plugs already gone out. **Allotted from lots** shows whether the line is [[covered]], [[short]] or not started.",
+          "**Start by** shows the last day to start the crop so it's ready by the ship date. Red means it's overdue. Click it to see the lead time behind it.",
+          "A line with a 🔒 has plugs shipped: its quantity can't drop below what's gone out.",
+        ] },
+        { heading: "Finding orders", body: [
+          "**Plug season** picks the season (Dec 1 to Nov 30). Unfinished orders from last season still show, tagged \"from 2025-26\".",
+          "**Group by** switches between shipments (Customer and ship date) and plants (Variety A-Z).",
+          "**Ships from … to** shows only orders between two dates. **All dates** clears it.",
+          "**Search** looks in plant, customer and notes. **Coverage** and **Start by** narrow it to what needs work.",
+          "Tick **Show Millgrove** or **Show cancelled** to include those. The app remembers your choices for next time.",
+        ] },
+        { heading: "Adding an order", body: [
+          "Click **+ New order**. See [[guide:newOrder|New order]] for how the form works.",
+          "To add more plants to a shipment that's already there, click **+ Add lines** on its shaded row.",
+        ] },
+        { heading: "Changing an order", body: [
+          "**Edit** on a line changes the plugs, status or notes. A change in plugs needs a short reason (e.g. \"customer added 2 trays\").",
+          "**Cancel this line** (in Edit) takes it off the order and frees any lots allotted to it. **Put this line back** undoes it.",
+          "**Edit date** on the shaded row moves the whole shipment.",
+          "**History** shows every change to the line.",
+        ] },
+        { heading: "Shipping", body: [
+          "When a truck goes, click **Ship this order** on the shipment row. See [[guide:ship|Shipping an order]].",
+        ] },
+      ],
+      keys: [
+        { keys: "N", does: "New order" },
+      ],
+      related: ["newOrder", "ship", "allocate", "leadtimes"],
+    },
+
+    newOrder: {
+      title: "New order",
+      intro: "Type a whole order from the keyboard: customer, ship date, then one line per plant, like a spreadsheet.",
+      sections: [
+        { heading: "Top of the order", body: [
+          "**Customer**: type a few letters and pick. A new customer can be added on the spot (if your role allows it).",
+          "**Ship date**: type it any short way (dec 14, 12/14). If the customer already has orders, their dates show underneath: click one to add these lines to that shipment.",
+          "**Date type**: **f** Fixed, **w** Window, **a** After last frost, **n** Not set. Use the note for things like \"any time in April\".",
+        ] },
+        { heading: "Lines", body: [
+          "One line per plant: **Plant**, **Size**, **Plugs**, [[prop|Prop]] and **Notes**.",
+          "Plugs can be typed as trays: **5t** = 5 trays of that size.",
+          "Enter on the last box of a line starts the next line.",
+          "A plant name that looks like another one, or doesn't follow \"Genus species- Cultivar\", gets a warning so mistakes are caught before they're saved.",
+        ] },
+        { heading: "Saving", body: [
+          "Lines go onto the customer's existing order for that date if there is one; otherwise a new shipment is made.",
+          "Ctrl+Shift+Enter saves and starts a fresh order right away, handy when typing a pile of orders.",
+        ] },
+      ],
+      keys: [
+        { keys: "Tab or Enter", does: "Next box" },
+        { keys: "Enter (last box of a line)", does: "Start a new line" },
+        { keys: "Ctrl+Enter", does: "Save the order" },
+        { keys: "Ctrl+Shift+Enter", does: "Save and start another order" },
+        { keys: "Esc", does: "Close without saving" },
+      ],
+      related: ["orders", "names"],
+    },
+
+    ship: {
+      title: "Shipping an order",
+      intro: "Record what went out on the truck. The plugs come off the lots grown for the order, so the floor count stays right.",
+      sections: [
+        { heading: "Shipping everything", body: [
+          "**Ship everything that's left** is ticked to start with: every line is filled in. If a few went out short, change just those (0 for a line that didn't go). Then click **Ship**.",
+        ] },
+        { heading: "Shipping part of an order", body: [
+          "Untick **Ship everything that's left** and type the plugs for only the lines that went. Blank lines stay on the order for next time.",
+          "**Already shipped** shows what went on earlier trucks. Click **Ship more** on Orders for the next load.",
+        ] },
+        { heading: "Where the plugs come from", body: [
+          "**Comes off these lots** shows which lots each line is taken from: first the lots [[allotted]] to it, then [[spare]] trays of the same or a bigger size.",
+          "Plugs can never ship without a lot. If there aren't enough on the floor, the line turns red and can't ship until the lots are checked (on Lots) or you ship fewer.",
+        ] },
+        { heading: "After shipping", body: [
+          "Shipped plugs are locked on the order. Changing them later needs a permission. The ship date defaults to the [[workDate|work date]].",
+        ] },
+      ],
+      keys: [
+        { keys: "↑ / ↓ or Enter", does: "Move between lines" },
+        { keys: "Alt+E", does: "Tick or untick Ship everything that's left" },
+        { keys: "Ctrl+Enter", does: "Ship" },
+        { keys: "Esc", does: "Close without shipping" },
+      ],
+      related: ["orders", "lots"],
+    },
+
+    grid: {
+      title: "Plug Program",
+      intro: "The big picture, like the old Plug Program sheet: every variety and size down the side, every shipment across the top.",
+      sections: [
+        { heading: "Reading it", body: [
+          "Each number is plugs ordered for that shipment. Click a number to change it.",
+          "**Trays on floor** counts growing or saleable lots for those orders, plus unlinked lots of the same plant and size. **Trays to start** is what's still needed.",
+          "The line at the top adds it all up: plugs, trays needed, on the floor, and still to start.",
+        ] },
+        { heading: "Narrowing it", body: [
+          "**Search** for a plant, and pick **From** and **To** months to look at part of the season.",
+        ] },
+      ],
+      related: ["orders", "todo"],
+    },
+
+    todo: {
+      title: "To do",
+      intro: "Your work lists for seeding, cuttings, splitting and transplanting, and what still needs starting.",
+      sections: [
+        { heading: "What needs starting", body: [
+          "Lists plants with orders shipping within your window (e.g. 16 weeks) that still need plugs, after [[spare]] trays on the floor and jobs already on a list are taken off.",
+          "It's sorted by [[startBy|start by]], so the most urgent are at the top. Grade A to E shows how sure that date is.",
+          "Tick **Also later orders that must start within this time** to include crops with a long lead time.",
+          "Click a plant to see its orders and ways to start it (e.g. 1×128 at 2 per cell), then add it to the list. You can type your own way, and it's remembered for that plant.",
+        ] },
+        { heading: "Your lists", body: [
+          "Pick **Seeding**, **Cuttings**, **Splitting** or **Transplanting** at the top. **+ Add to list** adds a job by hand.",
+          "Each job shows the week it's planned for and what it's for. Mark it done when the work is done: seeding and cuttings become lots.",
+          "**Print list** gives a paper copy for the greenhouse.",
+        ] },
+        { heading: "Transplanting list", body: [
+          "Shows lots that need moving up into a bigger size for the orders they're [[grownFor|grown for]].",
+        ] },
+      ],
+      related: ["lots", "leadtimes", "allocate"],
+    },
+
+    allocate: {
+      title: "Allocate",
+      intro: "Decide which lot's trays go to which order, one plant at a time.",
+      sections: [
+        { heading: "Picking a plant", body: [
+          "The list on the left shows plants. **Needs attention** shows the ones that are [[short]], [[overAllotted|over-allotted]] or flagged to [[check]]. Pick **All plants** to see the rest.",
+          "Tags on each plant say what's up: short, trays spare, to check.",
+        ] },
+        { heading: "The table", body: [
+          "Each row is an order, earliest ship date first. Each column is a lot on the floor, with its trays, lot code and status at the top.",
+          "Type how many trays of that lot go to that order (quarters are fine: 1.5, 0.25). It saves when you move to another box.",
+          "The **left** number at the top of a lot updates as you type. Red means more is given out than the lot has.",
+          "**Short or extra** on each row shows how far off the order is, in trays.",
+          "A small tag like **128 → 38** means the lot needs transplanting into the order's size. It's added to To do > Transplanting.",
+          "Seed lots allow for [[take|expected germination]], so one tray may cover a little less than a full tray of plugs.",
+        ] },
+        { heading: "Quick ways", body: [
+          "**Fill earliest** gives a lot's spare trays to the earliest short orders. Point at it first to see what it would do.",
+          "**Set trays aside** adds a row to hold trays for a customer, Stock or Orders in general.",
+          "Tick **Hide orders already covered** to see only what still needs trays.",
+        ] },
+      ],
+      keys: [
+        { keys: "↑ ↓ ← →", does: "Move between boxes" },
+        { keys: "Enter", does: "Down to the next order" },
+        { keys: "Esc", does: "Undo the box you're typing in" },
+      ],
+      related: ["lots", "orders"],
+    },
+
+    lots: {
+      title: "Lots",
+      intro: "Every lot, entered once: what was started, when, how many trays, where it is and who it's for. It replaces the Master Records sheet.",
+      sections: [
+        { heading: "Adding a lot", body: [
+          "The row at the top is for a new lot. See [[guide:newLot|Adding a lot]].",
+          "After saving, print its tag with **Print tag**. Scanning the tag's QR code with a phone opens the lot.",
+        ] },
+        { heading: "Finding lots", body: [
+          "**Search** takes any words: plant, lot code, supplier, size, customer, place or notes (e.g. **echinacea 38 darwin**).",
+          "**Status** shows lots **On the floor** to start with. **Where** shows one house or bench. **Needs checking only** shows lots with a [[check]] flag.",
+          "Click a column heading to sort by it. Point at **Started in** to see how many seeds or cuttings went in.",
+        ] },
+        { heading: "Opening a lot", body: [
+          "Double-click a lot (or press Enter) to open its panel on the right: what it is now, where it is, who it's [[grownFor|grown for]], and a timeline of everything that happened to it.",
+          "The buttons at the top of the panel do the work: **Transplant**, **Log trays**, **Grown for**, **Update**, **Allocate**, **History**, **Print tag**.",
+          "A typo in the timeline? The **×** next to the latest transplant or tray log line removes it.",
+        ] },
+        { heading: "Transplanting", body: [
+          "**Transplant** records moving up into a bigger size. See [[guide:transplant|Transplanting a lot]].",
+        ] },
+        { heading: "Trays shipped, dumped, potted up or moved", body: [
+          "**Log trays** keeps the [[trayLog|tray log]]. See [[guide:logTrays|Logging trays]].",
+          "**Update** changes notes, status or the saleable date. Trays and location are changed with Log trays so they keep a dated history.",
+        ] },
+        { heading: "Who it's grown for", body: [
+          "**Grown for** moves a lot's trays between orders or customers. **Allocate** opens the Allocate screen for this plant, to see every lot and order side by side.",
+        ] },
+        { heading: "Changing many lots at once", body: [
+          "Tick the box at the start of each lot (or press Space). A yellow bar shows how many are [[marked]].",
+          "Then **Dump**, **Pot up**, **Move** or **Status** changes them all in one go. **Unmark** clears the ticks.",
+        ] },
+      ],
+      keys: [
+        { keys: "Ctrl+F or /", does: "Search" },
+        { keys: "Esc (in search)", does: "Clear the search" },
+        { keys: "N", does: "New lot row" },
+        { keys: "↑ / ↓", does: "Move up and down the list" },
+        { keys: "Page Up / Page Down", does: "Jump 15 lots" },
+        { keys: "Enter", does: "Open the lot's panel" },
+        { keys: "Esc", does: "Close the panel" },
+        { keys: "T", does: "Transplant" },
+        { keys: "L", does: "Log trays" },
+        { keys: "G", does: "Grown for" },
+        { keys: "A", does: "Open in Allocate" },
+        { keys: "U", does: "Update" },
+        { keys: "H", does: "History" },
+        { keys: "P", does: "Print tag" },
+        { keys: "Space", does: "Mark or unmark a lot" },
+        { keys: "Shift+↑ / Shift+↓", does: "Mark while moving" },
+        { keys: "Ctrl+A", does: "Mark every lot shown" },
+        { keys: "D / O / M / S", does: "With lots marked: Dump, Pot up, Move, Status" },
+        { keys: "Esc", does: "With lots marked: unmark them all" },
+      ],
+      related: ["newLot", "transplant", "logTrays", "allocate", "workbar"],
+    },
+
+    newLot: {
+      title: "Adding a lot",
+      intro: "The row at the top of Lots. Fill one row per lot, like the old Master Records sheet.",
+      sections: [
+        { heading: "The boxes", body: [
+          "**Plant**, **Started** (the date), **Method** (seed, cuttings, split), **Supplier** (and the month cuttings **Arrived**), **Size**, **Trays**, [[perCell|#/cell]], **Where**, **Grown for** and **Notes**.",
+          "Leave **#/cell** blank to use the Plant List's number for that size (it shows under the row).",
+          "The start date is filled with the [[workDate|work date]]. Change it for an old tag.",
+          "**Grown for** lists this plant's orders that still need plugs, earliest first. You can leave it as extras.",
+          "**Where** is never filled in for you, so the [[location]] is always what you typed.",
+        ] },
+        { heading: "Saving", body: [
+          "Ctrl+Enter saves. If it looks like a lot that's already there (same plant, day and size), the app asks first. Press Ctrl+Enter again to save it anyway.",
+          "Ctrl+D copies a box from the last lot you entered: handy when typing a run of the same supplier or place.",
+        ] },
+      ],
+      keys: [
+        { keys: "Enter or Tab", does: "Next box" },
+        { keys: "Ctrl+Enter", does: "Save the lot" },
+        { keys: "Ctrl+D", does: "Copy this box from the last lot" },
+        { keys: "Alt+↓", does: "Show the whole list" },
+        { keys: "Esc", does: "Clear" },
+      ],
+      related: ["lots", "workbar"],
+    },
+
+    transplant: {
+      title: "Transplanting a lot",
+      intro: "Record moving plugs up into a bigger size, for example from 128s into 38s.",
+      sections: [
+        { heading: "Filling it in", body: [
+          "**Trays of … used**: how many trays of the old size you used. It shows how many are available, and can't be more.",
+          "**New size** starts as the size of the order the lot is grown for. Change it if needed. **Date** is the [[workDate|work date]].",
+          "**Trays of … made**, [[seedsPer|#/plug]] (left blank, it uses the Plant List), and **Moved to** (or Same place).",
+        ] },
+        { heading: "Only part of the lot", body: [
+          "If you used only some trays, you choose: the rest stay as a lot in the old size (the moved trays are [[split|split off]] into a new lot), or the rest are counted as used up.",
+        ] },
+        { heading: "Several lots into one job", body: [
+          "Seed trays from more than one lot of the same variety can go into one transplant job. Click **+ Add another lot to this job**. They [[combine]] into one lot.",
+        ] },
+        { heading: "Mistakes", body: [
+          "The **×** next to the latest transplant in the lot's timeline removes it.",
+        ] },
+      ],
+      keys: [
+        { keys: "Enter", does: "Next box" },
+        { keys: "Alt+N", does: "Add another lot to this job" },
+        { keys: "Ctrl+Enter", does: "Save" },
+        { keys: "Esc", does: "Close without saving" },
+      ],
+      related: ["lots", "transplanting"],
+    },
+
+    logTrays: {
+      title: "Logging trays",
+      intro: "Keep a lot's trays right: each entry is dated and kept in the lot's timeline.",
+      sections: [
+        { heading: "Kinds of entry", body: [
+          "**Shipped**: trays that went to a customer (most shipping is done from Orders with Ship this order).",
+          "**Dumped**: thrown out. **Potted up**: moved into pots, so no longer plugs. **Stock plants**: kept as [[stockPlants|stock plants]], so no longer plug inventory.",
+          "**Moved**: to another house or bench. **Counted**: you counted the trays, and the lot is set to your count.",
+          "When a lot reaches 0 trays it's marked shipped, dumped or potted up by itself.",
+        ] },
+      ],
+      keys: [
+        { keys: "s, d, p, k, m, c", does: "Shipped, Dumped, Potted up, Stock plants, Moved, Counted" },
+        { keys: "Enter", does: "Next box" },
+        { keys: "Ctrl+Enter", does: "Save" },
+      ],
+      related: ["lots"],
+    },
+
+    transplanting: {
+      title: "Transplanting screen",
+      intro: "For a transplanting job at the bench: find each lot from its tag, record the move up, and adjust which orders it goes to.",
+      sections: [
+        { heading: "Finding the lot", body: [
+          "Type the lot code from the tag (e.g. L-0123), or the variety and sow date (e.g. **echi white dec 9**), then Enter.",
+        ] },
+        { heading: "Recording it", body: [
+          "The transplant box is on the left. On the right are all the open orders for this variety, Millgrove included, so you can see where the plugs are going.",
+          "Change a number under **From this lot** and press Enter to move this lot's plugs to another order.",
+          "**Done this session** lists what you've recorded so far.",
+        ] },
+        { heading: "Leaving", body: [
+          "Click any tab, or set the job back to **Everything** in the work bar.",
+        ] },
+      ],
+      related: ["transplant", "workbar", "todo"],
+    },
+
+    leadtimes: {
+      title: "Lead times",
+      intro: "How long a plant takes from start to saleable, worked out from your own history (the old Lead Time Database), and the last day to start for a ship date.",
+      sections: [
+        { heading: "Looking one up", body: [
+          "Pick the **Plant**, the **Propagation** (seed, cuttings or split) and the **Final plug size**. Add **Needed saleable by** to get the [[startBy|start by]] date.",
+          "The [[grade]] (A to E) shows how much history it's based on. A is lots of records for this exact plant. D and E lean on similar plants (same genus) and are rougher.",
+        ] },
+        { heading: "By start month", body: [
+          "The same plant takes longer started in winter than in summer. Each month shows the weeks if started then. Click a month to see the records behind it.",
+          "Records left out (too far from the rest) are listed so you can see why.",
+        ] },
+        { heading: "It gets better each year", body: [
+          "Every lot that reaches its saleable date adds a record, so the numbers improve each season.",
+          "Anywhere a start-by date shows (Orders, To do), clicking it opens this page with the plant filled in.",
+        ] },
+      ],
+      related: ["todo", "orders"],
+    },
+
+    names: {
+      title: "Plant names",
+      intro: "The catalogue of plant names. Each plant has one correct name, and its old names and spellings still find it.",
+      sections: [
+        { heading: "The rule", body: [
+          "Names are written \"Genus species- Cultivar\": genus with a capital, species in small letters, a dash and a space before the cultivar, no brackets. E.g. **Echinacea purpurea- White Swan**.",
+        ] },
+        { heading: "Renaming", body: [
+          "Pick a plant on the left and change its [[acceptedName|accepted name]]. The old name is kept as a former name, so searches and imports still find it.",
+          "Orders, lots and lead time records stay with the plant. Nothing is lost.",
+        ] },
+        { heading: "Other names", body: [
+          "Add former names, old spellings and synonyms under **Other names**. Any of them finds the plant when typing an order or importing.",
+        ] },
+        { heading: "Same plant twice?", body: [
+          "If two records are really one plant, [[merge]] them: everything moves to the one you pick, and the other name becomes one of its other names.",
+        ] },
+        { heading: "Names to fix", body: [
+          "If the tab says \"(… to fix)\", some names don't follow the rule yet. See [[guide:fixNames|Plant names to fix]].",
+        ] },
+      ],
+      related: ["fixNames", "newOrder"],
+    },
+
+    fixNames: {
+      title: "Plant names to fix",
+      intro: "Names that don't follow \"Genus species- Cultivar\" yet, each with a suggested fix.",
+      sections: [
+        { heading: "Fixing them", body: [
+          "Each row shows the name now and a suggested name. Change the suggestion if it's wrong, then press Enter: it's saved and you move to the next one.",
+          "The old name is kept as an alias, so old spellings still find the plant.",
+        ] },
+      ],
+      keys: [{ keys: "Enter", does: "Save this name and go to the next" }],
+      related: ["names"],
+    },
+
+    spray: {
+      title: "Spray records",
+      intro: "The pesticide log: every spray, newest first, like the old sheet. It's one ongoing log and isn't split by season.",
+      sections: [
+        { heading: "Adding a spray", body: [
+          "Click **+ New spray**. Fill in the date and start time, who sprayed, the products in the tank (one line each, with rate and amount used), water volume, what it was for, re-entry hours and where.",
+          "Several products in one tank? Add a line for each: a tank mix is one record.",
+          "Picking a product fills in its [[pcp|PCP#]], group and label rate.",
+          "If nobody who sprayed is [[licensed]], the app asks for the licensed person who was with them.",
+        ] },
+        { heading: "Warnings", body: [
+          "If the same [[rotation|rotation group]] was used in the last two sprays for the same kind of problem, a yellow warning shows. You can still save; it's a reminder.",
+          "With a start time and [[reEntry|re-entry]] hours, the app shows when people can go back in.",
+        ] },
+        { heading: "Correcting and removing", body: [
+          "Open a spray (double-click, or Enter) to correct it. Every correction is kept in its history.",
+          "**Remove** never deletes: the record stays shaded red with your reason, and stops counting in reports and warnings.",
+          "Rows with a yellow **check** tag came from the old sheet with something unclear. Point at the tag to see what.",
+        ] },
+        { heading: "Products", body: [
+          "**Products** lists every product with its PCP#, group and rate. See [[guide:sprayProducts|Spray products]].",
+        ] },
+        { heading: "Finding and printing", body: [
+          "**Search** looks in product, PCP#, group, pest, place, person and notes. **Print** gives a paper copy of what's shown.",
+        ] },
+      ],
+      keys: [
+        { keys: "N", does: "New spray" },
+        { keys: "P", does: "Products" },
+        { keys: "Ctrl+F or /", does: "Search" },
+        { keys: "↑ / ↓", does: "Move up and down" },
+        { keys: "Enter", does: "Open the spray to correct it" },
+        { keys: "H", does: "History of the spray" },
+        { keys: "Enter (in the form)", does: "Next box" },
+        { keys: "Ctrl+Enter", does: "Save the spray" },
+        { keys: "Esc", does: "Close the form" },
+      ],
+      related: ["sprayProducts", "reports"],
+    },
+
+    sprayProducts: {
+      title: "Spray products",
+      intro: "The list of pesticides and what's on their labels.",
+      sections: [
+        { heading: "What's kept", body: [
+          "Name, [[pcp|PCP#]], [[rotation|group]], what it's for (insects and mites, diseases, weeds, growth regulator), label rate and re-entry hours.",
+          "\"For\" keeps insecticide and fungicide groups apart: group 4 for insects isn't group 4 for diseases.",
+        ] },
+        { heading: "Correcting a product", body: [
+          "A corrected PCP#, group or rate is used from now on. Past spray records keep what was written at the time.",
+        ] },
+      ],
+      keys: [
+        { keys: "↑ / ↓", does: "Move up and down" },
+        { keys: "Enter", does: "Edit the product" },
+        { keys: "N", does: "New product" },
+        { keys: "Ctrl+Enter", does: "Save" },
+      ],
+      related: ["spray"],
+    },
+
+    reports: {
+      title: "Reports",
+      intro: "Charts and totals. Pick a time range at the top and everything on the page follows it.",
+      sections: [
+        { heading: "Time range", body: [
+          "Pick **This plug season**, **Last plug season**, a year, the last 12 months, or **From … to …** for your own dates. Or pick any season from **Plug season**.",
+          "A [[closedSeason|closed season]] is marked closed: its numbers won't change.",
+        ] },
+        { heading: "Spray report", body: [
+          "Sprays over time, how often each product and group was used, sprays per person, what they were for, and how much product was used.",
+          "Amounts not written as grams or mL (e.g. \"1 pack\") can't be added up and are counted separately.",
+        ] },
+        { heading: "Plug sales", body: [
+          "Plugs to customers and to Millgrove over time, top customers, sizes, varieties and genera, and seed vs cuttings vs split.",
+          "**Count** chooses ordered or shipped plugs. **Auto** uses shipped for the past and ordered for the future.",
+          "**Plugs on hand by size** shows what's on the floor now.",
+        ] },
+        { heading: "Printing", body: [
+          "**Print** prints the page as shown, without the buttons.",
+        ] },
+      ],
+      related: ["spray", "seasons"],
+    },
+
+    seasons: {
+      title: "Plug seasons",
+      intro: "Each plug season runs December 1 to November 30. This page lists the seasons, their totals, and lets you close one once it's over.",
+      sections: [
+        { heading: "What happens on December 1", body: [
+          "The app moves to the new season by itself. Unfinished orders, lots with trays and planned to-dos [[carryOver|carry over]] and stay editable, because some customers delay jobs.",
+          "Late Millgrove plantings (e.g. in September) belong to the old season. A lot's season comes from the earliest order it's grown for.",
+          "Spray and test records are one ongoing log and aren't split by season.",
+        ] },
+        { heading: "Closing a season", body: [
+          "Closing is done by hand, after the growers count the floor. **+ Take an inventory** starts a count (see [[guide:inventory|Inventories]]), and **Close season…** starts a step-by-step walk-through. See [[guide:closeSeason|Closing a season]].",
+          "**Totals** shows a closed season's saved totals. **Download Excel** gives a copy of a season's records.",
+        ] },
+        { heading: "Closed seasons", body: [
+          "A [[closedSeason|closed season]]'s finished records can be looked at but not changed. Its totals are saved and an Excel copy goes to the backups folder.",
+          "**Reopen…** undoes a close if something needs fixing. It asks why, and logs your name.",
+          "Staff only see the current season.",
+        ] },
+      ],
+      related: ["closeSeason", "reports", "orders"],
+    },
+
+    closeSeason: {
+      title: "Closing a season",
+      intro: "A guided walk-through in five steps. You can stop at any step and come back later: nothing is closed until the last step.",
+      sections: [
+        { heading: "1. Start", body: [ "Shows what's about to happen. Read it, then go to step 2." ] },
+        { heading: "2. Orders", body: [
+          "Order lines not fully shipped. Ship or cancel any that are really done. The rest [[carryOver|carry over]].",
+        ] },
+        { heading: "3. Inventory count", body: [
+          "Shows the season's inventories. **Start the winter inventory** if there isn't one yet, or **Open** one to keep counting. See [[guide:inventory|Inventories]].",
+          "The app corrects each lot to your count and lists the differences.",
+          "A big difference often means a missed tray log entry (shipped, dumped, potted up). Have a look before closing.",
+        ] },
+        { heading: "4. To-dos", body: [ "Seeding, cuttings and transplanting still planned. Mark done or cancel what's finished; the rest carry over." ] },
+        { heading: "5. Close", body: [
+          "Finished records become read-only, totals are saved, and an Excel copy goes to the backups folder. You can add a note.",
+          "If some lots weren't counted, tick **Close without a full count** to go ahead anyway.",
+        ] },
+      ],
+      related: ["seasons", "inventory"],
+    },
+
+    inventory: {
+      title: "Inventories (counting the floor)",
+      intro: "Count the trays left in every lot, so the app matches the floor, then give leftover lots a home. Start one from the Seasons tab with **+ Take an inventory**.",
+      sections: [
+        { heading: "Which inventory", body: [
+          "**End of season** (mid-September): count the old plugs, then give each leftover a home.",
+          "**Winter** (November/December): count the older plugs again and record what moved outside, became [[stockPlants|stock plants]] or was dumped. Close the season after this one.",
+          "**Other**: a count at any other time.",
+          "It lists every lot on the floor from that season or older. Next year's crop (started from September on, or grown for next season's orders) isn't included.",
+        ] },
+        { heading: "1. Count", body: [
+          "Walk the houses with the list (it's sorted by location) and type the trays left for each lot, 0 if it's gone. It saves as you go, and each count goes in the lot's [[trayLog|tray log]].",
+          "**Find** looks for a lot, plant or location. Tick **Only lots not counted yet** to see what's left to do.",
+          "You can stop and come back: **Done for now** keeps everything.",
+        ] },
+        { heading: "2. Leftovers", body: [
+          "Lots with trays left but no order waiting. Give each one a home: **Allot…** (to a remaining or next-year order), **Move…** (e.g. outside for the winter), **Stock plants**, or **Dump**.",
+          "Anything you keep as is stays on the floor as [[extras]].",
+        ] },
+        { heading: "Finishing", body: [
+          "**Mark finished** when all counts are in. **Reopen this inventory** if you need to change something.",
+        ] },
+      ],
+      keys: [
+        { keys: "Enter or ↓", does: "Save this count and go down" },
+        { keys: "↑", does: "Back up a lot" },
+      ],
+      related: ["seasons", "closeSeason", "logTrays"],
+    },
+
+    users: {
+      title: "Users and permissions",
+      intro: "Who can sign in, and what each role is allowed to see and change.",
+      sections: [
+        { heading: "People", body: [
+          "**Add a person** makes an account with a [[role]]. Give them the temporary password shown: they pick their own the first time they sign in.",
+          "Forgot their password? **Reset password** gives a temporary one and signs them out everywhere.",
+          "Switch an account off (the **Account** column) when someone leaves. Their name stays on their old records.",
+          "**Pesticide licence** marks who is [[licensed]] (only the Owner and Administrator can change it).",
+        ] },
+        { heading: "Permissions", body: [
+          "One row per screen or action, one column per role. **Edit** can see and change it, **View** can only look, **None** hides it. Single actions are **Yes** or **No**.",
+          "Changes take effect straight away and are kept in the history.",
+          "The Owner always has everything. Only the Owner can change the Administrator column.",
+          "Tick **Show items that aren't built yet** to set permissions ahead for things coming later.",
+        ] },
+        { heading: "Sign-in history", body: [
+          "Who signed in and when, wrong passwords and switched-off accounts, and the network address it came from.",
+        ] },
+      ],
+      related: ["start"],
+    },
+
+    words: {
+      title: "Words we use",
+      intro: "Every underlined word in the app, explained.",
+      sections: [],
+      related: ["start"],
+    },
+  },
+};

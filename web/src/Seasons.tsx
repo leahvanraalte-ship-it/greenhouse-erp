@@ -4,6 +4,7 @@
 // or the Administrator closes the season by hand with the guided steps: its finished records become read-only, totals
 // are saved, and an Excel copy goes to the backups folder. Anything still open carries forward.
 // Spray and test records are one ongoing log and don't follow seasons.
+import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useState, type ReactElement } from "react";
 import { api, fmtDate, fmtNum, type Inventory, type Lists, type LooseEnds, type SeasonRow, type SeasonSummary } from "./api.ts";
 import { InventoryScreen, NewInventory } from "./Inventory.tsx";
@@ -34,7 +35,7 @@ export function Seasons({ lists }: { lists: Lists }) {
 
   return (
     <>
-      <h1>Plug seasons</h1>
+      <h1>Plug seasons<HelpTip id="seasonsHow" /></h1>
       <p className="sub">A plug season runs {SEASON_RUNS}. On December 1 the app moves to the new season by itself, and unfinished orders, lots and to-dos carry over.
         Once a season is over, the growers count the plugs left (inventory) and then it's closed: its finished records become read-only and an Excel copy is saved to the backups folder.
         Spray and test records are one ongoing log and aren't split by season.</p>
@@ -150,7 +151,7 @@ function CloseSeason({ season, lists, inventories, reload, onClose, onDone }: {
   );
   const table = (rows: ReactElement[]) => <div className="scroll" style={{ maxHeight: 280 }}><table className="t"><tbody>{rows}</tbody></table></div>;
   return (
-    <Modal title={`Close the ${season.label} season`} onClose={onClose} wide>
+    <Modal title={`Close the ${season.label} season`} onClose={onClose} wide help="closeSeason">
       <div className="steps" style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
         {STEPS.map((s, i) => (
           <button key={s} className={`btn small ${i === step ? "primary" : ""}`} onClick={() => setStep(i)}>{i + 1}. {s}</button>
@@ -246,7 +247,7 @@ function ReopenSeason({ season, onClose, onDone }: { season: SeasonRow; onClose:
     catch (e: any) { setError(e.message); }
   };
   return (
-    <Modal title={`Reopen ${season.label}`} onClose={onClose}>
+    <Modal title={`Reopen ${season.label}`} onClose={onClose} help="seasons">
       <p>Reopening lets people change {season.label}'s records again. It's logged with your name and reason.</p>
       {error && <div className="banner err">{error}</div>}
       <label style={{ display: "block" }}>Why?
@@ -274,7 +275,7 @@ function SeasonTotals({ season, onClose }: { season: SeasonRow; onClose: () => v
     </div>
   );
   return (
-    <Modal title={`${season.label} totals, saved when it was closed`} onClose={onClose} wide>
+    <Modal title={`${season.label} totals, saved when it was closed`} onClose={onClose} wide help="seasons">
       {s === undefined && <p>Loading…</p>}
       {s === null && <p>No totals were saved for this season.</p>}
       {s && (
