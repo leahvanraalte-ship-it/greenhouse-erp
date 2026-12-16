@@ -3,6 +3,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { query, type pool } from "./db.ts";
 import { checkVersion } from "./versions.ts";
+import { LOSS_REASON_VALUES, lossReasonText } from "../../shared/lossReasons.ts";
 
 type Client = { query: typeof pool.query };
 type Helpers = {
@@ -34,7 +35,7 @@ export const LOT_COLUMNS = `
               'trays_used', s.trays_used, 'trays', s.trays, 'per_cell', s.per_cell, 'location', sl.code, 'notes', s.notes, 'by', s.created_by) ORDER BY s.step_no)
             FROM lot_steps s LEFT JOIN locations sl ON sl.id = s.location_id WHERE s.lot_id = lot.id), '[]') AS steps,
   COALESCE((SELECT json_agg(json_build_object('id', e.id, 'happened_on', e.happened_on, 'kind', e.kind, 'stage', e.stage, 'trays', e.trays,
-              'trays_change', e.trays_change, 'location', el.code, 'related_lot', rl.lot_code, 'notes', e.notes, 'by', e.created_by,
+              'trays_change', e.trays_change, 'location', el.code, 'related_lot', rl.lot_code, 'loss_reason', e.loss_reason, 'notes', e.notes, 'by', e.created_by,
               'for', COALESCE(ec.name || ' ' || to_char(es.target_date, 'Mon FMDD'), NULL)) ORDER BY e.happened_on, e.id)
             FROM lot_events e
             LEFT JOIN locations el ON el.id = e.location_id
@@ -167,7 +168,22 @@ const fmt = (n: unknown) => Number(n).toLocaleString("en-US", { maximumFractionD
 
 export type EventBody = {
   happened_on: string; kind: string; trays?: number | null; location_id?: number | null; order_line_id?: number | null; notes?: string | null;
+  /** Why trays were dumped (required for "dumped"; optional for "other" when trays were lost). */
+  loss_reason?: string | null;
 };
+
+/** Checks the loss reason: required when dumping, "other" needs a note. Returns what to store. */
+export function checkLossReason(kind: string, trays: number | null, reason: string | null | undefined, notes: string | null | undefined) {
+  const lost = kind === "dumped" || (kind === "other" && trays !== null && trays < 0);
+  if (!lost) return null;
+  if (!reason) {
+    if (kind === "dumped") throw bad("Pick why the trays were dumped.");
+    return null;
+  }
+  if (!LOSS_REASON_VALUES.includes(reason)) throw bad("Pick a reason from the list.");
+  if (reason === "other" && !notes?.trim()) throw bad("Reason is Other: say why in the notes.");
+  return reason;
+}
 
 /** Adds one tray log line (shipped, dumped, potted up, moved, counted, other). */
 export async function addEvent(db: Client, h: Pick<Helpers, "logChange">, by: string, lotId: number, b: EventBody, lineShipmentId: number | null = null) {
@@ -187,17 +203,18 @@ export async function addEvent(db: Client, h: Pick<Helpers, "logChange">, by: st
   } else if (b.kind === "other" && trays !== null) {
     change = trays; // +2 found, -1 lost
   }
+  const lossReason = checkLossReason(b.kind, trays, b.loss_reason, b.notes);
   await db.query(
-    `INSERT INTO lot_events (lot_id, happened_on, kind, stage, trays, trays_change, location_id, order_line_id, notes, created_by, line_shipment_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [lotId, b.happened_on, b.kind, now.stage, trays, change, b.location_id || null, b.order_line_id || null, b.notes || null, by, lineShipmentId]);
+    `INSERT INTO lot_events (lot_id, happened_on, kind, stage, trays, trays_change, location_id, order_line_id, notes, created_by, line_shipment_id, loss_reason)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [lotId, b.happened_on, b.kind, now.stage, trays, change, b.location_id || null, b.order_line_id || null, b.notes || null, by, lineShipmentId, lossReason]);
   if (b.location_id) {
     await h.logChange(db, by, "lot", lotId, "location_id", now.location_id, b.location_id, b.notes);
     await db.query("UPDATE lots SET location_id = $2 WHERE id = $1", [lotId, b.location_id]);
   }
   const left = now.trays + change;
   await h.logChange(db, by, "lot", lotId, null, null, null,
-    `${b.kind[0].toUpperCase()}${b.kind.slice(1)}${trays !== null && b.kind !== "moved" ? ` ${fmt(trays)} trays` : ""}${b.notes ? ` (${b.notes})` : ""}. Trays left: ${fmt(left)}`);
+    `${b.kind[0].toUpperCase()}${b.kind.slice(1)}${trays !== null && b.kind !== "moved" ? ` ${fmt(trays)} trays` : ""}${lossReason ? `: ${lossReasonText(lossReason)}` : ""}${b.notes ? ` (${b.notes})` : ""}. Trays left: ${fmt(left)}`);
   // Nothing left after shipping / dumping / potting up: the lot leaves the floor.
   if (OUT_KINDS.includes(b.kind) && left <= 0.001) {
     await db.query("UPDATE lots SET status = $2 WHERE id = $1", [lotId, b.kind]);
@@ -245,7 +262,7 @@ export function registerLotRoutes(app: FastifyInstance, h: Helpers) {
   // Several lots at once (marked on the Lots screen): dump or pot up every tray left, move to
   // one place, or set one status. One transaction: either every lot saves or none do.
   app.post<{ Body: { action: "dumped" | "potted up" | "moved" | "status"; lots: { id: number; expected_version?: number }[];
-    happened_on: string; location_id?: number | null; status?: string; notes?: string | null } }>("/api/lots/bulk", async (req) => {
+    happened_on: string; location_id?: number | null; status?: string; notes?: string | null; loss_reason?: string | null } }>("/api/lots/bulk", async (req) => {
     const by = h.who(req);
     const b = req.body;
     if (!b.lots?.length) throw bad("Mark at least one lot.");
@@ -253,6 +270,7 @@ export function registerLotRoutes(app: FastifyInstance, h: Helpers) {
     if (b.action === "moved" && !b.location_id) throw bad("Pick where they moved to.");
     if (b.action === "status" && !b.status) throw bad("Pick the new status.");
     if (b.action !== "status" && !b.happened_on) throw bad("Pick the date.");
+    if (b.action === "dumped") checkLossReason("dumped", null, b.loss_reason, b.notes);
     return h.inTransaction(async (db) => {
       const out = [];
       for (const x of [...b.lots].sort((p, q) => p.id - q.id)) {
@@ -269,7 +287,8 @@ export function registerLotRoutes(app: FastifyInstance, h: Helpers) {
             await addEvent(db, h, by, x.id, { happened_on: b.happened_on, kind: "moved", location_id: Number(b.location_id), notes: b.notes ?? null });
         } else {
           const now = await lotNow(db, x.id);
-          if (now.trays > 0.001) await addEvent(db, h, by, x.id, { happened_on: b.happened_on, kind: b.action, trays: now.trays, notes: b.notes ?? null });
+          if (now.trays > 0.001) await addEvent(db, h, by, x.id, { happened_on: b.happened_on, kind: b.action, trays: now.trays, notes: b.notes ?? null,
+            loss_reason: b.action === "dumped" ? b.loss_reason : null });
         }
         out.push(await one(db, x.id));
       }
