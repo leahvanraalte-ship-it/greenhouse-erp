@@ -339,3 +339,7 @@ th.mark input, td.mark input { width: auto; height: auto; min-height: 0; padding
 .modal h2 .help-tip { margin-left: 8px; }
 @media print { .help-panel, .help-tip, .help-btn { display: none !important; } .help-term { text-decoration: none; } }
 .here + .help-btn { margin-left: 0; }
+
+/* Growing info on the Plant names tab: labels on the left, compact rows */
+table.t.growing th { width: 190px; text-align: left; vertical-align: middle; }
+table.t.growing td, table.t.growing th { padding-top: 3px; padding-bottom: 3px; }
