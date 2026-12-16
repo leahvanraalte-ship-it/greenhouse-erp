@@ -91,9 +91,9 @@ export const ITEMS: Item[] = [
   // Plug season (Dec 1 to Nov 30): closing a season, and who can look at past ones.
   { key: "new_season", n: 49, area: "Plug season", label: "Close a plug season", covers: "Seasons tab: the guided close of an ended season (inventory count, loose ends, close; finished records become read-only), reopen one", options: YN, start: s("yes", "no", "no") },
   { key: "past_seasons", n: 50, area: "Plug season", label: "View past seasons", covers: "Seasons tab, earlier seasons on Orders, a season's Excel copy; taking an inventory needs Tray log", options: VN, start: s("view", "view", "none") },
-  // Backups (Leah, Dec 16 2026: Administrator, Owner and Sales can do backups).
+  // Backups (Leah, Dec 16 2026: Administrator, Owner and Sales can see status, test and restore).
   { key: "backups", n: 53, area: "Backups", label: "Backups tab", covers: "Backup health check and the list of copies (view); Back up now and Test a copy (edit)", options: EVN, start: s("none", "edit", "none") },
-  { key: "backup_restore", n: 54, area: "Backups", label: "Restore a backup", covers: "Replace all the app's data with an earlier copy (a safety copy is made first)", options: YN, start: s("no", "no", "no"), adminKeeps: true },
+  { key: "backup_restore", n: 54, area: "Backups", label: "Restore a backup", covers: "Replace all the app's data with an earlier copy (a safety copy is made first)", options: YN, start: s("no", "yes", "no"), adminKeeps: true },
   { key: "sign_in_history", n: 48, area: "Change log and undo", label: "Sign-in history", covers: "Who signed in and when, failed sign-ins", options: VN, start: s("none", "none", "none") },
 ];
 
