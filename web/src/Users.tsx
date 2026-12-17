@@ -65,7 +65,7 @@ function People() {
   async function change(p: Person, body: Partial<Person>, msg: string) {
     setError("");
     try { await call("PATCH", `/api/users/${p.id}`, body); setFlash(msg); setTimeout(() => setFlash(""), 4000); await load(); if (p.id === me.user.id) await loadMe(); }
-    catch (e) { setError((e as Error).message); }
+    catch (e) { setError((e as Error).message); setPeople(null); await load(); }
   }
   // Only an Owner can give the Owner role or change an Owner's account.
   const ownerLocked = (p: Person) => p.role === "owner" && me.user.role !== "owner";
@@ -86,7 +86,13 @@ function People() {
             {people?.map((p) => (
               <tr key={p.id} className={p.active ? "" : "off"}>
                 <td><b>{p.name}</b>{p.id === me.user.id && <span className="muted"> (you)</span>}</td>
-                <td>{p.username}</td>
+                <td>
+                  {editUsers && !ownerLocked(p) ? (
+                    <input aria-label={`${p.name}'s username`} defaultValue={p.username} style={{ width: 130, minHeight: 32, padding: "4px 8px" }} autoCapitalize="none"
+                      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { (e.target as HTMLInputElement).value = p.username; (e.target as HTMLInputElement).blur(); } }}
+                      onBlur={(e) => { const v = e.target.value.trim().toLowerCase(); if (v && v !== p.username) change(p, { username: v }, `${p.name} now signs in as "${v}".`); else e.target.value = p.username; }} />
+                  ) : p.username}
+                </td>
                 <td>
                   {editUsers && p.id !== me.user.id && !ownerLocked(p) ? (
                     <select aria-label={`${p.name}'s role`} value={p.role} onChange={(e) => change(p, { role: e.target.value }, `${p.name} is now ${roleName(e.target.value)}.`)}>
