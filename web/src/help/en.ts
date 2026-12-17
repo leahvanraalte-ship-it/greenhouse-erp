@@ -602,7 +602,7 @@ export const en: HelpText = {
           "Every plant has a [[plantCode|plant code]], like **ECHIMA** for Echinacea- Magnus. New [[lotCode|lot codes]] start with it: **ECHIMA-26-007** is the 7th Magnus lot started in 2026.",
           "The app makes the code from the name the way our SKUs are made, without the size (the size changes when a lot is transplanted). When two plants would get the same code, the app adds letters: **DIGIDAPE** and **DIGIDAPU** for Dalmatian Peach and Dalmatian Purple.",
           "A code never changes on its own once a lot has it. If Dalmatian Purple is added after Peach already has lots as **DIGIDAP**, Purple gets the longer code and Peach keeps its own, so tags already out in the houses stay right.",
-          "To fix a code, type the new one under **Plant code** and press **Change code**. Lots already made keep the old code. The old code stays listed as a former code, still finds the plant when searching, and no other plant can be given it.",
+          "To fix a code, type the new one under **Plant code** and press **Change code** (Sales and the Owner can, unless the Owner changes who may). Lots already made keep the old code. The old code stays listed as a former code, still finds the plant when searching, and no other plant can be given it.",
           "Renaming a plant changes its code too, but only if no lot has the code yet (for example a misspelt plant added while entering an order).",
         ] },
         { heading: "Native", body: [

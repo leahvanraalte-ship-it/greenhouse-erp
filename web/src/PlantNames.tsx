@@ -122,9 +122,9 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
       <h3>Plant code<HelpTip id="plantCode" /></h3>
       <div className="bar">
         <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} style={{ width: 160 }} aria-label="Plant code" maxLength={12}
-          disabled={!can("plant_rename", "edit")}
+          disabled={!can("plant_code", "edit")}
           onKeyDown={(e) => { if (e.key === "Enter" && code && code !== plant.code) run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`); }} />
-        {can("plant_rename", "edit") && <button className="btn" disabled={!code || code === plant.code}
+        {can("plant_code", "edit") && <button className="btn" disabled={!code || code === plant.code}
           onClick={() => run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`)}>Change code</button>}
         <span className="muted">New lots: {plant.code ?? code}-{String(new Date().getFullYear() % 100).padStart(2, "0")}-001, -002 …</span>
       </div>
