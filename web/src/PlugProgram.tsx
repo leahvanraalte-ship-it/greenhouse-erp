@@ -3,7 +3,9 @@ import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { DateBox } from "./Combo.tsx";
-import { api, fmtDate, fmtNum, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { api, fmtDate, fmtNum, type LineStartBy, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
+import { StartOptions, buildStartRows, kindsForProp, type StartRow } from "./StartSummary.tsx";
+import { perPlug } from "./plants.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
 import { Modal, Unit } from "./parts.tsx";
@@ -11,7 +13,7 @@ import { STATUSES, STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh } from "./refresh.ts";
 
-export function PlugProgram({ lists }: { lists: Lists }) {
+export function PlugProgram({ lists, reloadLists }: { lists: Lists; reloadLists: () => void }) {
   const [lines, setLines] = useState<OrderLine[] | null>(null);
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
@@ -29,6 +31,10 @@ export function PlugProgram({ lists }: { lists: Lists }) {
   const [prop, setProp] = usePref("plugprogram", "prop", "");
   const [editing, setEditing] = useState<OrderLine | null>(null);
   const [marking, setMarking] = useState<OrderLine | null>(null);
+  // Clicking a number: choose between opening the order line and adding it to a to do list.
+  const [choosing, setChoosing] = useState<OrderLine | null>(null);
+  const [adding, setAdding] = useState<OrderLine | null>(null);
+  const canTodo = can("todo");
   const canMark = can("lot_change");
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -149,7 +155,7 @@ export function PlugProgram({ lists }: { lists: Lists }) {
                         return (
                           <Fragment key={c.shipment_id}>
                             <td className={`q ${c.customer_kind === "internal" ? "flex" : ""}`} title={tip || undefined}
-                                onClick={() => setEditing(first)}>
+                                onClick={() => (canTodo ? setChoosing(first) : setEditing(first))}>
                               {qty.toLocaleString("en-US")}
                             </td>
                             <td className={`stcol ${canMark && cells.length === 1 ? "click" : ""}`}
@@ -191,6 +197,10 @@ export function PlugProgram({ lists }: { lists: Lists }) {
       )}
       {marking && <MarkSaleable line={marking} lots={lots.filter((t) => t.allocations.some((a) => a.order_line_id === marking.id))}
                                 onClose={() => setMarking(null)} onSaved={() => { setMarking(null); load(); }} />}
+      {choosing && <ChooseAction line={choosing} onClose={() => setChoosing(null)}
+                                 onOpen={() => { setEditing(choosing); setChoosing(null); }} onAdd={() => { setAdding(choosing); setChoosing(null); }} />}
+      {adding && <AddToTodo line={adding} lines={lines ?? []} lots={lots} lists={lists} reloadLists={reloadLists}
+                            onClose={() => setAdding(null)} onAdded={() => { setAdding(null); load(); }} />}
       {editing && <EditLine line={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </>
   );
@@ -235,6 +245,70 @@ function MarkSaleable({ line, lots, onClose, onSaved }: { line: OrderLine; lots:
         <button type="button" className="btn" onClick={onClose}>{open.length ? "No" : "Close"}</button>
         {open.length > 0 && <button type="button" className="btn primary" autoFocus disabled={busy || picked.size === 0} onClick={save}>Yes, mark saleable</button>}
       </div>
+    </Modal>
+  );
+}
+
+/** Small pop-up after clicking a number: open the order line, or add the plant to a to do list. */
+function ChooseAction({ line, onClose, onOpen, onAdd }: { line: OrderLine; onClose: () => void; onOpen: () => void; onAdd: () => void }) {
+  return (
+    <Modal title={`${line.plant ?? "?"}, ${line.size}`} onClose={onClose} help="grid">
+      <p className="muted" style={{ marginTop: 0 }}>{line.customer}, ships {fmtDate(line.target_date)}: {line.qty_plugs.toLocaleString("en-US")} <Unit of="plugs" /></p>
+      <div className="row-end" style={{ justifyContent: "flex-start" }}>
+        <button type="button" className="btn primary" autoFocus onClick={onAdd}>Add to to do list</button>
+        <button type="button" className="btn" onClick={onOpen}>Open the order line</button>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      </div>
+    </Modal>
+  );
+}
+
+const KIND_LABEL: Record<TaskKind, string> = { seeding: "Seeding", cuttings: "Cuttings", splitting: "Splitting", transplanting: "Transplanting" };
+
+/** "Add to to do list" from the Plug Program: the same ways to start as on To do, for this plant's orders
+ *  shipping up to the one clicked (earlier orders take the spare trays first). */
+function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: {
+  line: OrderLine; lines: OrderLine[]; lots: Lot[]; lists: Lists; reloadLists: () => void; onClose: () => void; onAdded: () => void;
+}) {
+  const kinds = kindsForProp(line.prop_method);
+  const [kind, setKind] = useState<TaskKind>(kinds[0]);
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [startBy, setStartBy] = useState<Record<number, LineStartBy[]> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.tasks().then(setTasks).catch((e) => setError(e.message));
+    api.startBy().then(setStartBy).catch(() => setStartBy({}));
+  }, []);
+  const internal = line.customer_kind === "internal";
+  const row = useMemo(() => {
+    if (!tasks || internal) return null;
+    const found = buildStartRows({ kind, lists, lines, lots, tasks, startBy, include: (l) => l.plant_id === line.plant_id && l.target_date <= line.target_date })[0];
+    if (found || !line.plant_id) return found ?? null;
+    // Already covered: still allow adding extras, starting from nothing more needed.
+    const per = perPlug(line, kind === "seeding" ? "seed" : "cuttings");
+    return { plantId: line.plant_id, plant: line.plant ?? "?", lines: [{ line, short: 0, per, startBy: null }], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 } as StartRow;
+  }, [tasks, startBy, kind, lists, lines, lots, line, internal]);
+  const planned = (tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === line.plant_id && t.kind !== "transplanting");
+
+  return (
+    <Modal title={`Add to to do list: ${line.plant ?? "?"}`} onClose={onClose} help="todo">
+      {error && <div className="banner err">{error}</div>}
+      <div className="bar" style={{ marginTop: 0 }}>
+        <div className="seg" role="group" aria-label="Which list">
+          {(["seeding", "cuttings", "splitting"] as TaskKind[]).map((k) => (
+            <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>
+          ))}
+        </div>
+        <span className="muted">Counts this plant's orders shipping up to {fmtDate(line.target_date)}, after spare trays on the floor and jobs already on a list.</span>
+      </div>
+      {planned.length > 0 && (
+        <p className="muted">Already on a list: {planned.map((t) => `${KIND_LABEL[t.kind]} ${t.trays ? fmtNum(Number(t.trays)) : "?"} trays of ${t.size ?? "?"}${t.planned_for ? `, week of ${fmtDate(t.planned_for)}` : ""}`).join("; ")}.</p>
+      )}
+      {!tasks && !error && <p>Loading…</p>}
+      {internal && <p className="muted">Millgrove orders aren't added from here yet. Add it by hand on To do with + Add to list.</p>}
+      {row && row.toStart <= 0 && <p className="muted">These orders already have enough plugs on the floor or on a list. You can still add a job for extras.</p>}
+      {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded} />}
+      <div className="row-end"><button type="button" className="btn" onClick={onClose}>Close</button></div>
     </Modal>
   );
 }

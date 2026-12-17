@@ -229,6 +229,20 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
     } catch (e) { setError((e as Error).message); }
   }
 
+  /** Plugs given to an order, counting typed-but-unsaved cells. */
+  const givenPlugs = (r: Row) => {
+    if (r.kind !== "line") return 0;
+    let got = lineTrays(r.line).gotPlugs;
+    for (const t of lots) {
+      const k = cellKey(t, r);
+      if (!(k in draft)) continue;
+      const savedPl = allocsFor(t, r).reduce((s, a) => s + (num(a.plugs) ?? 0), 0);
+      const typedPl = ((Number(draft[k].replace(/,/g, "")) || 0) * (plantsPerTray(t) || 0)) / perPlug(r.line, t.method);
+      got += typedPl - savedPl;
+    }
+    return got;
+  };
+
   const covered = (l: OrderLine) => unshipped(l) <= 0 || Number(l.plugs_covered) >= unshipped(l);
   const lineRows = lineRowsAll.filter((r) => !hideDone || !covered(r.line) || lots.some((t) => allocsFor(t, r).length));
   const rows: Row[] = [...lineRows, ...keepRows];
@@ -267,13 +281,31 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
           <input type="checkbox" style={{ width: "auto" }} checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide orders already covered (unless they use one of these lots)
         </label>
       </div>
+      {(() => {
+        // Extras at a glance: how many are handed out, to how many orders, and what's still free on the floor.
+        let extra = 0, extraOrders = 0, short = 0, shortOrders = 0;
+        for (const r of lineRowsAll) {
+          const need = lineTrays(r.line).needPlugs;
+          if (need <= 0) continue;
+          const d = givenPlugs(r) - need;
+          if (d >= 0.5) { extra += d; extraOrders++; } else if (d <= -0.5) { short -= d; shortOrders++; }
+        }
+        const free = lots.reduce((s, t) => s + Math.max(0, ACTIVE.includes(t.status) ? traysLeft(t) ?? 0 : 0), 0);
+        return (
+          <div className="bar alloc-sum">
+            <span className="chip extra">Extras given out: {fmtInt(extra)} plugs to {extraOrders} {extraOrders === 1 ? "order" : "orders"}</span>
+            {short > 0 && <span className="chip short">Short: {fmtInt(short)} plugs on {shortOrders} {shortOrders === 1 ? "order" : "orders"}</span>}
+            <span className={`chip ${free >= 0.25 ? "grow" : "none"}`}>Not given out yet: {fmtNum(q2(free))} {q2(free) === 1 ? "tray" : "trays"} on the floor</span>
+          </div>
+        );
+      })()}
       <div className="pp-wrap">
         <table className="pp at2">
           <thead>
             <tr>
               <th className="stick">Order</th>
               <th title="Trays of the order's size still needed (plugs if it isn't a tray size)">Still needs</th>
-              <th>Short or extra</th>
+              <th title="Trays given to the order / trays it still needs. Green: it has extras. Orange: short.">Given / needs</th>
               {lots.map((t) => {
                 const left = traysLeft(t);
                 const total = lotTrays(t);
@@ -299,15 +331,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
           <tbody>
             {rows.map((r, ri) => {
               const lt = r.kind === "line" ? lineTrays(r.line) : null;
-              // Trays given to this order, counting typed-but-unsaved cells, in the order's tray size.
-              let gotPlugs = lt?.gotPlugs ?? 0;
-              if (r.kind === "line") for (const t of lots) {
-                const k = cellKey(t, r);
-                if (!(k in draft)) continue;
-                const savedPl = allocsFor(t, r).reduce((s, a) => s + (num(a.plugs) ?? 0), 0);
-                const typedPl = ((Number(draft[k].replace(/,/g, "")) || 0) * (plantsPerTray(t) || 0)) / perPlug(r.line, t.method);
-                gotPlugs += typedPl - savedPl;
-              }
+              const gotPlugs = givenPlugs(r);
               const diffPlugs = r.kind === "line" ? gotPlugs - lt!.needPlugs : 0;
               const diffTrays = lt?.cells ? q2(diffPlugs / lt.cells) : null;
               return (
@@ -324,11 +348,15 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                   </td>
                   <td className="num needs">{lt ? (lt.need !== null ? <><b>{fmtNum(lt.need)}</b> <Unit of="trays" n={lt.need} /> <span className="muted">of {r.kind === "line" ? r.line.size : ""}</span></> : <span title="Not a tray size">{fmtInt(lt.needPlugs)} <Unit of="plugs" /></span>) : ""}</td>
                   <td className="num">
-                    {r.kind !== "line" ? "" : lt!.needPlugs <= 0 ? <span className="chip ok">shipped</span>
-                      : Math.abs(diffPlugs) < 0.5 ? <span className="chip ok">covered</span>
-                      : <span className={`chip ${diffPlugs < 0 ? "short" : "grow"}`} title={`${fmtInt(Math.abs(diffPlugs))} plugs`}>
-                          {diffPlugs < 0 ? "short " : "+"}{diffTrays !== null ? `${fmtNum(Math.abs(diffTrays))} ${Math.abs(diffTrays) === 1 ? "tray" : "trays"}` : `${fmtInt(Math.abs(diffPlugs))} plugs`}{diffPlugs > 0 ? " extra" : ""}
-                        </span>}
+                    {r.kind !== "line" ? "" : lt!.needPlugs <= 0 ? <span className="chip ok">shipped</span> : (() => {
+                      // "5/4 trays": given to the order / still needed. Green when it has extras, orange when short.
+                      const cls = Math.abs(diffPlugs) < 0.5 ? "ok" : diffPlugs < 0 ? "short" : "extra";
+                      const got = lt!.cells ? q2(gotPlugs / lt!.cells) : null;
+                      const label = got !== null && lt!.need !== null ? `${fmtNum(Math.max(0, got))}/${fmtNum(lt!.need)} ${lt!.need === 1 && got === 1 ? "tray" : "trays"}` : `${fmtInt(Math.max(0, gotPlugs))}/${fmtInt(lt!.needPlugs)} plugs`;
+                      const tip = cls === "extra" ? `${diffTrays !== null ? `${fmtNum(diffTrays)} trays` : `${fmtInt(diffPlugs)} plugs`} extra (${fmtInt(diffPlugs)} plugs)`
+                        : cls === "short" ? `Short ${diffTrays !== null ? `${fmtNum(-diffTrays)} trays` : `${fmtInt(-diffPlugs)} plugs`} (${fmtInt(-diffPlugs)} plugs)` : "Exactly covered";
+                      return <span className={`chip ${cls}`} title={tip}>{label}{cls === "extra" && diffTrays !== null ? <span className="chip-sub"> +{fmtNum(diffTrays)}</span> : ""}</span>;
+                    })()}
                   </td>
                   {lots.map((t, ci) => {
                     const k = cellKey(t, r);

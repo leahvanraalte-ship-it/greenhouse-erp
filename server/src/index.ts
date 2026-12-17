@@ -359,7 +359,7 @@ app.post<{ Params: { id: string }; Body: { done_on: string; trays: number; trays
           notes: [t.notes, b.notes].filter(Boolean).join(" · ") || null,
           order_line_id: b.fills ? null : t.order_line_id, customer_id: b.fills ? null : t.customer_id,
         });
-        // The orders this lot fills, as confirmed by the person (earliest first by default).
+        // The orders this lot fills, as typed by the person (blank by default; allotting is usually done later on Allocate).
         for (const f of b.fills ?? []) if (Number(f.plugs) > 0) await setAllocation(db, by, lotId, f.order_line_id, null, Number(f.plugs), "Seeded from the to-do list");
       }
       await db.query("UPDATE tasks SET status = 'done', lot_id = $2, done_at = now(), done_by = $3, trays = $4, size = $5 WHERE id = $1", [id, lotId, by, b.trays, size]);
