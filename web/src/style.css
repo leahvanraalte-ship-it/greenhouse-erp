@@ -11,7 +11,7 @@ header.top nav { display: flex; gap: 8px; flex-wrap: wrap; }
 .tab.on { background: #fff; color: var(--green); border-color: #fff; }
 .who { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .who select { border-radius: 6px; border: 0; padding: 6px 8px; }
-main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+main, .page { max-width: 1400px; margin: 0 auto; padding: 20px; }
 h1 { margin: 0; font-size: 22px; }
 .sub { margin: 4px 0 16px; color: var(--muted); }
 .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 14px; }
@@ -375,3 +375,46 @@ th .unit { font-size: 10px; }
 .qtybox { display: inline-flex; align-items: center; gap: 4px; }
 .qty-echo { font-size: 11px; color: #5b6570; margin-top: 2px; white-space: nowrap; }
 .at td.cellin input::placeholder, .shipqty::placeholder { color: #b9c7ad; font-weight: 400; font-size: 11px; }
+
+/* Tabs inside the app (tabs.tsx): several pages open at once, and two side by side. */
+.tabstrip { display: flex; align-items: flex-end; gap: 4px; padding: 6px 20px 0; background: #e4ebe5; border-bottom: 1px solid #c9d3cc; flex-wrap: wrap; }
+.otab { display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 6px 8px 6px 12px; min-height: 34px; border: 1px solid #c9d3cc; border-bottom: 0; border-radius: 8px 8px 0 0; background: #f1f4f0; color: #3b4541; font-weight: 600; font-size: 13px; cursor: pointer; user-select: none; position: relative; top: 1px; }
+.otab:hover { background: #fff; }
+.otab.shown { background: #fff; color: var(--ink); }
+.otab.on { background: #fff; color: var(--green); border-color: var(--green); border-bottom: 1px solid #fff; box-shadow: inset 0 3px 0 var(--green); }
+.otab:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.otab.drop-before { box-shadow: inset 3px 0 0 var(--green); }
+.otab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otab-x { border: 0; background: transparent; color: var(--muted); font-size: 17px; line-height: 1; width: 22px; height: 22px; border-radius: 5px; cursor: pointer; padding: 0; }
+.otab-x:hover { background: #e4ebe5; color: var(--ink); }
+.otab-side { width: 14px; height: 11px; border: 1.5px solid currentColor; border-radius: 2px; flex: none; }
+.otab-side.left { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.otab-side.right { background: linear-gradient(90deg, transparent 50%, currentColor 50%); }
+.otab-new { border: 1px dashed #b5c2b8; background: transparent; color: var(--green); font-size: 18px; font-weight: 600; width: 34px; min-height: 30px; border-radius: 8px; cursor: pointer; margin: 0 0 3px 2px; }
+.otab-new:hover { background: #fff; }
+.tabstrip-gap { flex: 1; }
+.split-btn { margin-bottom: 4px; display: inline-flex; align-items: center; gap: 8px; }
+.split-btn.on { background: var(--green); color: #fff; border-color: var(--green); }
+.split-icon { width: 16px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; background: linear-gradient(90deg, transparent calc(50% - .75px), currentColor calc(50% - .75px), currentColor calc(50% + .75px), transparent calc(50% + .75px)); }
+.tabstrip .help-tip { margin-bottom: 10px; }
+.dropzones { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; gap: 12px; padding: 12px; background: rgba(20,30,25,.18); }
+.dropzone { flex: 1; display: flex; align-items: center; justify-content: center; border: 3px dashed #fff; border-radius: 14px; background: rgba(255,255,255,.55); color: var(--green-dark); font-size: 18px; font-weight: 700; }
+.dropzone.hot { background: rgba(47,107,79,.85); color: #fff; border-color: #fff; }
+.dropzone span { pointer-events: none; }
+
+/* Side by side: the window no longer scrolls; each side scrolls on its own. */
+.app-split { height: 100vh; display: flex; flex-direction: column; }
+.app-split header.top { position: static; }
+.app-split > main { flex: none; }
+.app-split .workspace { flex: 1; min-height: 0; display: flex; }
+.workspace.split .pane { min-width: 0; position: relative; contain: layout paint; border: 2px solid transparent; }
+.workspace.split .pane.focused { border-color: var(--green); }
+.workspace.split .pane-scroll { position: absolute; inset: 0; overflow: auto; }
+.workspace.split .page { padding: 16px; }
+.workspace.split .lot-panel { top: 0; width: min(440px, 92%); }
+.workspace.split .alloc aside { top: 0; }
+.workspace.split .pp-wrap { max-height: calc(100vh - 290px); }
+.divider { flex: none; width: 8px; cursor: col-resize; background: #dbe3dc; border-left: 1px solid #c9d3cc; border-right: 1px solid #c9d3cc; touch-action: none; }
+.divider:hover, .workspace.resizing .divider { background: var(--green); }
+.workspace.resizing { user-select: none; cursor: col-resize; }
+@media print { .tabstrip, .divider { display: none !important; } .app-split { height: auto; display: block; } .workspace.split .pane:not(.focused) { display: none !important; } .workspace.split .pane-scroll { position: static; overflow: visible; } .workspace.split .pane { contain: none; border: 0; } }

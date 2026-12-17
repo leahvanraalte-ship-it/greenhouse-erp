@@ -3,6 +3,7 @@ import { STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { HelpTip, Term } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
+import { usePaneActive } from "./tabs.tsx";
 import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
 import { History, Modal, OtherUnit, Unit } from "./parts.tsx";
@@ -27,6 +28,7 @@ function coverage(l: OrderLine) {
 const DATE_KINDS: Record<string, string> = { fixed: "Fixed date", window: "Window", "after frost": "After last frost", "not set": "Date type not set" };
 
 export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () => Promise<unknown> }) {
+  const paneActive = usePaneActive(); // keys only for the tab you're working in
   const [lines, setLines] = useState<OrderLine[] | null>(null);
   const [lots, setLots] = useState<Lot[]>([]);
   const [error, setError] = useState("");
@@ -55,7 +57,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key.toLowerCase() !== "n" || !can("order_new") || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector(".modal")) return;
+      if (!paneActive() || e.key.toLowerCase() !== "n" || !can("order_new") || e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || document.querySelector(".modal")) return;
       e.preventDefault(); setEntering(null);
     };
     window.addEventListener("keydown", key);

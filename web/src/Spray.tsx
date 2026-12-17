@@ -8,6 +8,7 @@
 // tank mix is always empty: pick a product there to add another; Enter on it moves on.
 import { HelpTip, Term } from "./help/Help.tsx";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { usePaneActive } from "./tabs.tsx";
 import { currentUser, fmtDate, today, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
@@ -539,6 +540,7 @@ function UsesList({ onClose, onChanged }: { onClose: () => void; onChanged: () =
 // ---------- the screen ----------
 
 export function Spray({ lists }: { lists: Lists }) {
+  const paneActive = usePaneActive(); // keys only for the tab you're working in
   const [apps, setApps] = useState<SprayApp[] | null>(null);
   const [products, setProducts] = useState<SprayProduct[]>([]);
   const [error, setError] = useState("");
@@ -584,6 +586,7 @@ export function Spray({ lists }: { lists: Lists }) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!paneActive()) return;
       if (showProducts || hist || document.querySelector(".modal")) return;
       const t = e.target as HTMLElement;
       const typing = t.closest("input, textarea, select, [contenteditable]") !== null;
