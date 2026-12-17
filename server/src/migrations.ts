@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type pg from "pg";
+import { fillPlantCodes } from "./plantCodes.ts";
 
 const dir = join(import.meta.dirname, "..", "..", "db", "migrations");
 
@@ -25,4 +26,7 @@ export async function runMigrations(pool: pg.Pool, say: (msg: string) => void = 
       client.release();
     }
   }
+  // Plants added since the last start (or by an import) get their code.
+  const filled = await fillPlantCodes(pool);
+  if (filled) say(`gave ${filled} plant${filled === 1 ? "" : "s"} a code`);
 }

@@ -4,7 +4,7 @@ export { currentUser } from "./auth.ts";
 
 export type Lists = {
   users: { id: number; name: string; role: string; pesticide_licence: boolean }[];
-  plants: { id: number; name: string; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null; needs_review?: boolean }[];
+  plants: { id: number; name: string; code: string | null; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null; needs_review?: boolean }[];
   plantAliases: { alias: string; plant_id: number }[];
   plantSizes: { plant_id: number; size: string; prop: string | null; per_seed: string | null; per_cutting: string | null }[];
   plantMethods: { id: number; plant_id: number; kind: string; tray_size: string; seeds_per_cell: string }[];
@@ -33,7 +33,7 @@ export type GrowingChange = { changed_by: string; changed_at: string; field: str
 export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; order_line_id: number | null; customer_id: number | null; label: string };
 
 export type Lot = {
-  id: number; row_version: number; lot_code: string; plant_id: number | null; plant: string | null; started_on: string | null; method: string | null;
+  id: number; row_version: number; lot_code: string; plant_id: number | null; plant: string | null; plant_code?: string | null; started_on: string | null; method: string | null;
   supplier: string | null; supplier_month: string | null; initial_size: string | null; upsize_size: string | null;
   flats: string | null; upsize_flats: string | null; per_cell: string | null; trays_remaining: string | null; saleable_on: string | null;
   location_id: number | null; location: string | null; status: string; needs_check: boolean; check_reason: string | null; intended_customer: string | null; take_pct: string; notes: string | null;
@@ -70,7 +70,8 @@ export type PlantAlias = {
   id: number; alias: string; plant_id: number; kind: "former name" | "spelling" | "synonym"; source: string | null; approved_on: string | null; approved_by: string | null;
   notes: string | null; active: boolean; deactivated_on: string | null; deactivated_by: string | null; deactivated_reason: string | null;
 };
-export type PlantNames = { names: PlantAlias[]; counts: { plant_id: number; order_lines: string; lots: string; lead_records: string }[]; merged: { id: number; name: string; merged_into: number }[] };
+export type PlantNames = { names: PlantAlias[]; counts: { plant_id: number; order_lines: string; lots: string; lead_records: string }[]; merged: { id: number; name: string; merged_into: number }[];
+  formerCodes: { code: string; plant_id: number; retired_on: string; retired_by: string | null }[] };
 
 export type TransplantLead = { bySize: Record<string, { days: number; n: number; fromHistory: boolean }>; defaultDays: number };
 
@@ -194,7 +195,7 @@ export const api = {
   addPlantName: (body: { plant_id: number; alias: string; kind: string; notes?: string | null }) => call<{ ok: boolean }>("POST", "/api/plant-names", body),
   updatePlantName: (id: number, body: { kind?: string; notes?: string | null; active?: boolean; reason?: string | null }) => call<{ ok: boolean }>("PATCH", `/api/plant-names/${id}`, body),
   mergePlant: (id: number, body: { into: number; kind: string; reason?: string }) => call<{ ok: boolean; moved: string[] }>("POST", `/api/plants/${id}/merge`, body),
-  fixPlant: (id: number, body: { name?: string; needs_review?: boolean; is_native?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/plants/${id}`, body),
+  fixPlant: (id: number, body: { name?: string; code?: string; needs_review?: boolean; is_native?: boolean }) => call<{ ok: boolean }>("PATCH", `/api/plants/${id}`, body),
     growingInfo: (plantId: number) => call<{ info: GrowingInfo | null; history: GrowingChange[] }>("GET", `/api/plants/${plantId}/growing-info`),
   allGrowingInfo: () => call<{ rows: GrowingInfo[] }>("GET", "/api/growing-info"),
   saveGrowingInfo: (plantId: number, body: object) => call<{ changed: number; row_version: number | null }>("PUT", `/api/plants/${plantId}/growing-info`, body),

@@ -3,6 +3,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { query, type pool } from "./db.ts";
 import { checkVersion } from "./versions.ts";
+import { nextLotCode } from "./plantCodes.ts";
 import { LOSS_REASON_VALUES, lossReasonText } from "../../shared/lossReasons.ts";
 
 type Client = { query: typeof pool.query };
@@ -112,8 +113,8 @@ export async function addStep(db: Client, h: Pick<Helpers, "logChange">, by: str
   if (b.split && used < now.trays - 0.001) {
     // Part of the lot: those trays become their own lot, started the same day as this one.
     await db.query("LOCK TABLE lots IN SHARE ROW EXCLUSIVE MODE");
-    const [{ n }] = (await db.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) + 1 AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'")).rows;
-    const code = `L-${String(n).padStart(4, "0")}`;
+    const [{ plant_id, started_on }] = (await db.query("SELECT plant_id, started_on FROM lots WHERE id = $1", [lotId])).rows;
+    const code = await nextLotCode(db, plant_id, started_on);
     const [child] = (await db.query(
       `INSERT INTO lots (lot_code, plant_id, started_on, method, supplier_id, supplier_month, initial_size, flats, per_cell, start_per_cell,
                          trays_remaining, location_id, status, notes, created_by, parent_lot_id, intended_customer)

@@ -39,6 +39,7 @@ export function registerPlantNameRoutes(app: FastifyInstance, h: Helpers) {
                                (SELECT COUNT(*) FROM lead_time_records r WHERE r.plant_id = p.id) AS lead_records
                         FROM plants p WHERE p.active`),
     merged: await query("SELECT p.id, p.name, p.merged_into FROM plants p WHERE p.merged_into IS NOT NULL"),
+    formerCodes: await query("SELECT code, plant_id, retired_on, retired_by FROM plant_former_codes ORDER BY retired_on"),
   }));
 
   app.post<{ Body: { plant_id: number; alias: string; kind?: string; notes?: string | null } }>("/api/plant-names", async (req) => {

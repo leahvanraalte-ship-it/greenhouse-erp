@@ -10,6 +10,7 @@ import { registerLeadTimeRoutes } from "./leadTimes.ts";
 import { registerShippingRoutes } from "./shipping.ts";
 import { registerOrderEntryRoutes } from "./orderEntry.ts";
 import { keepOldName, registerPlantNameRoutes } from "./plantNames.ts";
+import { checkNewCode, fillPlantCodes, nextLotCode } from "./plantCodes.ts";
 import { registerGrowingInfoRoutes } from "./growingInfo.ts";
 import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
@@ -69,7 +70,7 @@ registerPresenceRoutes(app, who);
 
 app.get("/api/lists", async () => ({
   users: await query("SELECT id, name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
-  plants: await query("SELECT id, name, is_native, category, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
+  plants: await query("SELECT id, name, code, is_native, category, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
   plantAliases: await query("SELECT alias, plant_id, kind FROM plant_aliases WHERE active"),
   plantSizes: await query("SELECT plant_id, size, prop, per_seed, per_cutting FROM plant_sizes"),
   plantMethods: await query("SELECT id, plant_id, kind, tray_size, seeds_per_cell FROM plant_methods ORDER BY tray_size, seeds_per_cell"),
@@ -172,7 +173,7 @@ app.patch<{ Params: { id: string }; Body: { target_date?: string; date_kind?: st
 // ---------- lots ----------
 
 const LOTS_SQL = `
-  SELECT lot.id, lot.row_version, lot.lot_code, lot.plant_id, p.name AS plant, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
+  SELECT lot.id, lot.row_version, lot.lot_code, lot.plant_id, p.name AS plant, p.code AS plant_code, lot.started_on, lot.method, sup.code AS supplier, lot.supplier_month,
          lot.initial_size, lot.upsize_size, lot.upsize_flats, lot.flats, lot.per_cell, lot.trays_remaining, lot.saleable_on,
          lot.location_id, loc.code AS location, lot.status, lot.needs_check, lot.check_reason, lot.intended_customer, lot.notes,
          -- Expected take: once transplanted the plants are counted, so 100%.
@@ -215,12 +216,11 @@ type NewLot = {
   order_line_id: number | null; customer_id: number | null;
 };
 
-/** Creates a lot with the next L-number, linked to an order line or customer if given. Returns its id. */
+/** Creates a lot with the next lot code (ECHIMA-26-007), linked to an order line or customer if given. Returns its id. */
 async function createLot(db: Client, by: string, b: NewLot): Promise<number> {
-  // Next lot number: L-0001, L-0002 ... (lock the table briefly so two people can't get the same number).
+  // Next lot code for this plant and year: ECHIMA-26-007 (lock the table briefly so two people can't get the same code).
   await db.query("LOCK TABLE lots IN SHARE ROW EXCLUSIVE MODE");
-  const [{ n }] = (await db.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) + 1 AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'")).rows;
-  const code = `L-${String(n).padStart(4, "0")}`;
+  const code = await nextLotCode(db, b.plant_id, b.started_on);
   const [lot] = (await db.query(
     `INSERT INTO lots (lot_code, plant_id, started_on, method, supplier_id, supplier_month, initial_size, flats, per_cell,
                        trays_remaining, location_id, status, notes, created_by, start_per_cell)
@@ -516,7 +516,7 @@ app.put<{ Body: Record<string, string> }>("/api/settings", async (req) => {
   return { ok: true };
 });
 
-app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null; name?: string; needs_review?: boolean; is_native?: boolean } }>("/api/plants/:id", async (req) => {
+app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_cutting_pct?: number | null; name?: string; code?: string; needs_review?: boolean; is_native?: boolean } }>("/api/plants/:id", async (req) => {
   const by = who(req);
   const id = Number(req.params.id);
   await inTransaction(async (db) => {
@@ -536,6 +536,23 @@ app.patch<{ Params: { id: string }; Body: { take_seed_pct?: number | null; take_
         if (taken) throw Object.assign(new Error(`"${name}" is an old name of ${taken.name}. If they're the same plant, merge them instead.`), { statusCode: 409 });
         await keepOldName(db, id, old.name, "former name", "Renamed in the app", by);
         await logChange(db, by, "plant", id, "name", old.name, name, "Name fixed");
+        // A code no lot carries yet follows the new name (e.g. a misspelt plant added on the spot).
+        if (old.code && !(await db.query("SELECT 1 FROM lots WHERE starts_with(lot_code, $1) LIMIT 1", [`${old.code}-`])).rowCount) {
+          await db.query("UPDATE plants SET code = NULL WHERE id = $1", [id]);
+          await fillPlantCodes(db, id);
+          const [{ code }] = (await db.query("SELECT code FROM plants WHERE id = $1", [id])).rows;
+          if (code !== old.code) await logChange(db, by, "plant", id, "code", old.code, code, "Follows the new name (no lots had the old code yet)");
+        }
+      }
+    }
+    if (req.body.code !== undefined) {
+      // Plant code (used in new lot codes). The old code is kept, so no other plant can take it.
+      const code = await checkNewCode(db, id, String(req.body.code));
+      if (code !== old.code) {
+        await db.query("DELETE FROM plant_former_codes WHERE code = $1 AND plant_id = $2", [code, id]);
+        if (old.code) await db.query("INSERT INTO plant_former_codes (code, plant_id, retired_by) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING", [old.code, id, by]);
+        await db.query("UPDATE plants SET code = $2 WHERE id = $1", [id, code]);
+        await logChange(db, by, "plant", id, "code", old.code, code, "Plant code changed; lots already made keep their codes");
       }
     }
     // Native is shown as information next to the name, never part of it (Leah: fix it when reviewing names).

@@ -85,7 +85,7 @@ export async function buildWorkbook(lines: Row[], lots: Row[], internal: Set<str
   // ---------- Lots ----------
   const wl = wb.addWorksheet("Lots", { views: [{ state: "frozen", ySplit: 1 }] });
   wl.columns = [
-    { header: "Lot", key: "lot_code", width: 9 },
+    { header: "Lot", key: "lot_code", width: 16 },
     { header: "Plant", key: "plant", width: 38 },
     { header: "Started", key: "started_on", width: 12, style: { numFmt: "mmm d, yyyy" } },
     { header: "Method", key: "method", width: 10 },
