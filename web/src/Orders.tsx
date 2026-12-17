@@ -1,4 +1,5 @@
 // Orders: every shipment and its lines, with how many trays of lots cover each line.
+import { STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { HelpTip, Term } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
@@ -266,7 +267,8 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
 
 export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose: () => void; onSaved: () => void }) {
   const [qty, setQty] = useFollow(String(line.qty_plugs));
-  const [status, setStatus] = useFollow(line.status ?? "");
+  const eff = effectiveStatus(line);
+  const look = eff.code ? STATUS.get(eff.code) : undefined;
   const [notes, setNotes] = useFollow(line.production_notes ?? "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -283,7 +285,7 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
     if (qtyPlugs === null) return setError("Type the plugs (or trays with a t, like 5t).");
     if (qtyChanged && !reason.trim()) return setError("Say why the quantity changed, for example \"customer added 2 trays\".");
     try {
-      await api.updateOrderLine(line.id, { qty_plugs: qtyPlugs, status, production_notes: notes, reason, expected_version: line.row_version });
+      await api.updateOrderLine(line.id, { qty_plugs: qtyPlugs, production_notes: notes, reason, expected_version: line.row_version });
       onSaved();
     } catch (e) { setError((e as Error).message); }
   }
@@ -294,7 +296,8 @@ export function EditLine({ line, onClose, onSaved }: { line: OrderLine; onClose:
         <label className="field"><span>Ordered <Unit of="plugs" /> <span className="muted">(or trays: 5t)</span></span>
           <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} className={qtyPlugs === null ? "invalid" : ""} />
           <OtherUnit plugs={qtyPlugs} size={line.size} typedTrays={/t/i.test(qty)} /></label>
-        <label className="field">Status<input value={status} onChange={(e) => setStatus(e.target.value)} placeholder="s, c, tp…" /></label>
+        <div className="field"><span>Status <span className="muted">(fills in by itself)</span></span>
+          <div style={{ padding: "8px 0" }}>{look && eff.code !== "-" ? <><span className="stchip" style={{ background: look.bg, color: look.fg }}>{eff.code}</span> {look.label}</> : <span className="muted">Not started</span>}</div></div>
       </div>
       <label className="field" style={{ marginTop: 14 }}>Notes<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       <label className="field" style={{ marginTop: 14 }}>Why the change? {qtyChanged ? "(needed for a quantity change)" : "(optional)"}

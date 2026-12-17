@@ -224,7 +224,7 @@ export const en: HelpText = {
           "To add more plants to a shipment that's already there, click **+ Add lines** on its shaded row.",
         ] },
         { heading: "Changing an order", body: [
-          "**Edit** on a line changes the plugs, status or notes. A change in plugs needs a short reason (e.g. \"customer added 2 trays\").",
+          "**Edit** on a line changes the plugs or notes (the status fills in by itself). A change in plugs needs a short reason (e.g. \"customer added 2 trays\").",
           "**Cancel this line** (in Edit) takes it off the order and frees any lots allotted to it. **Put this line back** undoes it.",
           "**Edit date** on the shaded row moves the whole shipment.",
           "**History** shows every change to the line.",
@@ -312,7 +312,7 @@ export const en: HelpText = {
           "Statuses fill in **by themselves** from the lots allotted to the line: **s** seeded, **c** cuttings stuck, **sp** split, **tp** transplanted, **st** stock plants available (the lot is stock plants), **r** ready, and **d** done once the whole line has shipped. If a line has lots at different stages, it shows the one furthest behind.",
           "No letter means nothing is started yet.",
           "**r** means ready: every lot allotted to the line is saleable. To mark them, click the status letter's box. It asks **Mark saleable?** and lists the lots; Yes marks them saleable in Lots too. Lots already saleable or shipped are left alone.",
-          "**f** (crop failed) is set by hand: click the number and change **Status** in the line. It stays, whatever the lots say.",
+          "You can't type a status by hand. The only one you set yourself is ready, through **Mark saleable?**. The line's window shows its status but doesn't change it.",
         ] },
         { heading: "Narrowing it", body: [
           "**Search** for a plant. Type exact ship dates in **Ship from** and **to** (e.g. jan 5, 3/15) to see only orders shipping in between. **All dates** clears them.",
