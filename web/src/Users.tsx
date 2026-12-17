@@ -87,7 +87,7 @@ function People() {
               <tr key={p.id} className={p.active ? "" : "off"}>
                 <td><b>{p.name}</b>{p.id === me.user.id && <span className="muted"> (you)</span>}</td>
                 <td>
-                  {editUsers && !ownerLocked(p) ? (
+                  {editUsers ? (
                     <input aria-label={`${p.name}'s username`} defaultValue={p.username} style={{ width: 130, minHeight: 32, padding: "4px 8px" }} autoCapitalize="none"
                       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { (e.target as HTMLInputElement).value = p.username; (e.target as HTMLInputElement).blur(); } }}
                       onBlur={(e) => { const v = e.target.value.trim().toLowerCase(); if (v && v !== p.username) change(p, { username: v }, `${p.name} now signs in as "${v}".`); else e.target.value = p.username; }} />
