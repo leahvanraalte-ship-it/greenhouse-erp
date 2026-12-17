@@ -772,6 +772,7 @@ export const en: HelpText = {
       sections: [
         { heading: "People", body: [
           "**Add a person** makes an account with a [[role]]. Give them the temporary password shown: they pick their own the first time they sign in.",
+          "To change someone's username, click in their **Username** box, type the new one and press Enter (Escape puts it back). They sign in with the new one from then on; their password stays the same.",
           "Forgot their password? **Reset password** gives a temporary one and signs them out everywhere.",
           "Switch an account off (the **Account** column) when someone leaves. Their name stays on their old records.",
           "**Pesticide licence** marks who is [[licensed]] (only the Owner and Administrator can change it).",
