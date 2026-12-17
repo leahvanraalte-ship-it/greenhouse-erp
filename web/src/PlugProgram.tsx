@@ -291,22 +291,23 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
   const planned = (tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === line.plant_id && t.kind !== "transplanting");
 
   return (
-    <Modal title={`Add to to do list: ${line.plant ?? "?"}`} onClose={onClose} help="todo">
+    <Modal title="Add to a to do list" onClose={onClose} help="grid" mid>
       {error && <div className="banner err">{error}</div>}
-      <div className="bar" style={{ marginTop: 0 }}>
+      <div className="so-plant"><b>{line.plant ?? "?"}</b> <span className="muted">· orders shipping up to {fmtDate(line.target_date)}</span></div>
+      <div className="bar" style={{ margin: "8px 0", alignItems: "center" }}>
+        <span>List</span>
         <div className="seg" role="group" aria-label="Which list">
           {(["seeding", "cuttings", "splitting"] as TaskKind[]).map((k) => (
             <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>
           ))}
         </div>
-        <span className="muted">Counts this plant's orders shipping up to {fmtDate(line.target_date)}, after spare trays on the floor and jobs already on a list.</span>
       </div>
       {planned.length > 0 && (
-        <p className="muted">Already on a list: {planned.map((t) => `${KIND_LABEL[t.kind]} ${t.trays ? fmtNum(Number(t.trays)) : "?"} trays of ${t.size ?? "?"}${t.planned_for ? `, week of ${fmtDate(t.planned_for)}` : ""}`).join("; ")}.</p>
+        <p className="banner info" style={{ margin: "4px 0 8px" }}>Already on a list: {planned.map((t) => `${KIND_LABEL[t.kind]} ${t.trays ? fmtNum(Number(t.trays)) : "?"} trays of ${t.size ?? "?"}${t.planned_for ? `, week of ${fmtDate(t.planned_for)}` : ""}`).join("; ")}.</p>
       )}
       {!tasks && !error && <p>Loading…</p>}
       {internal && <p className="muted">Millgrove orders aren't added from here yet. Add it by hand on To do with + Add to list.</p>}
-      {row && row.toStart <= 0 && <p className="muted">These orders already have enough plugs on the floor or on a list. You can still add a job for extras.</p>}
+      {row && row.toStart <= 0 && <p className="banner info" style={{ margin: "4px 0 8px" }}>These orders are already covered by spare trays or jobs on a list. You can still add a job for extras.</p>}
       {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded} />}
       <div className="row-end"><button type="button" className="btn" onClick={onClose}>Close</button></div>
     </Modal>

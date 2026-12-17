@@ -331,7 +331,7 @@ export const en: HelpText = {
         ] },
         { heading: "Adding to a to do list", body: [
           "Click a number, then **Add to to do list**. Pick **Seeding**, **Cuttings** or **Splitting** at the top (it starts on the list that matches the line's [[prop|prop code]]).",
-          "It shows the same ways to start as To do (e.g. 1×128 at 2 per cell), worked out for this plant's orders shipping up to the one you clicked, after [[spare]] trays and jobs already on a list. Change the week or type your own way, then **Add to … list**.",
+          "It shows the same ways to start as To do (e.g. 1×128 at 2 per cell), worked out for this plant's orders shipping up to the one you clicked, after [[spare]] trays and jobs already on a list. Change the week or type your own way (it starts as the first suggestion, e.g. the order's own size for cuttings), then press **Add** on the way you want.",
           "Jobs already on a list for the plant are shown at the top, so you don't add it twice. Even if the orders are covered, you can still add a job for [[extras]].",
         ] },
         { heading: "Status", body: [

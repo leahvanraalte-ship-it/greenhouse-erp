@@ -421,3 +421,16 @@ th .unit { font-size: 10px; }
 .divider:hover, .workspace.resizing .divider { background: var(--green); }
 .workspace.resizing { user-select: none; cursor: col-resize; }
 @media print { .tabstrip, .divider { display: none !important; } .app-split { height: auto; display: block; } .workspace.split .pane:not(.focused) { display: none !important; } .workspace.split .pane-scroll { position: static; overflow: visible; } .workspace.split .pane { contain: none; border: 0; } }
+
+/* Ways to start (To do and Plug Program > Add to to do list) */
+.startopts .nw { white-space: nowrap; }
+.startopts .so-head { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin: 4px 0 12px; }
+.startopts .so-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; font-weight: 500; }
+.startopts .so-inline input { width: auto; }
+.startopts .so-table { margin-bottom: 12px; }
+.startopts .so-table td { vertical-align: middle; }
+.startopts .so-own input, .startopts .so-own select { width: auto; padding: 4px 6px; }
+.startopts .so-remember { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; }
+.startopts .so-sub { color: #5b6670; margin: 4px 0; }
+.modal.mid { width: min(860px, 100%); }
+.so-plant { font-size: 16px; }

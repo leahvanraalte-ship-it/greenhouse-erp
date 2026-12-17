@@ -31,7 +31,7 @@ export function OtherUnit({ plugs, size, typedTrays }: { plugs: number | null; s
 }
 
 /** item ("order_line:12", "lot:5" ...) shows who else has the same record open. help: the guide for this pop-up (a "?" by the title, and F1). */
-export function Modal({ title, onClose, children, item, wide, help }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean; help?: GuideId }) {
+export function Modal({ title, onClose, children, item, wide, mid, help }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean; mid?: boolean; help?: GuideId }) {
   useHelpPage(help);
   const paneActive = usePaneActive(); // Esc only closes the pop-up in the tab you're working in
   useEffect(() => {
@@ -41,7 +41,7 @@ export function Modal({ title, onClose, children, item, wide, help }: { title: s
   }, [onClose]);
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal ${wide ? "wide" : mid ? "mid" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}{help && <GuideLink id={help} />}</h2>
         {item && <OthersHere item={item} />}
         {children}
