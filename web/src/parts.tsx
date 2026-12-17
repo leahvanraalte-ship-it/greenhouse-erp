@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { api, fmtDate, type HistoryRow, type Lot } from "./api.ts";
 import { GuideLink, useHelpPage } from "./help/Help.tsx";
 import type { GuideId } from "./help/index.ts";
+import { usePaneActive } from "./tabs.tsx";
 
 /**
  * Trays or plugs? Every count a person reads or types says which, with this small tag.
@@ -32,8 +33,9 @@ export function OtherUnit({ plugs, size, typedTrays }: { plugs: number | null; s
 /** item ("order_line:12", "lot:5" ...) shows who else has the same record open. help: the guide for this pop-up (a "?" by the title, and F1). */
 export function Modal({ title, onClose, children, item, wide, help }: { title: string; onClose: () => void; children: ReactNode; item?: string; wide?: boolean; help?: GuideId }) {
   useHelpPage(help);
+  const paneActive = usePaneActive(); // Esc only closes the pop-up in the tab you're working in
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && paneActive() && onClose();
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);

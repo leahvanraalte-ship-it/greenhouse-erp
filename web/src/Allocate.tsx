@@ -237,7 +237,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
   // Arrow keys and Enter move between cells, like a spreadsheet.
   function onKey(e: React.KeyboardEvent<HTMLInputElement>, ri: number, ci: number) {
     const go = (r: number, c: number) => {
-      const el = document.querySelector<HTMLInputElement>(`input[data-cell="${r}:${c}"]`);
+      const el = (e.currentTarget.closest("table") ?? document).querySelector<HTMLInputElement>(`input[data-cell="${r}:${c}"]`);
       if (el) { e.preventDefault(); el.focus(); el.select(); }
     };
     if (e.key === "Enter" || e.key === "ArrowDown") go(ri + 1, ci);

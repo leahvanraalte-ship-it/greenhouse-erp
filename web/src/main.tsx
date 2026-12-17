@@ -23,11 +23,12 @@ import { WorkBar } from "./WorkBar.tsx";
 import { Spray } from "./Spray.tsx";
 import { Reports } from "./Reports.tsx";
 import { Transplanting } from "./Transplanting.tsx";
-import { setWorkMode, useWork } from "./work.ts";
+import { setWorkMode, useWork, workMode } from "./work.ts";
 import { HelpButton, HelpPanel, setHelpPage } from "./help/Help.tsx";
 import type { GuideId } from "./help/index.ts";
+import { Panes, TabStrip, focusedTab, loadLayout, navigate, addTab, openScreen, saveLayout, show, update, type Layout, type OpenTab, type Screen } from "./tabs.tsx";
 
-type Tab = "orders" | "grid" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "seasons" | "backups" | "users";
+type Tab = Screen;
 
 // The guide F1 / Help opens on each tab (help text is in help/en.ts). Every tab must have one.
 export const TAB_GUIDES: Record<Tab, GuideId> = {
@@ -70,56 +71,103 @@ function App() {
   const me = useMe()!;
   const user = me.user.name;
   const allowed = TABS.filter((t) => t.perm());
-  // A scanned tag opens /lot/L-0123: go straight to that lot.
-  const scanned = location.pathname.match(/^\/lot\/(L-\d+)$/)?.[1] ?? "";
-  const [tab, setTab] = useState<Tab>(scanned && can("lots_tab", "view") ? "lots" : allowed[0]?.tab ?? "orders");
   const [menu, setMenu] = useState<"" | "open" | "switch" | "password">("");
-  const [openLot, setOpenLot] = useState(scanned);
-  const [allocPlant, setAllocPlant] = useState(""); // "Open in Allocate" from a lot
-  useEffect(() => {
-    const h = (e: Event) => { setAllocPlant((e as CustomEvent<string>).detail); setTab("allocate"); };
-    window.addEventListener("open-allocate", h);
-    return () => window.removeEventListener("open-allocate", h);
-  }, []);
-  const [newLot, setNewLot] = useState(0); // "+ New lot" opens Lots with the new-lot row ready
+
+  // The open tabs (pages), remembered on this computer. A scanned tag opens /lot/L-0123: that lot.
+  const [layout, setLayoutNow] = useState<Layout>(() => {
+    const scanned = location.pathname.match(/^\/lot\/(L-\d+)$/)?.[1] ?? "";
+    const start: OpenTab | null = scanned && can("lots_tab", "view") ? { id: "", screen: "lots", openLot: scanned } : null;
+    return loadLayout(allowed.map((t) => t.tab), start);
+  });
+  const set = (f: (l: Layout) => Layout) => setLayoutNow((l) => f(l));
+  useEffect(() => { saveLayout(layout); }, [layout]);
+  const cur = focusedTab(layout);
+  const tab = cur.screen;
+
   // The work bar's job: seeding and cuttings go to the new-lot row, transplanting has its own screen.
   const work = useWork();
+  const newLotHere = () => set((l) => openScreen(l, "lots", { newLot: Date.now() }, "here"));
   useEffect(() => {
-    if ((work.mode === "seeding" || work.mode === "cuttings") && can("lot_create")) { setTab("lots"); setNewLot((n) => n + 1); }
+    if ((work.mode === "seeding" || work.mode === "cuttings") && can("lot_create") && can("lots_tab", "view")) newLotHere();
   }, [work.mode]);
   const transplanting = work.mode === "transplanting";
-  // Clicking a tab leaves any job (seeding, cuttings, transplanting) and goes back to Everything.
-  const go = (t: Tab) => { if (work.mode !== "normal") setWorkMode("normal"); setTab(t); };
-  // A start-by date clicked anywhere opens the Lead times screen with that plant filled in.
-  const [leadQuery, setLeadQuery] = useState<LeadQuery | null>(null);
+  const leaveJob = () => { if (workMode() !== "normal") setWorkMode("normal"); };
+  // Clicking a page name shows it in the tab you're working in; Ctrl+click or the middle button opens it in a new tab.
+  const go = (t: Tab, newTab = false) => {
+    leaveJob();
+    const extra = t === "allocate" ? { allocPlant: "" } : {};
+    set((l) => (newTab ? addTab(l, t, extra) : focusedTab(l).screen === t ? l : navigate(l, t, extra)));
+  };
+
+  // Other pages asking for one: "Open in Allocate" from a lot, a start-by date opening Lead times.
+  useEffect(() => {
+    const alloc = (e: Event) => { leaveJob(); set((l) => openScreen(l, "allocate", { allocPlant: (e as CustomEvent<string>).detail })); };
+    const lead = (e: Event) => { leaveJob(); set((l) => openScreen(l, "leadtimes", { leadQuery: (e as CustomEvent<LeadQuery>).detail })); };
+    window.addEventListener("open-allocate", alloc);
+    window.addEventListener("open-lead-time", lead);
+    return () => { window.removeEventListener("open-allocate", alloc); window.removeEventListener("open-lead-time", lead); };
+  }, []);
+  // Alt+1 to Alt+9 jump to that tab.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || !/^[1-9]$/.test(e.key) || document.querySelector(".modal")) return;
+      const t = layout.tabs[Number(e.key) - 1];
+      if (!t) return;
+      e.preventDefault(); leaveJob(); set((l) => show(l, t.id));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [layout.tabs, work.mode]);
+
   useEffect(() => startAutoRefresh(), []);
   useEffect(() => { startPresence(); }, []);
   useEffect(() => { setScreen(tab); }, [tab, user]);
   useEffect(() => { setHelpPage(transplanting ? "transplanting" : TAB_GUIDES[tab]); }, [tab, transplanting]);
-  useEffect(() => {
-    const h = (e: Event) => { setLeadQuery((e as CustomEvent<LeadQuery>).detail); setTab("leadtimes"); };
-    window.addEventListener("open-lead-time", h);
-    return () => window.removeEventListener("open-lead-time", h);
-  }, []);
 
   // Each person's saved filters load before the screens show, and again when someone else picks their name.
   const [prefsFor, setPrefsFor] = useState<string | null>(null);
   useEffect(() => { api.lists().then(setLists).catch((e) => setError(e.message)); }, []);
   useEffect(() => { setPrefsFor(null); loadPrefs().finally(() => setPrefsFor(user)); }, [user]);
   const ready = lists && prefsFor === user;
+  const reloadLists = () => api.lists().then(setLists);
+
+  const label = (t: OpenTab) => {
+    const base = TABS.find((x) => x.tab === t.screen)?.label ?? t.screen;
+    return t.screen === "allocate" && t.allocPlant ? `${base}: ${t.allocPlant}` : base;
+  };
+
+  /** One page, inside its tab. */
+  function page(t: OpenTab) {
+    if (!lists) return null;
+    switch (t.screen) {
+      case "orders": return <Orders lists={lists} reloadLists={reloadLists} />;
+      case "grid": return <PlugProgram lists={lists} />;
+      case "todo": return <ToDo lists={lists} reloadLists={reloadLists} />;
+      case "allocate": return <Allocate key={t.allocPlant ?? ""} lists={lists} startPlant={t.allocPlant ?? ""} />;
+      case "lots": return <Lots lists={lists} openCode={t.openLot ?? ""} onOpened={() => set((l) => update(l, t.id, { openLot: "" }))} newSignal={t.newLot ?? 0} />;
+      case "names": return <PlantNames lists={lists} reloadLists={reloadLists} />;
+      case "leadtimes": return <LeadTimes lists={lists} start={(t.leadQuery as LeadQuery | undefined) ?? null} />;
+      case "spray": return <Spray lists={lists} />;
+      case "reports": return <Reports lists={lists} />;
+      case "seasons": return <Seasons lists={lists} />;
+      case "backups": return <Backups />;
+      case "users": return <Users />;
+    }
+  }
 
   return (
-    <>
+    <div className={`app ${layout.right && !transplanting ? "app-split" : ""}`}>
       <header className="top">
         <div className="brand"><span className="brand-logo"><img src={logo} alt="Millgrove Perennials" /></span>Plugs</div>
         <nav>
           {allowed.map((t) => (
             <button key={t.tab} className={`tab ${!transplanting && tab === t.tab ? "on" : ""}`}
-              onClick={() => { if (t.tab === "allocate") setAllocPlant(""); go(t.tab); }}>
+              onClick={(e) => go(t.tab, e.ctrlKey || e.metaKey)}
+              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); go(t.tab, true); } }}>
               {t.label}{t.tab === "names" && lists && namesToFixCount(lists) > 0 ? ` (${namesToFixCount(lists)} to fix)` : ""}
             </button>
           ))}
-          {can("lot_create") && can("lots_tab", "view") && <button className="tab" onClick={() => { go("lots"); setNewLot((n) => n + 1); }}>+ New lot</button>}
+          {can("lot_create") && can("lots_tab", "view") && <button className="tab" onClick={() => { leaveJob(); newLotHere(); }}>+ New lot</button>}
         </nav>
         <BackupWarning onOpen={() => go("backups")} />
         <OthersInApp />
@@ -137,28 +185,19 @@ function App() {
           )}
         </div>
       </header>
+      {allowed.length > 0 && <TabStrip layout={layout} set={(f) => { leaveJob(); set(f); }} label={label}
+        fresh={allowed.find((t) => t.tab !== tab)?.tab ?? tab} />}
       <WorkBar key={user} />
-      <main>
+      {(error || (ready && !allowed.length) || menu === "switch" || menu === "password" || (ready && transplanting)) && <main>
         {error && <div className="banner err">Can't reach the app server: {error}</div>}
-        {ready && !transplanting && tab === "orders" && <Orders key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
-        {ready && !transplanting && tab === "grid" && <PlugProgram key={user} lists={lists} />}
-        {ready && !transplanting && tab === "todo" && <ToDo key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
-        {ready && !transplanting && tab === "allocate" && <Allocate key={`${user}:${allocPlant}`} lists={lists} startPlant={allocPlant} />}
-        {ready && !transplanting && tab === "lots" && <Lots key={user} lists={lists} openCode={openLot} onOpened={() => setOpenLot("")} newSignal={newLot} />}
-        {ready && !transplanting && tab === "names" && <PlantNames key={user} lists={lists} reloadLists={() => api.lists().then(setLists)} />}
-        {ready && !transplanting && tab === "leadtimes" && <LeadTimes key={user} lists={lists} start={leadQuery} />}
-        {ready && !transplanting && tab === "spray" && <Spray key={user} lists={lists} />}
-        {ready && !transplanting && tab === "reports" && <Reports key={user} lists={lists} />}
-        {ready && !transplanting && tab === "seasons" && <Seasons key={user} lists={lists} />}
-        {ready && !transplanting && tab === "backups" && <Backups key={user} />}
-        {ready && !transplanting && tab === "users" && <Users />}
         {ready && transplanting && <Transplanting key={user} lists={lists} />}
         {ready && !allowed.length && <div className="banner info">Your account doesn't have any screens switched on yet. Ask Leah.</div>}
         {menu === "switch" && <SwitchUser me={me} onClose={() => setMenu("")} />}
         {menu === "password" && <ChangePassword onClose={() => setMenu("")} />}
-      </main>
+      </main>}
+      {ready && allowed.length > 0 && <Panes layout={layout} set={set} hidden={transplanting} render={page} />}
       <HelpPanel />
-    </>
+    </div>
   );
 }
 

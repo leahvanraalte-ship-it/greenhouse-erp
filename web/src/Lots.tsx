@@ -7,6 +7,7 @@
 //                then D dump, O pot up, M move, S status for all marked; Esc unmarks
 import { HelpTip, Term } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePaneActive } from "./tabs.tsx";
 import { workDate } from "./work.ts";
 import { can } from "./auth.ts";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
@@ -42,6 +43,7 @@ function haystack(l: Lot): string {
 }
 
 export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: Lists; openCode: string; onOpened: () => void; newSignal?: number }) {
+  const paneActive = usePaneActive(); // keys only for the tab you're working in
   const [lots, setLots] = useState<Lot[] | null>(null);
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [error, setError] = useState("");
@@ -123,6 +125,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
   // Screen-wide keys.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!paneActive()) return;
       if (popup || bulk) return;
       const t = e.target as HTMLElement;
       const typing = t.closest("input, textarea, select, [contenteditable]") !== null;

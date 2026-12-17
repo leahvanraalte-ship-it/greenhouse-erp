@@ -4,6 +4,7 @@
 // the variety's spare trays on the floor.  ↑ ↓ move between lines · Ctrl+Enter ships
 import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePaneActive } from "./tabs.tsx";
 import { api, fmtDate, fmtNum, num, today, type Lot, type OrderLine } from "./api.ts";
 import { DateBox } from "./Combo.tsx";
 import { Modal, OtherUnit, Unit } from "./parts.tsx";
@@ -50,6 +51,7 @@ export function shipPlan(line: OrderLine, lots: Lot[], plugs: number, used = new
 }
 
 export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[]; lots: Lot[]; onClose: () => void; onSaved: (msg: string) => void }) {
+  const paneActive = usePaneActive(); // keys only for the tab you're working in
   const s = lines[0];
   const open = lines.filter((l) => !l.cancelled);
   const remaining = (l: OrderLine) => Math.max(0, l.qty_plugs - Number(l.shipped_plugs ?? 0));
@@ -100,7 +102,7 @@ export function ShipOrder({ lines, lots, onClose, onSaved }: { lines: OrderLine[
   saveRef.current = save;
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveRef.current(); }
+      if (paneActive() && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveRef.current(); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
