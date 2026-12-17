@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { pool } from "../../server/src/db.ts";
 import { LOT_BACKFILL_SQL } from "../../server/src/lots.ts";
+import { fillPlantCodes, nextLotCode } from "../../server/src/plantCodes.ts";
 
 const dir = process.argv[2];
 if (!dir || dir.startsWith("--")) throw new Error("Give the folder that holds the spreadsheets.");
@@ -294,8 +295,15 @@ try {
   // added once. A row that moved (rows inserted or sorted in Master Records) is also
   // recognised by plant, start date, size and trays, so it isn't added twice either.
   const mr = await openBook(file("2026-27 Plug Program Master Records .xlsm"));
-  const { rows: [last] } = await client.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'");
-  let lotNo = Number(last.n), added = 0, skipped = 0, toCheck = 0;
+  // Every plant gets its plant code first; lot codes start with it (ECHIMA-26-007).
+  await fillPlantCodes(client);
+  let added = 0, skipped = 0, toCheck = 0;
+  // A row whose plant isn't in the list yet gets a plain L-number instead.
+  const importLotCode = async (plant: number | null, started: string | null) => {
+    if (plant) return nextLotCode(client, plant, started);
+    const { rows: [l] } = await client.query("SELECT COALESCE(MAX(substring(lot_code from 3)::int), 0) + 1 AS n FROM lots WHERE lot_code ~ '^L-[0-9]+$'");
+    return `L-${String(l.n).padStart(4, "0")}`;
+  };
   const seen = new Set((await client.query(
     "SELECT lower(plant_name_raw) || '|' || started_on || '|' || COALESCE(initial_size, '') || '|' || COALESCE(flats::text, '') AS k FROM lots",
   )).rows.map((r) => r.k as string));
@@ -308,6 +316,7 @@ try {
     if (NEW_LOTS && seen.has(sameKey)) { skipped++; continue; }
     seen.add(sameKey);
     const method = (text(r["Propagation Method"]) ?? "").toLowerCase();
+    const plant = findPlant(variety);
     const sup = findSupplier(text(r["Source"]));
     const saleable = date(r["Saleable Date"]);
     const remaining = num(r["# Trays Remaining"]);
@@ -318,7 +327,7 @@ try {
                          source_ref, start_per_cell, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$11,'import')
        ON CONFLICT (source_ref) DO NOTHING RETURNING id`,
-      [`L-${String(lotNo + 1).padStart(4, "0")}`, findPlant(variety), variety, date(r["Date Started"]),
+      [await importLotCode(plant, date(r["Date Started"])), plant, variety, date(r["Date Started"]),
         ["seed", "cuttings", "split"].includes(method) ? method : null, sup.id, sup.month, text(r["Seed Received (mmm-yyyy)"]),
         text(r["Initial Plug Size"]), num(r["# of Flats"]), num(r["#/Cell"]), date(r["Upsize date (yyyy-mm-dd)"]),
         text(r["Upsize Plug Size"]), num(r["#Flats Upsized"]), saleable, remaining, saleable ? "saleable" : "growing", needsCheck, text(r["Notes"]),
@@ -326,7 +335,7 @@ try {
         text(r["Intended customer(s)"]), sourceRef],
     );
     if (ins.rowCount === 0) { skipped++; continue; }
-    lotNo++; added++;
+    added++;
     if (needsCheck) toCheck++;
     // "Intended customer(s)" is kept as a note only: allocations are decided by people
     // in the app (Allocate screen), earliest orders first.

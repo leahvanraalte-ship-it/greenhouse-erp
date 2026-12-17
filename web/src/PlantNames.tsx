@@ -46,7 +46,8 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
     return m;
   }, [cat]);
   const q = norm(search);
-  const listed = lists.plants.filter((p) => !q || norm(p.name).includes(q) || (byPlant.get(p.id) ?? []).some((a) => norm(a.alias).includes(q)));
+  const codeHit = (p: Lists["plants"][number]) => !!q && [p.code, ...(cat?.formerCodes ?? []).filter((f) => f.plant_id === p.id).map((f) => f.code)].some((c) => c && norm(c).startsWith(q));
+  const listed = lists.plants.filter((p) => !q || norm(p.name).includes(q) || codeHit(p) || (byPlant.get(p.id) ?? []).some((a) => norm(a.alias).includes(q)));
   const plant = lists.plants.find((p) => p.id === picked);
 
   return (
@@ -60,7 +61,7 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="alloc">
         <aside>
-          <label style={{ display: "block" }}>Search names (old ones too)<input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. dalmatian"
+          <label style={{ display: "block" }}>Search names (old ones too)<input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. dalmatian or DIGIDAP"
             onKeyDown={(e) => { if (e.key === "Enter" && listed[0]) setPicked(listed[0].id); }} /></label>
           <div className="muted" style={{ margin: "6px 0" }}>{listed.length} plants</div>
           <div className="plist">
@@ -69,7 +70,7 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
               const hit = q && !norm(p.name).includes(q) ? others.find((a) => norm(a.alias).includes(q)) : null;
               return (
                 <button key={p.id} className={`pitem ${p.id === picked ? "on" : ""}`} onClick={() => setPicked(p.id)}>
-                  <span>{p.name}</span>
+                  <span>{p.name}{p.code && <span className="muted"> · {p.code}</span>}</span>
                   <span className="badges">
                     {hit && <span className="chip none">was “{hit.alias}”</span>}
                     {others.length > 0 && !hit && <span className="chip grow">{others.length} other name{others.length === 1 ? "" : "s"}</span>}
@@ -100,6 +101,7 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
   const [native, setNative] = useState(plant.is_native);
   const [alias, setAlias] = useState("");
   const [kind, setKind] = useState("spelling");
+  const [code, setCode] = useState(plant.code ?? "");
   const [into, setInto] = useState("");
   const [mergeKind, setMergeKind] = useState("spelling");
   const counts = cat?.counts.find((c) => c.plant_id === plant.id);
@@ -116,6 +118,19 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
         {counts ? `${counts.order_lines} order lines · ${counts.lots} lots · ${counts.lead_records} lead time records` : ""}
         {merged.length > 0 && ` · merged in: ${merged.map((m) => m.name).join(", ")}`}
       </p>
+
+      <h3>Plant code<HelpTip id="plantCode" /></h3>
+      <div className="bar">
+        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} style={{ width: 160 }} aria-label="Plant code" maxLength={12}
+          disabled={!can("plant_rename", "edit")}
+          onKeyDown={(e) => { if (e.key === "Enter" && code && code !== plant.code) run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`); }} />
+        {can("plant_rename", "edit") && <button className="btn" disabled={!code || code === plant.code}
+          onClick={() => run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`)}>Change code</button>}
+        <span className="muted">New lots: {plant.code ?? code}-{String(new Date().getFullYear() % 100).padStart(2, "0")}-001, -002 …</span>
+      </div>
+      {(cat?.formerCodes ?? []).filter((f) => f.plant_id === plant.id).length > 0 && (
+        <div className="muted" style={{ fontSize: 12 }}>Former codes (older lots still carry them; no other plant can use them): {(cat?.formerCodes ?? []).filter((f) => f.plant_id === plant.id).map((f) => f.code).join(", ")}</div>
+      )}
 
       {can("growing_info", "view") && <GrowingInfoSection plantId={plant.id} plantName={plant.name} />}
 

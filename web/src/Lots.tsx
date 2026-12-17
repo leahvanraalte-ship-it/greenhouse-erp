@@ -35,7 +35,7 @@ type BulkAction = "dumped" | "potted up" | "moved" | "status";
 /** Everything about a lot as one lower-case string, for the search box. */
 function haystack(l: Lot): string {
   return [
-    l.lot_code, l.plant, l.method, l.supplier, l.supplier_month && supplierLabel(l.supplier, l.supplier_month), l.initial_size && `${l.initial_size}s`,
+    l.lot_code, l.plant, l.plant_code, l.method, l.supplier, l.supplier_month && supplierLabel(l.supplier, l.supplier_month), l.initial_size && `${l.initial_size}s`,
     l.current_size && `${l.current_size}s`, l.location, l.status, l.notes, l.intended_customer, l.parent_lot, l.check_reason, l.created_by,
     fmtDate(l.started_on), fmtDate(l.saleable_on), ...l.allocations.map((a) => a.label),
     ...l.steps.map((s) => `${s.to_size}s ${s.notes ?? ""} ${s.location ?? ""}`), ...l.events.map((e) => `${e.kind} ${e.notes ?? ""} ${e.for ?? ""}`),

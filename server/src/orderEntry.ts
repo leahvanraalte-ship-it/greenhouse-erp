@@ -3,6 +3,7 @@
 // so an order typed in two sittings stays one order.
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { query, type pool } from "./db.ts";
+import { fillPlantCodes } from "./plantCodes.ts";
 
 type Client = { query: typeof pool.query };
 type Helpers = {
@@ -32,6 +33,7 @@ export function registerOrderEntryRoutes(app: FastifyInstance, h: Helpers) {
       const [row] = (await db.query(
         "INSERT INTO plants (name, genus, is_native, needs_review, added_by) VALUES ($1, $2, $3, true, $4) RETURNING id, name",
         [name, name.split(/[\s-]/)[0], !!req.body.is_native, by])).rows;
+      await fillPlantCodes(db, row.id);
       await h.logChange(db, by, "plant", row.id, null, null, null, "Added while entering an order");
       return row;
     });

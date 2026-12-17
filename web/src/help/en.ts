@@ -27,7 +27,8 @@ export const en: HelpText = {
   // Words. Shown when someone points at or taps an underlined word, and listed in "Words we use".
   terms: {
     lot: { word: "lot", means: "One batch of plants started together: the same variety, started on the same day, the same way (seed, cuttings or split). Every lot gets its own lot code and tag." },
-    lotCode: { word: "lot code", means: "The lot's number, like L-0123. It's printed on the tag with a QR code. Type it anywhere to find the lot." },
+    lotCode: { word: "lot code", means: "The lot's name on its tag, like ECHIMA-26-007: the [[plantCode|plant code]], the year it was started, and a number for that plant and year. It's printed on the tag with a QR code. Type it anywhere to find the lot. Lots made before Dec 2026 keep their old codes, like L-0123." },
+    plantCode: { word: "plant code", means: "A short code for a plant, built like our SKUs but without the size: 4 letters of the genus, then letters of the cultivar (or the species if there's no cultivar). ECHIMA = Echinacea- Magnus, ACHIMI = Achillea millefolium. Each plant has its own, and it starts every new lot code." },
     tray: { word: "tray", means: "One plug tray (flat). Half and quarter trays are fine: 1.5 or 0.25." },
     plug: { word: "plug", means: "One cell of a plug tray, the unit customers order. A 72 tray holds 72 plugs." },
     size: { word: "size", means: "The tray size, named by how many cells it has: 288, 128, 72, 50, 38, 32, 24, 18. FLEX means Millgrove takes any size." },
@@ -107,6 +108,7 @@ export const en: HelpText = {
     gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to change it.", guide: "grid" },
     leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
     growingInfo: { text: "What this plant likes: [[ph]] and [[ec]] ranges, temperatures in °C, light and [[hardiness|hardiness zones]]. Leave anything you don't know blank. Every change is kept under **Show changes**.", guide: "names" },
+    plantCode: { text: "The start of every new [[lotCode|lot code]] for this plant. Change it only if it's wrong: lots already made keep the old code, and the old code is kept so no other plant can ever use it.", guide: "names" },
     namesHow: { text: "Each plant has one [[acceptedName|accepted name]] and any number of [[otherNames|other names]]. Renaming or merging keeps all the history.", guide: "names" },
     fixNamesHow: { text: "Each row has a suggested name. Change it if needed, press Enter to save and go to the next one.", guide: "fixNames" },
     sprayRotation: { text: "The app looks at the last two sprays for the same kind of problem. If the same [[rotation|group]] was used, it warns you so pests don't build resistance. It's a warning only: you can still save.", guide: "spray" },
@@ -410,7 +412,7 @@ export const en: HelpText = {
           "After saving, print its tag with **Print tag**. Scanning the tag's QR code with a phone opens the lot.",
         ] },
         { heading: "Finding lots", body: [
-          "**Search** takes any words: plant, lot code, supplier, size, customer, place or notes (e.g. **echinacea 38 darwin**).",
+          "**Search** takes any words: plant, [[lotCode|lot code]], [[plantCode|plant code]], supplier, size, customer, place or notes (e.g. **echinacea 38 darwin**).",
           "**Status** shows lots **On the floor** to start with. **Where** shows one house or bench. **Needs checking only** shows lots with a [[check]] flag.",
           "Click a column heading to sort by it. Point at **Started in** to see how many seeds or cuttings went in.",
         ] },
@@ -595,6 +597,13 @@ export const en: HelpText = {
         { heading: "Renaming", body: [
           "Pick a plant on the left and change its [[acceptedName|accepted name]]. The old name is kept as a former name, so searches and imports still find it.",
           "Orders, lots and lead time records stay with the plant. Nothing is lost.",
+        ] },
+        { heading: "Plant code", body: [
+          "Every plant has a [[plantCode|plant code]], like **ECHIMA** for Echinacea- Magnus. New [[lotCode|lot codes]] start with it: **ECHIMA-26-007** is the 7th Magnus lot started in 2026.",
+          "The app makes the code from the name the way our SKUs are made, without the size (the size changes when a lot is transplanted). When two plants would get the same code, the app adds letters: **DIGIDAPE** and **DIGIDAPU** for Dalmatian Peach and Dalmatian Purple.",
+          "A code never changes on its own once a lot has it. If Dalmatian Purple is added after Peach already has lots as **DIGIDAP**, Purple gets the longer code and Peach keeps its own, so tags already out in the houses stay right.",
+          "To fix a code, type the new one under **Plant code** and press **Change code**. Lots already made keep the old code. The old code stays listed as a former code, still finds the plant when searching, and no other plant can be given it.",
+          "Renaming a plant changes its code too, but only if no lot has the code yet (for example a misspelt plant added while entering an order).",
         ] },
         { heading: "Native", body: [
           "Tick or untick **Native** under the accepted name. It's shown next to the name, never as part of it.",
