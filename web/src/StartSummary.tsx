@@ -43,11 +43,54 @@ const asPlugs = (r: Row, plants: number) => {
   return r.plantsNeeded > 0 ? (plants * plugs) / r.plantsNeeded : plants;
 };
 
+export type StartRow = Row;
 type Row = {
   plantId: number; plant: string; lines: { line: OrderLine; short: number; per: number; startBy: LineStartBy | null }[];
   startBy: LineStartBy | null; // earliest start-by among its orders, for this list's method
   plantsNeeded: number; spare: number; planned: number; toStart: number;
 };
+
+/** One row per plant: its orders still short (that `include` keeps), spare trays on the floor, jobs already on a list,
+ *  and what's still to start. Used by To do > What needs starting and by Plug Program > Add to to do list. */
+export function buildStartRows({ kind, lists, lines, lots, tasks, startBy, include }: {
+  kind: TaskKind; lists: Lists; lines: OrderLine[]; lots: Lot[]; tasks: Task[]; startBy: Record<number, LineStartBy[]> | null;
+  include: (l: OrderLine, sb: LineStartBy | null) => boolean;
+}): StartRow[] {
+  const method = kind === "seeding" ? "seed" : "cuttings";
+  const lineMap = new Map(lines.map((l) => [l.id, l]));
+  const by = new Map<number, Row>();
+  const lineStart = (l: OrderLine) => (startBy?.[l.id] ?? []).find((x) => x.method === LEAD_METHOD[kind] && x.lastStart) ?? null;
+  for (const l of lines) {
+    if (l.cancelled || l.customer_kind === "internal" || l.shipment_status === "shipped" || !l.plant_id) continue;
+    const sb = lineStart(l);
+    if (!include(l, sb)) continue;
+    const short = stillNeeds(l);
+    if (short <= 0) continue;
+    let r = by.get(l.plant_id);
+    if (!r) by.set(l.plant_id, (r = { plantId: l.plant_id, plant: l.plant ?? "?", lines: [], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 }));
+    const per = perPlug(l, method);
+    r.lines.push({ line: l, short, per, startBy: sb });
+    if (sb && (!r.startBy || sb.lastStart! < r.startBy.lastStart!)) r.startBy = sb;
+    r.plantsNeeded += short * per;
+  }
+  for (const t of lots) {
+    const r = t.plant_id ? by.get(t.plant_id) : undefined;
+    if (!r || !ACTIVE.includes(t.status)) continue;
+    r.spare += Math.max(0, sparePlants(t, lineMap) ?? 0);
+  }
+  for (const t of tasks) {
+    const r = by.get(t.plant_id);
+    if (!r || t.status !== "planned" || t.kind === "transplanting") continue;
+    r.planned += taskPlants(lists, t);
+  }
+  for (const r of by.values()) {
+    r.lines.sort((a, b) => a.line.target_date.localeCompare(b.line.target_date));
+    r.toStart = Math.max(0, Math.round(r.plantsNeeded - r.spare - r.planned));
+  }
+  // Soonest start-by first; plants with no start-by (not enough history) go by ship date after them.
+  const firstDate = (r: Row) => r.startBy?.lastStart ?? r.lines[0].line.target_date;
+  return [...by.values()].sort((a, b) => firstDate(a).localeCompare(firstDate(b)) || a.plant.localeCompare(b.plant));
+}
 
 export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks, allMethods, setAllMethods, onAdded, reloadLists }: {
   kind: TaskKind; lists: Lists; lines: OrderLine[]; lots: Lot[]; tasks: Task[]; weeks: number; setWeeks: (n: number) => void;
@@ -55,49 +98,15 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
 }) {
   const [onlyToStart, setOnlyToStart] = useState(true);
   const [open, setOpen] = useState<number | null>(null);
-  const method = kind === "seeding" ? "seed" : "cuttings";
   const [startBy, setStartBy] = useState<Record<number, LineStartBy[]> | null>(null);
   const [byStart, setByStart] = usePref("todo", "includeByStart", true);
   useEffect(() => { api.startBy().then(setStartBy).catch(() => setStartBy({})); }, []);
 
   const rows = useMemo(() => {
     const cutoff = addDays(today(), weeks * 7);
-    const lineMap = new Map(lines.map((l) => [l.id, l]));
-    const by = new Map<number, Row>();
-    const lineStart = (l: OrderLine) => (startBy?.[l.id] ?? []).find((x) => x.method === LEAD_METHOD[kind] && x.lastStart) ?? null;
-    for (const l of lines) {
-      if (l.cancelled || l.customer_kind === "internal" || l.shipment_status === "shipped" || !l.plant_id) continue;
-      const sb = lineStart(l);
-      // Ships inside the window, or (when ticked) ships later but has to be started inside it.
-      if (l.target_date > cutoff && !(byStart && sb?.lastStart && sb.lastStart <= cutoff)) continue;
-      if (!allMethods && !kindsForProp(l.prop_method).includes(kind)) continue;
-      const short = stillNeeds(l);
-      if (short <= 0) continue;
-      let r = by.get(l.plant_id);
-      if (!r) by.set(l.plant_id, (r = { plantId: l.plant_id, plant: l.plant ?? "?", lines: [], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 }));
-      const per = perPlug(l, method);
-      r.lines.push({ line: l, short, per, startBy: sb });
-      if (sb && (!r.startBy || sb.lastStart! < r.startBy.lastStart!)) r.startBy = sb;
-      r.plantsNeeded += short * per;
-    }
-    for (const t of lots) {
-      const r = t.plant_id ? by.get(t.plant_id) : undefined;
-      if (!r || !ACTIVE.includes(t.status)) continue;
-      r.spare += Math.max(0, sparePlants(t, lineMap) ?? 0);
-    }
-    for (const t of tasks) {
-      const r = by.get(t.plant_id);
-      if (!r || t.status !== "planned" || t.kind === "transplanting") continue;
-      r.planned += taskPlants(lists, t);
-    }
-    for (const r of by.values()) {
-      r.lines.sort((a, b) => a.line.target_date.localeCompare(b.line.target_date));
-      r.toStart = Math.max(0, Math.round(r.plantsNeeded - r.spare - r.planned));
-    }
-    // Soonest start-by first; plants with no start-by (not enough history) go by ship date after them.
-    const firstDate = (r: Row) => r.startBy?.lastStart ?? r.lines[0].line.target_date;
-    return [...by.values()].sort((a, b) => firstDate(a).localeCompare(firstDate(b)) || a.plant.localeCompare(b.plant));
-  }, [lines, lots, tasks, weeks, allMethods, kind, lists, method, startBy, byStart]);
+    return buildStartRows({ kind, lists, lines, lots, tasks, startBy,
+      include: (l, sb) => (l.target_date <= cutoff || !!(byStart && sb?.lastStart && sb.lastStart <= cutoff)) && (allMethods || kindsForProp(l.prop_method).includes(kind)) });
+  }, [lines, lots, tasks, weeks, allMethods, kind, lists, startBy, byStart]);
 
   const shown = onlyToStart ? rows.filter((r) => r.toStart > 0) : rows;
 
@@ -162,7 +171,7 @@ function summarizeSizes(r: Row) {
   return [...m.entries()].map(([k, v]) => `${fmtInt(v.plugs)} in ${k.split("|")[0]}s (${fmtNum(v.per)}/plug)`).join(", ");
 }
 
-function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void }) {
+export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId }: { r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void; orderLineId?: number }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const take = takePct(lists, r.plantId, kind);
@@ -202,7 +211,7 @@ function StartOptions({ r, kind, lists, onAdded, reloadLists }: { r: Row; kind: 
       if (saveIt) await api.saveMethod({ plant_id: r.plantId, kind, tray_size: size, seeds_per_cell: per });
       const plugs = r.lines.reduce((s, x) => s + x.short, 0);
       await api.createTask({
-        kind, plant_id: r.plantId, size, trays, per_cell: per, planned_for: week || null,
+        kind, plant_id: r.plantId, size, trays, per_cell: per, planned_for: week || null, order_line_id: orderLineId ?? null,
         covers: `${r.lines.length} order${r.lines.length === 1 ? "" : "s"}, ${fmtInt(plugs)} plugs, first ${fmtDate(r.lines[0].line.target_date)}`,
       });
       if (saveIt) reloadLists();

@@ -141,7 +141,7 @@ function App() {
     if (!lists) return null;
     switch (t.screen) {
       case "orders": return <Orders lists={lists} reloadLists={reloadLists} />;
-      case "grid": return <PlugProgram lists={lists} />;
+      case "grid": return <PlugProgram lists={lists} reloadLists={reloadLists} />;
       case "todo": return <ToDo lists={lists} reloadLists={reloadLists} />;
       case "allocate": return <Allocate key={t.allocPlant ?? ""} lists={lists} startPlant={t.allocPlant ?? ""} />;
       case "lots": return <Lots lists={lists} openCode={t.openLot ?? ""} onOpened={() => set((l) => update(l, t.id, { openLot: "" }))} newSignal={t.newLot ?? 0} />;

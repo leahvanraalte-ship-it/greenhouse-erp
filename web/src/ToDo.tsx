@@ -290,7 +290,8 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
     }
     return out;
   };
-  const [fills, setFills] = useState<Record<number, string>>(() => earliestFirst());
+  // Starts blank: allotting is done by hand on Allocate (Leah, Dec 17). Fill earliest first is there as a quick option.
+  const [fills, setFills] = useState<Record<number, string>>({});
   const usedPlants = open.reduce((s, l) => s + (Number(fills[l.id]) || 0) * perPlug(l, method), 0);
   // Shown to users in trays, not plants.
   const perTray = (cellsOf(size) ?? 0) * (Number(perCell) || 1) * (take / 100);
@@ -344,9 +345,9 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
         <>
           <p style={{ marginBottom: 6 }}>
             <b>{fmtTrays(trayCount)} {trayCount === 1 ? "tray" : "trays"} of {size}</b>{take < 100 ? `, planned at ${take}% ${task.kind === "seeding" ? "germination" : "rooting"}` : ""}.
-            {" "}Which orders should it fill? Earliest first is filled in; change any number.
+            {" "}Leave these blank to allot the trays later on the Allocate screen, or type plugs for an order now. <b>Fill earliest first</b> fills them in for you.
           </p>
-          {open.length === 0 ? <p className="muted">No orders for this plant are short. The lot will be spare until you allocate it.</p> : (
+          {open.length === 0 ? <p className="muted">No orders for this plant are short. The lot will be spare until you allot it on Allocate.</p> : (
             <table className="t">
               <thead><tr><th>Ships</th><th>Customer</th><th className="num">Size</th><th className="num">Still needs <Unit of="plugs" /></th><th className="num">From this lot <Unit of="plugs" /></th></tr></thead>
               <tbody>
@@ -364,7 +365,10 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
           )}
           <div className="row-end" style={{ justifyContent: "space-between", alignItems: "center" }}>
             <span className={usedPlants > expected + 0.5 ? "chip bad" : "muted"}>Uses about {fmtTrays(usedTrays)} of {fmtTrays(trayCount)} trays{usedPlants > expected + 0.5 ? ": more than you have" : `, ${fmtTrays(Math.max(0, trayCount - usedTrays))} spare`}</span>
-            <button className="btn small" onClick={() => setFills(earliestFirst())}>Refill earliest first</button>
+            <span style={{ display: "flex", gap: 6 }}>
+              {Object.values(fills).some((v) => Number(v) > 0) && <button className="btn small" onClick={() => setFills({})}>Clear</button>}
+              <button className="btn small" onClick={() => setFills(earliestFirst())}>Fill earliest first</button>
+            </span>
           </div>
           <label className="field" style={{ marginTop: 14 }}>Notes for the lot<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         </>

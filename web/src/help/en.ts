@@ -105,7 +105,7 @@ export const en: HelpText = {
     workbar: { text: "The [[workDate|work date]] is the day new entries are dated (change it to enter old paper tags). The [[job]] opens the quickest screen for what you're doing. Both go back to today and Everything each morning.", guide: "workbar" },
     todoWindow: { text: "How far ahead to look, in weeks. Plants with orders shipping in that time that still need plugs are listed.", guide: "todo" },
     todoLists: { text: "Your own work lists. Add what you plan to start, mark it done when it's done, and it can become a lot.", guide: "todo" },
-    gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to change it.", guide: "grid" },
+    gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to add that plant to a to do list or open the order line.", guide: "grid" },
     leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
     growingInfo: { text: "What this plant likes: [[ph]] and [[ec]] ranges, temperatures in °C, light and [[hardiness|hardiness zones]]. Leave anything you don't know blank. Every change is kept under **Show changes**.", guide: "names" },
     plantCode: { text: "The start of every new [[lotCode|lot code]] for this plant. Change it only if it's wrong: lots already made keep the old code, and the old code is kept so no other plant can ever use it.", guide: "names" },
@@ -325,9 +325,14 @@ export const en: HelpText = {
       intro: "The big picture, like the old Plug Program sheet: every variety and size down the side, every shipment across the top.",
       sections: [
         { heading: "Reading it", body: [
-          "Each number is plugs ordered for that shipment. Click a number to open the line and change it.",
+          "Each number is plugs ordered for that shipment. Click a number and pick **Add to to do list** or **Open the order line**.",
           "**Trays on floor** counts growing or saleable lots for those orders, plus unlinked lots of the same plant and size. **Trays to start** is what's still needed.",
           "The line at the top adds it all up: plugs, trays needed, on the floor, and still to start.",
+        ] },
+        { heading: "Adding to a to do list", body: [
+          "Click a number, then **Add to to do list**. Pick **Seeding**, **Cuttings** or **Splitting** at the top (it starts on the list that matches the line's [[prop|prop code]]).",
+          "It shows the same ways to start as To do (e.g. 1×128 at 2 per cell), worked out for this plant's orders shipping up to the one you clicked, after [[spare]] trays and jobs already on a list. Change the week or type your own way, then **Add to … list**.",
+          "Jobs already on a list for the plant are shown at the top, so you don't add it twice. Even if the orders are covered, you can still add a job for [[extras]].",
         ] },
         { heading: "Status", body: [
           "The small coloured letter beside a number is that line's status, with the same colours as Liner Sales. The key above the table shows them all.",
@@ -363,7 +368,9 @@ export const en: HelpText = {
         ] },
         { heading: "Your lists", body: [
           "Pick **Seeding**, **Cuttings**, **Splitting** or **Transplanting** at the top. **+ Add to list** adds a job by hand.",
-          "Each job shows the week it's planned for and what it's for. Mark it done when the work is done: seeding and cuttings become lots.",
+          "Each job shows the week it's planned for and what it's for. Mark it **Done** when the work is done: seeding and cuttings become lots.",
+          "The Done window leaves the orders blank, so you can allot the trays yourself later on the Allocate screen. **Fill earliest first** fills them in for you if you want.",
+          "You can also add jobs straight from the Plug Program: click a number and pick **Add to to do list**.",
           "**Print list** gives a paper copy for the greenhouse.",
         ] },
         { heading: "Transplanting list", body: [
@@ -385,7 +392,8 @@ export const en: HelpText = {
           "Each row is an order, earliest ship date first. Each column is a lot on the floor, with its trays, lot code and status at the top.",
           "Type how many trays of that lot go to that order (quarters are fine: 1.5, 0.25). It saves when you move to another box.",
           "The **left** number at the top of a lot updates as you type. Red means more is given out than the lot has.",
-          "**Short or extra** on each row shows how far off the order is, in trays.",
+          "**Given / needs** on each row shows trays given to the order out of the trays it still needs, e.g. **5/4 trays**. Dark green means it has [[extras]] (the +1 says how many), light green means exactly covered, orange means [[short]].",
+          "The bar above the table adds it up: extras given out and to how many orders, orders still short, and trays on the floor not given to anyone yet. Handy for checking there are enough extras to go around.",
           "A small tag like **128 → 38** means the lot needs transplanting into the order's size. It's added to To do > Transplanting.",
           "Seed lots allow for [[take|expected germination]], so one tray may cover a little less than a full tray of plugs.",
         ] },
