@@ -178,8 +178,6 @@ export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId
   const [takeEdit, setTakeEdit] = useState(String(take));
   const sbDate = r.startBy?.lastStart ?? null;
   const [week, setWeek] = useState(sbDate && sbDate > today() ? weekOf(sbDate) : weekOf(today()));
-  const [cSize, setCSize] = useState(kind === "seeding" ? "288" : "72");
-  const [cPer, setCPer] = useState("1");
   const [cTrays, setCTrays] = useState("");
   const [remember, setRemember] = useState(true);
   const seed = kind === "seeding";
@@ -203,6 +201,9 @@ export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId
     return out.filter((o) => { const k = `${o.size}|${o.per}`; if (seen.has(k)) return false; seen.add(k); return true; });
   }, [r, lists, kind, seed]);
 
+  // "Your own" starts as the first suggestion (for cuttings and splits, the order's own size).
+  const [cSize, setCSize] = useState(() => options[0]?.size ?? (seed ? "128" : cellsOf(r.lines[0]?.line.size) ? r.lines[0].line.size : "72"));
+  const [cPer, setCPer] = useState(() => String(options[0]?.per ?? 1));
   const traysFor = (size: string, per: number) => roundTrays(need / ((cellsOf(size) ?? 1) * per * (take / 100)) || 0);
 
   async function add(size: string, per: number, trays: number, saveIt = false) {
@@ -230,68 +231,64 @@ export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId
 
   const customTrays = cTrays ? Number(cTrays) : traysFor(cSize, Number(cPer) || 1);
 
+  const plugsLabel = (n: number) => `${fmtInt(Math.max(0, asPlugs(r, n)))} plugs`;
+  const ownMakes = makes(cSize, Number(cPer) || 1, customTrays);
+
   return (
-    <div style={{ padding: "6px 4px" }}>
+    <div className="startopts">
       {error && <div className="banner err">{error}</div>}
-      <div className="bar" style={{ alignItems: "end" }}>
-        <label>Week of<input type="date" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
-        {sbDate && <div className="muted" style={{ alignSelf: "center" }}>Start by <b>{fmtDate(sbDate)}</b> at the latest ({r.startBy!.working} day lead time, grade {r.startBy!.grade})</div>}
-        <label>Expected {seed ? "germination" : "rooting"} for this plant (%)
-          <span style={{ display: "flex", gap: 6 }}>
-            <input type="number" min={1} max={100} value={takeEdit} onChange={(e) => setTakeEdit(e.target.value)} style={{ width: 80 }} />
-            {Number(takeEdit) !== take && <button className="btn small" onClick={saveTake}>Save</button>}
-          </span>
+      <div className="so-head">
+        <div><span className="muted">Still to start</span> <b>{plugsLabel(need)}</b></div>
+        {sbDate && <div><span className="muted">Start by</span> <b>{fmtDate(sbDate)}</b> <span className="muted">({r.startBy!.working} days, grade {r.startBy!.grade})</span></div>}
+        <label className="so-inline">Week of <input type="date" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
+        <label className="so-inline">Expected {seed ? "germination" : "rooting"}
+          <input type="number" min={1} max={100} value={takeEdit} onChange={(e) => setTakeEdit(e.target.value)} style={{ width: 64 }} />%
+          {Number(takeEdit) !== take && <button className="btn small" onClick={saveTake}>Save</button>}
         </label>
-        <div className="muted" style={{ alignSelf: "center" }}>Still to start: <b>{fmtInt(asPlugs(r, need))} plugs</b></div>
       </div>
-      <table className="t" style={{ marginBottom: 12 }}>
-        <thead><tr><th>Way to start</th><th className="num"><Unit of="trays" /></th><th className="num">Covers about <Unit of="plugs" /></th><th className="num">Extra <Unit of="plugs" /></th><th></th></tr></thead>
+      <table className="t so-table">
+        <thead><tr><th>Way to start</th><th className="num">Makes about <Unit of="plugs" /></th><th className="num">Extra <Unit of="plugs" /></th><th></th></tr></thead>
         <tbody>
           {options.map((o) => {
             const trays = traysFor(o.size, o.per);
             const m = makes(o.size, o.per, trays);
             return (
               <tr key={`${o.size}|${o.per}`}>
-                <td>{fmtNum(trays)} {trays === 1 ? "tray" : "trays"} of {o.size}, {fmtNum(o.per)} per cell {o.saved && <span className="chip none">saved</span>}</td>
-                <td className="num">{fmtNum(trays)}</td>
-                <td className="num">{fmtInt(asPlugs(r, m))} plugs</td>
-                <td className="num">{fmtInt(asPlugs(r, m - need))}</td>
-                <td><button className="btn small primary" disabled={busy} onClick={() => add(o.size, o.per, trays)}>Add to {kind} list</button></td>
+                <td className="nw"><b>{fmtNum(trays)} {trays === 1 ? "tray" : "trays"} of {o.size}</b>, {fmtNum(o.per)} per cell {o.saved && <span className="chip none">saved</span>}</td>
+                <td className="num nw">{fmtInt(asPlugs(r, m))}</td>
+                <td className="num nw">{fmtInt(asPlugs(r, m - need))}</td>
+                <td className="nw"><button className="btn small primary" disabled={busy} onClick={() => add(o.size, o.per, trays)}>Add</button></td>
               </tr>
             );
           })}
-          <tr>
-            <td>
-              <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                Your own:
-                <input type="number" min={0.25} step={seed ? 1 : 0.25} value={cTrays} placeholder={fmtNum(customTrays)} onChange={(e) => setCTrays(e.target.value)} style={{ width: 70 }} /> <Unit of="trays" /> of
-                <select value={cSize} onChange={(e) => setCSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select>,
-                <input type="number" min={0.5} step={0.5} value={cPer} onChange={(e) => setCPer(e.target.value)} style={{ width: 60 }} /> per cell
-              </span>
+          <tr className="so-own">
+            <td className="nw">
+              <span className="muted">Your own:</span>{" "}
+              <input type="number" min={0.25} step={seed ? 1 : 0.25} value={cTrays} placeholder={fmtNum(customTrays)} onChange={(e) => setCTrays(e.target.value)} aria-label="Trays" style={{ width: 64 }} />{" "}
+              <Unit of="trays" /> of{" "}
+              <select value={cSize} onChange={(e) => setCSize(e.target.value)} aria-label="Tray size">{SIZES.map((x) => <option key={x}>{x}</option>)}</select>,{" "}
+              <input type="number" min={0.5} step={0.5} value={cPer} onChange={(e) => setCPer(e.target.value)} aria-label="Per cell" style={{ width: 56 }} /> per cell
+              <label className="check so-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember for this plant</label>
             </td>
-            <td className="num">{fmtNum(customTrays)}</td>
-            <td className="num">{fmtInt(asPlugs(r, makes(cSize, Number(cPer) || 1, customTrays)))} plugs</td>
-            <td className="num">{fmtInt(asPlugs(r, makes(cSize, Number(cPer) || 1, customTrays) - need))}</td>
-            <td>
-              <label className="check" style={{ fontSize: 12 }}><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember for this plant</label>
-              <button className="btn small primary" disabled={busy || !(customTrays > 0)} onClick={() => add(cSize, Number(cPer) || 1, customTrays, remember)}>Add to {kind} list</button>
-            </td>
+            <td className="num nw">{fmtInt(asPlugs(r, ownMakes))}</td>
+            <td className="num nw">{fmtInt(asPlugs(r, ownMakes - need))}</td>
+            <td className="nw"><button className="btn small primary" disabled={busy || !(customTrays > 0)} onClick={() => add(cSize, Number(cPer) || 1, customTrays, remember)}>Add</button></td>
           </tr>
         </tbody>
       </table>
-      <div className="muted" style={{ marginBottom: 4 }}>Orders this covers, earliest first</div>
-      <table className="t">
-        <thead><tr><th>Ships</th><th>Start by</th><th>Customer</th><th className="num">Size</th><th>Prop</th><th className="num">Still needed <Unit of="plugs" /></th><th className="num" title="Seeds or cuttings per plug">#/ per plug</th></tr></thead>
+      <div className="so-sub">Adds to the <b>{kind}</b> list. Orders this covers, earliest first:</div>
+      <table className="t so-table">
+        <thead><tr><th>Ships</th><th>Customer</th><th>Size</th><th>Prop</th><th className="num">Still needed <Unit of="plugs" /></th><th className="num" title="Seeds or cuttings per plug">#/ per plug</th><th>Start by</th></tr></thead>
         <tbody>
           {r.lines.map((x) => (
             <tr key={x.line.id}>
-              <td style={{ whiteSpace: "nowrap" }}>{fmtDate(x.line.target_date)}</td>
-              <td><StartByChips list={x.startBy ? [x.startBy] : []} line={x.line} /></td>
+              <td className="nw">{fmtDate(x.line.target_date)}</td>
               <td>{x.line.customer}</td>
-              <td className="num">{x.line.size}</td>
+              <td className="nw">{x.line.size}s</td>
               <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>
               <td className="num">{fmtInt(x.short)}</td>
               <td className="num">{fmtNum(x.per)}{x.line.per_seed === null && x.line.per_cutting === null ? <span className="muted" title="Not in Plant List Reference; counted as 1"> ?</span> : ""}</td>
+              <td className="nw">{x.startBy ? <StartByChips list={[x.startBy]} line={x.line} /> : <span className="muted">no history</span>}</td>
             </tr>
           ))}
         </tbody>
