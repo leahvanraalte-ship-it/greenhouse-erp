@@ -59,7 +59,8 @@ export const ITEMS: Item[] = [
   // Plant names and lists
   { key: "names_tab", n: 24, area: "Plant names and lists", label: "Plant names tab", covers: "Name catalogue, former names, Names to fix", options: VN, start: s("view", "view", "view") },
   { key: "name_aliases", n: 25, area: "Plant names and lists", label: "Add former names and spellings", covers: "Add or switch off old names, synonyms", options: EN, start: s("edit", "edit", "none") },
-  { key: "plant_rename", n: 26, area: "Plant names and lists", label: "Rename or merge plants", covers: "Change a plant's name or plant code, merge two plants, mark reviewed", options: EN, start: s("edit", "edit", "none") },
+  { key: "plant_rename", n: 26, area: "Plant names and lists", label: "Rename or merge plants", covers: "Change a plant's name, merge two plants, mark reviewed", options: EN, start: s("edit", "edit", "none") },
+  { key: "plant_code", n: 55, area: "Plant names and lists", label: "Change plant codes", covers: "Change a plant's code (the start of its lot codes, e.g. ECHIMA). Old codes are kept", options: EN, start: s("none", "edit", "none") },
   { key: "growing_info", n: 52, area: "Plant names and lists", label: "Growing info", covers: "Per plant: pH and EC ranges, day and night temperatures, light, hardiness zones, growing notes, and their change history", options: EVN, start: s("edit", "edit", "view") },
   { key: "customers", n: 27, area: "Plant names and lists", label: "Customers list", covers: "Rename customers, mark reviewed", options: EN, start: s("edit", "edit", "none") },
   { key: "other_lists", n: 28, area: "Plant names and lists", label: "Other lists", covers: "Locations, suppliers, tray sizes (no screen yet; Grower and Sales will edit later)", options: EVN, start: s("view", "view", "view"), later: true },
@@ -155,7 +156,7 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
 
   "PUT /api/lead-times/leave-out": { key: "lead_leave_out", need: "edit" },
   "PUT /api/settings": { key: "take_pct", need: "edit" },
-  "PATCH /api/plants/:id": { key: (b) => (b && (b.name !== undefined || b.code !== undefined || b.needs_review !== undefined || b.is_native !== undefined) ? "plant_rename" : "take_pct"), need: "edit" },
+  "PATCH /api/plants/:id": { key: (b) => (b?.code !== undefined ? "plant_code" : b && (b.name !== undefined || b.needs_review !== undefined || b.is_native !== undefined) ? "plant_rename" : "take_pct"), need: "edit" },
   "POST /api/plant-methods": { key: "seed_methods", need: "edit" },
 
   "POST /api/plant-names": { key: "name_aliases", need: "edit" },
