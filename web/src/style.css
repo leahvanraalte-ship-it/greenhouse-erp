@@ -537,3 +537,5 @@ aside.side { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; z-index:
 .so-both .banner { margin: 0 0 8px; }
 .so-lots { font-size: 14px; }
 .so-lots ul { margin: 4px 0 0; padding-left: 20px; }
+.startopts .perbox { width: 58px; padding: 2px 4px; text-align: right; }
+.startopts .so-perask { margin: 4px 0 8px; }

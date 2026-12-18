@@ -332,6 +332,7 @@ export const en: HelpText = {
         { heading: "Adding to a to do list", body: [
           "Click a number, then **Add to to do list**. Pick **Seeding**, **Cuttings** or **Splitting** at the top (it starts on the list that matches the line's [[prop|prop code]]).",
           "It shows the same ways to start as To do (e.g. 1×128 at 2 per cell), worked out for this plant's orders shipping up to the one you clicked, after [[spare]] trays and jobs already on a list. Change the week or type your own way (it starts as the first suggestion, e.g. the order's own size for cuttings), then press **Add** on the way you want.",
+          "The **#/ per plug** in the orders table (how many plants end up in each finished plug, from Plant List Reference) can be changed: click it and type a new number. The app asks **Remember for this plant and size** (saves it for next time) or **Just this time** (only for this job). Seeding 3 per cell and splitting down to 2 per plug at transplant is fine: the app counts plants, so it adds up.",
           "**Already on the to-do list** at the top shows every job for the plant: which list, how many trays of what size, the week, and who it's for. So you don't add it twice. Even if the orders are covered, you can still add a job for [[extras]].",
         ] },
         { heading: "Adding Millgrove at the same time", body: [

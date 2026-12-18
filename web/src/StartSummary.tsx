@@ -9,6 +9,7 @@ import { usePref } from "./prefs.ts";
 import { cellsOf, fmtInt, perPlug, sparePlants, stillNeeds } from "./plants.ts";
 import { Unit } from "./parts.tsx";
 import { shortDate } from "../../shared/plugProgram.ts";
+import { can } from "./auth.ts";
 
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const ACTIVE = ["growing", "saleable"];
@@ -184,7 +185,7 @@ const mgPlugsNeeded = (l: OrderLine, p: MgPick) => stillNeeds(l) * (p.double && 
 const mgSuggestTrays = (l: OrderLine, p: MgPick) => Math.max(1, Math.ceil(mgPlugsNeeded(l, p) / (cellsOf(p.size) ?? 38) - 1e-9));
 const mgTrays = (l: OrderLine, p: MgPick) => (p.trays !== "" && Number(p.trays) > 0 ? Number(p.trays) : mgSuggestTrays(l, p));
 
-export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, orderLineId, tasks, millgrove, suggestMonth, pickLineId }: {
+export function StartOptions({ r: baseIn, kind, lists, onAdded, reloadLists, orderLineId, tasks, millgrove, suggestMonth, pickLineId }: {
   r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void; orderLineId?: number;
   /** Jobs already on the lists, to show what's planned for this plant and who it's for. */
   tasks?: Task[];
@@ -199,6 +200,16 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
   const [busy, setBusy] = useState(false);
   const seed = kind === "seeding";
   const method = seed ? "seed" : "cuttings";
+
+  // Final #/ per plug, editable here. Keyed by the order's size (Millgrove: FLEX). A change counts for this
+  // window; "Remember" also saves it for the plant and size (Plant List Reference).
+  const [perOv, setPerOv] = useState<Record<string, number>>({});
+  const [perAsk, setPerAsk] = useState<{ size: string; per: number } | null>(null);
+  const [perNote, setPerNote] = useState("");
+  const perFor = (size: string, dflt: number) => perOv[size] ?? dflt;
+  const adjLines = baseIn.lines.map((x) => ({ ...x, per: perFor(x.line.size, x.per) }));
+  const perDelta = adjLines.reduce((n, x, i) => n + x.short * (x.per - baseIn.lines[i].per), 0);
+  const base: Row = { ...baseIn, lines: adjLines, plantsNeeded: baseIn.plantsNeeded + perDelta, toStart: Math.max(0, baseIn.toStart + perDelta) };
 
   // ---- Millgrove's need for this plant: same month as the customer order ticked, the next one shown, the rest on request.
   const mgOpen = useMemo(() => (millgrove ?? [])
@@ -222,9 +233,9 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
   const mgPlugsTyped = (l: OrderLine, p: MgPick) => (p.plugs !== "" && Number(p.plugs) > 0 ? Number(p.plugs) : stillNeeds(l));
   const mgChosen = mgOpen.filter((l) => pickOf(l).on).map((l) => {
     const p = pickOf(l);
-    if (!byTray) return { line: l, short: mgPlugsTyped(l, p), per: perPlug(l, method), startBy: null, mg: { trays: 0, size: "", double: false } };
+    if (!byTray) return { line: l, short: mgPlugsTyped(l, p), per: perFor(l.size, perPlug(l, method)), startBy: null, mg: { trays: 0, size: "", double: false, orig: l.size } };
     const trays = mgTrays(l, p);
-    return { line: { ...l, size: p.size }, short: trays * (cellsOf(p.size) ?? 0), per: perPlug(l, method), startBy: null, mg: { trays, size: p.size, double: p.double && p.size === "72" } };
+    return { line: { ...l, size: p.size }, short: trays * (cellsOf(p.size) ?? 0), per: perFor(l.size, perPlug(l, method)), startBy: null, mg: { trays, size: p.size, double: p.double && p.size === "72", orig: l.size } };
   });
   const mgPlants = mgChosen.reduce((s, x) => s + x.short * x.per, 0);
   // The row the ways to start are worked out for: the customers' orders plus the Millgrove months ticked.
@@ -327,12 +338,12 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
                     {!byTray ? (() => {
                       // Its share of the seeding, in seed trays, using the first way to start (e.g. 128s at 3 per cell).
                       const way = options[0] ?? { size: "128", per: 1 };
-                      const share = (mgPlugsTyped(l, p) * perPlug(l, method)) / ((cellsOf(way.size) ?? 128) * way.per * (take / 100));
+                      const share = (mgPlugsTyped(l, p) * perFor(l.size, perPlug(l, method))) / ((cellsOf(way.size) ?? 128) * way.per * (take / 100));
                       return (
                         <td className="so-own">
                           <b>Adds about {fmtNum(Math.round(share * 10) / 10)} {Math.round(share * 10) / 10 === 1 ? "tray" : "trays"} of {way.size} at {fmtNum(way.per)} per cell</b>
                           <div className="muted so-mg-sub">
-                            for <input type="number" min={1} step={1} value={p.plugs} placeholder={fmtInt(stillNeeds(l))} onChange={(e) => setPick(l, { plugs: e.target.value, on: true })} aria-label="Plugs for Millgrove" style={{ width: 72, padding: "2px 4px" }} /> <Unit of="plugs" /> at {fmtNum(perPlug(l, method))} per plug (type more for extras)
+                            for <input type="number" min={1} step={1} value={p.plugs} placeholder={fmtInt(stillNeeds(l))} onChange={(e) => setPick(l, { plugs: e.target.value, on: true })} aria-label="Plugs for Millgrove" style={{ width: 72, padding: "2px 4px" }} /> <Unit of="plugs" /> at {fmtNum(perFor(l.size, perPlug(l, method)))} per plug (type more for extras)
                           </div>
                         </td>
                       );
@@ -402,7 +413,21 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
           </tr>
         </tbody>
       </table>
-      <div className="so-sub">Adds to the <b>{kind}</b> list. Orders this covers, earliest first:</div>
+      <div className="so-sub">Adds to the <b>{kind}</b> list. Orders this covers, earliest first. Click a <b>#/ per plug</b> to change it.</div>
+      {perAsk && (
+        <div className="banner info so-perask">
+          You changed the #/ for <b>{r.plant}, {perAsk.size === "FLEX" ? "Millgrove (FLEX)" : `${perAsk.size}s`}</b> to <b>{fmtNum(perAsk.per)} per plug</b> {seed ? "from seed" : "from cuttings"}.
+          {" "}Remember it for this plant and size, or just this time?
+          <div className="row-end" style={{ justifyContent: "flex-start", marginTop: 6 }}>
+            {can("per_plug", "edit") && <button type="button" className="btn small primary" onClick={async () => {
+              try { await api.savePerPlug({ plant_id: r.plantId, size: perAsk.size, method, per: perAsk.per }); setPerNote(`Saved: ${fmtNum(perAsk.per)} per plug for ${perAsk.size === "FLEX" ? "FLEX" : `${perAsk.size}s`}.`); setPerAsk(null); }
+              catch (e) { setError((e as Error).message); }
+            }}>Remember for this plant and size</button>}
+            <button type="button" className="btn small" onClick={() => { setPerNote(`Just this time: ${fmtNum(perAsk.per)} per plug.`); setPerAsk(null); }}>Just this time</button>
+          </div>
+        </div>
+      )}
+      {perNote && <p className="muted" style={{ margin: "0 0 6px" }}>{perNote}</p>}
       <table className="t so-table">
         <thead><tr><th>Ships</th><th>Customer</th><th>Size</th><th>Prop</th><th className="num">Still needed <Unit of="plugs" /></th><th className="num" title="Seeds or cuttings per plug">#/ per plug</th><th>Start by</th></tr></thead>
         <tbody>
@@ -413,7 +438,16 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
               <td className="nw">{cellsOf(x.line.size) ? `${x.line.size}s` : "any size"}</td>
               <td title={PROP_NAMES[x.line.prop_method ?? ""] ?? ""}>{x.line.prop_method === "b" ? "b (both)" : x.line.prop_method}</td>
               <td className="num">{fmtInt(x.short)}</td>
-              <td className="num">{fmtNum(x.per)}{x.line.per_seed === null && x.line.per_cutting === null ? <span className="muted" title="Not in Plant List Reference; counted as 1"> ?</span> : ""}</td>
+              <td className="num">
+                {(() => {
+                  const key = "mg" in x ? (x as { mg: { orig: string } }).mg.orig : x.line.size;
+                  return <PerBox per={x.per} label={`#/ per plug for ${x.line.customer} ${x.line.size}`} onSet={(v) => {
+                    if (v === x.per) return;
+                    setPerOv((o) => ({ ...o, [key]: v })); setPerAsk({ size: key, per: v }); setPerNote("");
+                  }} />;
+                })()}
+                {x.line.per_seed === null && x.line.per_cutting === null && !(x.line.size in perOv) ? <span className="muted" title="Not in Plant List Reference; counted as 1"> ?</span> : ""}
+              </td>
               <td className="nw">{x.startBy ? <StartByChips list={[x.startBy]} line={x.line} /> : <span className="muted">no history</span>}</td>
             </tr>
           ))}
@@ -473,4 +507,13 @@ function SizeTotals({ base, mg }: { base: Row; mg: { short: number; line: OrderL
       ))}
     </div>
   );
+}
+
+/** A small #/ box: shows the number, type a new one and press Enter or click away. */
+function PerBox({ per, label, onSet }: { per: number; label: string; onSet: (v: number) => void }) {
+  const [v, setV] = useState(fmtNum(per));
+  useEffect(() => { setV(fmtNum(per)); }, [per]);
+  const done = () => { const n = Number(v); if (n > 0 && n <= 20) onSet(n); else setV(fmtNum(per)); };
+  return <input className="perbox" type="number" min={0.5} max={20} step={0.5} value={v} aria-label={label}
+    onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
 }

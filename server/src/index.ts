@@ -611,6 +611,22 @@ app.post<{ Body: { plant_id: number; kind?: string; tray_size: string; seeds_per
   return { ok: true };
 });
 
+// Final plants per plug (#/) for a plant and size, from seed or from cuttings (Plant List Reference).
+// Saved from the to-do window when the person ticks "Remember for this plant and size".
+app.put<{ Body: { plant_id: number; size: string; method: string; per: number } }>("/api/plant-sizes", async (req) => {
+  const by = who(req);
+  const b = req.body;
+  const per = Number(b.per);
+  if (!b.plant_id || !b.size || !(per > 0 && per <= 20)) throw Object.assign(new Error("Pick a plant and size, and type a number of plants per plug (like 1, 2 or 3)."), { statusCode: 400 });
+  const col = b.method === "seed" ? "per_seed" : "per_cutting";
+  return inTransaction(async (db) => {
+    const [old] = (await db.query(`SELECT ${col} AS v FROM plant_sizes WHERE plant_id = $1 AND size = $2`, [b.plant_id, b.size])).rows;
+    await db.query(`INSERT INTO plant_sizes (plant_id, size, ${col}) VALUES ($1,$2,$3) ON CONFLICT (plant_id, size) DO UPDATE SET ${col} = EXCLUDED.${col}`, [b.plant_id, b.size, per]);
+    await logChange(db, by, "plant", b.plant_id, `#/ per plug, ${b.size} ${b.method === "seed" ? "from seed" : "from cuttings"}`, old?.v ?? null, per, null);
+    return { ok: true };
+  });
+});
+
 // ---------- each person's saved settings ----------
 
 app.get("/api/prefs", async (req) => {
