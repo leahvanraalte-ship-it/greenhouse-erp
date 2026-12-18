@@ -533,3 +533,7 @@ aside.side { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; z-index:
 .startopts .so-onlist-none { margin: 0 0 8px; }
 .at2 .dbl { display: block; margin: 2px auto 0; font-size: 11px; border: 0; background: #e2ecfa; color: #1d4a86; border-radius: 6px; padding: 1px 6px; cursor: pointer; }
 .alloc tr.mg td.stick { background: #f4f9f1; }
+.so-both { margin: 4px 0 10px; }
+.so-both .banner { margin: 0 0 8px; }
+.so-lots { font-size: 14px; }
+.so-lots ul { margin: 4px 0 0; padding-left: 20px; }

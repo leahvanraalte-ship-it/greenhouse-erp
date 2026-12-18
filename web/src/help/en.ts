@@ -336,11 +336,16 @@ export const en: HelpText = {
         ] },
         { heading: "Adding Millgrove at the same time", body: [
           "If [[millgrove|Millgrove]] needs the same plant in the same month as the order you clicked, **Add Millgrove too?** shows it already ticked. Otherwise it shows Millgrove's next month, not ticked.",
-          "Pick the tray size it will go in (38, 50 or 72) and how many trays. The app suggests enough trays to cover it (e.g. **3 trays of 38**) and offers the other size as a button (e.g. **2 trays of 50**). Type more trays to make [[extras]]. The app doesn't decide 38s or 50s for you.",
-          "In 72s, **Double up (2 per gallon)** is ticked, so it suggests twice the plugs.",
+          "On the **Seeding** list, Millgrove counts in [[plug|plugs]] (type more for [[extras]]). The seed trays are 128s or 288s as usual, and you pick 38s or 50s later, when you transplant.",
+          "On the **Cuttings** (or **Splitting**) list, cuttings go straight into their final tray, so you pick Millgrove's tray (38, 50 or 72) and how many trays. The app suggests enough trays (e.g. **3 trays of 38**) and offers the other size as a button (e.g. **2 trays of 50**). It doesn't decide 38s or 50s for you. In 72s, **Double up (2 per gallon)** is ticked, so it suggests twice the plugs.",
           "**Show later Millgrove months** lists the rest. Tick as many as you like.",
           "The green tag adds it up, e.g. **In 38s: 5 trays (2 trays for customers, 3 trays for Millgrove)**, and the ways to start below are worked out for all of it together.",
           "You can also click a Millgrove number: it starts with that month ticked and the customer orders in the same month.",
+        ] },
+        { heading: "Plants grown from seed or cuttings (b)", body: [
+          "For a plant with [[prop|prop code]] **b**, the app first checks the to-do lists. If the plant is already on the Seeding or Cuttings list, it asks whether to add this to that list.",
+          "It also lists the lots of that plant on the floor, so you can see right away if cuttings could come from them.",
+          "If it's on neither list, it starts on **Cuttings** when there are lots of the plant, and on **Seeding** when there are none. You can always switch, and Cuttings is always there (gallons aren't in the app yet, so it can't see those).",
         ] },
         { heading: "Status", body: [
           "The small coloured letter beside a number is that line's status, with the same colours as Liner Sales. The key above the table shows them all.",

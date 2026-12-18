@@ -271,7 +271,9 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
   line: OrderLine; lines: OrderLine[]; lots: Lot[]; lists: Lists; reloadLists: () => void; onClose: () => void; onAdded: () => void;
 }) {
   const kinds = kindsForProp(line.prop_method);
-  const [kind, setKind] = useState<TaskKind>(kinds[0]);
+  const [kind, setKindNow] = useState<TaskKind>(kinds[0]);
+  const [picked, setPicked] = useState(false); // the person chose a list themselves
+  const setKind = (k: TaskKind) => { setKindNow(k); setPicked(true); };
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [startBy, setStartBy] = useState<Record<number, LineStartBy[]> | null>(null);
   const [error, setError] = useState("");
@@ -280,6 +282,17 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
     api.startBy().then(setStartBy).catch(() => setStartBy({}));
   }, []);
   const internal = line.customer_kind === "internal";
+  // "b" (seed or cuttings): look at the to-do lists and the lots of this plant first (Leah, Dec 18).
+  const both = line.prop_method === "b";
+  const plantLots = lots.filter((t) => t.plant_id === line.plant_id && ["growing", "saleable", "stock plants"].includes(t.status));
+  const onLists = (tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === line.plant_id && (t.kind === "seeding" || t.kind === "cuttings"));
+  const listKinds = [...new Set(onLists.map((t) => t.kind))];
+  useEffect(() => {
+    if (!both || !tasks || picked) return;
+    // Already on a list: start there (and ask). Nothing listed: cuttings if there are plants to take them from, else seeding.
+    setKindNow(listKinds[0] ?? (plantLots.length ? "cuttings" : "seeding"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [both, tasks]);
   const millgrove = useMemo(() => lines.filter((l) => l.customer_kind === "internal"), [lines]);
   const row = useMemo(() => {
     if (!tasks || !line.plant_id) return null;
@@ -307,6 +320,30 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
         </div>
       </div>
       {!tasks && !error && <p>Loading…</p>}
+      {both && tasks && (
+        <div className="so-both">
+          {listKinds.length > 0 && !picked && (
+            <div className="banner info">
+              {line.plant} is already on the <b>{listKinds.map((k) => KIND_LABEL[k]).join(" and ")}</b> list. Add this to {listKinds.length === 1 ? "that list" : "one of those lists"}?
+              <div className="row-end" style={{ justifyContent: "flex-start", marginTop: 6 }}>
+                {listKinds.map((k) => <button key={k} type="button" className="btn small primary" onClick={() => setKind(k)}>Yes, add to {KIND_LABEL[k]}</button>)}
+                {(["seeding", "cuttings"] as TaskKind[]).filter((k) => !listKinds.includes(k)).map((k) => <button key={k} type="button" className="btn small" onClick={() => setKind(k)}>No, use {KIND_LABEL[k]}</button>)}
+              </div>
+            </div>
+          )}
+          <div className="so-lots">
+            <b>Lots of {line.plant} on the floor</b>{" "}
+            {plantLots.length ? <span className="muted">(cuttings could come from these):</span> : <span className="muted">none in the app. Gallons aren't in the app yet, so you can still pick Cuttings.</span>}
+            {plantLots.length > 0 && (
+              <ul>
+                {plantLots.map((t) => (
+                  <li key={t.id}>{t.lot_code}: {fmtNum(Number(t.current_trays))} {Number(t.current_trays) === 1 ? "tray" : "trays"} of {t.current_size ?? t.upsize_size ?? t.initial_size}, {t.status}{t.location ? `, ${t.location}` : ""}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
       {row && !internal && row.toStart <= 0 && <p className="banner info" style={{ margin: "4px 0 8px" }}>These orders are already covered by spare trays or jobs on a list. You can still add a job for extras.</p>}
       {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded}
         tasks={tasks ?? []} millgrove={millgrove} suggestMonth={line.target_date.slice(0, 7)} pickLineId={internal ? line.id : undefined} />}
