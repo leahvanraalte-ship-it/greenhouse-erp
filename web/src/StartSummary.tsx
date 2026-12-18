@@ -306,7 +306,7 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
             <b>Add Millgrove too?</b>
             <span className="muted">{byTray
               ? "Millgrove's plugs are ready by the 1st of the month. Tick a month to add it to this job, and pick the tray it will be stuck in."
-              : "Millgrove's plugs are ready by the 1st of the month. Tick a month to add its plugs to this seeding. You pick 38s or 50s later, when you transplant."}</span>
+              : "Millgrove's plugs are ready by the 1st of the month. Tick a month to add it to this seeding; the trays below then cover customers and Millgrove together. You pick 38s or 50s later, when you transplant."}</span>
           </div>
           <table className="t so-table">
             <thead><tr><th></th><th>Millgrove</th><th className="num">Still needs <Unit of="plugs" /></th><th>Make</th>{byTray && <th className="muted">Or</th>}</tr></thead>
@@ -324,13 +324,19 @@ export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, order
                     <td className="nw"><b>{monthOf(l.target_date)} 1</b>{months.has(l.target_date.slice(0, 7)) && <span className="chip grow" style={{ marginLeft: 6 }}>same month</span>}
                       {listedMonths.has(monthOf(l.target_date)) && <span className="chip short" style={{ marginLeft: 6 }} title="A job on a to-do list already mentions Millgrove for this month (see above)">on a to-do list</span>}</td>
                     <td className="num">{fmtInt(stillNeeds(l))}</td>
-                    {!byTray ? (
-                      <td className="nw so-own">
-                        <input type="number" min={1} step={1} value={p.plugs} placeholder={fmtInt(stillNeeds(l))} onChange={(e) => setPick(l, { plugs: e.target.value, on: true })} aria-label="Plugs for Millgrove" style={{ width: 80 }} />{" "}
-                        <Unit of="plugs" />
-                        <div className="muted so-mg-sub">Type more for extras.</div>
-                      </td>
-                    ) : <>
+                    {!byTray ? (() => {
+                      // Its share of the seeding, in seed trays, using the first way to start (e.g. 128s at 3 per cell).
+                      const way = options[0] ?? { size: "128", per: 1 };
+                      const share = (mgPlugsTyped(l, p) * perPlug(l, method)) / ((cellsOf(way.size) ?? 128) * way.per * (take / 100));
+                      return (
+                        <td className="so-own">
+                          <b>Adds about {fmtNum(Math.round(share * 10) / 10)} {Math.round(share * 10) / 10 === 1 ? "tray" : "trays"} of {way.size} at {fmtNum(way.per)} per cell</b>
+                          <div className="muted so-mg-sub">
+                            for <input type="number" min={1} step={1} value={p.plugs} placeholder={fmtInt(stillNeeds(l))} onChange={(e) => setPick(l, { plugs: e.target.value, on: true })} aria-label="Plugs for Millgrove" style={{ width: 72, padding: "2px 4px" }} /> <Unit of="plugs" /> at {fmtNum(perPlug(l, method))} per plug (type more for extras)
+                          </div>
+                        </td>
+                      );
+                    })() : <>
                     <td className="nw so-own">
                       <input type="number" min={0.5} step={0.5} value={p.trays} placeholder={fmtNum(sug)} onChange={(e) => setPick(l, { trays: e.target.value, on: true })} aria-label="Trays for Millgrove" style={{ width: 60 }} />{" "}
                       <Unit of="trays" /> of{" "}

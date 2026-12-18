@@ -336,7 +336,7 @@ export const en: HelpText = {
         ] },
         { heading: "Adding Millgrove at the same time", body: [
           "If [[millgrove|Millgrove]] needs the same plant in the same month as the order you clicked, **Add Millgrove too?** shows it already ticked. Otherwise it shows Millgrove's next month, not ticked.",
-          "On the **Seeding** list, Millgrove counts in [[plug|plugs]] (type more for [[extras]]). The seed trays are 128s or 288s as usual, and you pick 38s or 50s later, when you transplant.",
+          "On the **Seeding** list, each Millgrove month shows what it adds in seed trays, e.g. **Adds about 1 tray of 128 at 3 per cell**, worked out from Millgrove's plugs and its #/ per plug. Type more plugs for [[extras]]. The job itself is still added as trays of 128 or 288 with seeds per cell, from the ways to start below, and you pick 38s or 50s later, when you transplant.",
           "On the **Cuttings** (or **Splitting**) list, cuttings go straight into their final tray, so you pick Millgrove's tray (38, 50 or 72) and how many trays. The app suggests enough trays (e.g. **3 trays of 38**) and offers the other size as a button (e.g. **2 trays of 50**). It doesn't decide 38s or 50s for you. In 72s, **Double up (2 per gallon)** is ticked, so it suggests twice the plugs.",
           "**Show later Millgrove months** lists the rest. Tick as many as you like.",
           "The green tag adds it up, e.g. **In 38s: 5 trays (2 trays for customers, 3 trays for Millgrove)**, and the ways to start below are worked out for all of it together.",
