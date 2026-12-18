@@ -415,7 +415,8 @@ export const en: HelpText = {
         { heading: "Millgrove", body: [
           "[[millgrove|Millgrove]] rows are shaded green and count in plugs, since Millgrove takes any tray size. Untick **Show Millgrove** on the left to hide them.",
           "Who gets shorted when there isn't enough is up to you. The app never decides it.",
-          "**Double up?** The first time you give Millgrove trays of a 72s lot, the app asks if they go **2 per gallon**. If yes, the order only counts as covered once it has twice the plugs. The box then shows **×2 per gallon**. Click that to change your answer.",
+          "**How many plugs per gallon?** The first time you give Millgrove trays of a 72s lot, the app shows the lot again (its trays of 72 and seeds or cuttings per cell) next to Millgrove's #/ per gallon, and offers **1**, **2 (double up)** or **3 (triple up)** plugs per gallon. Each choice shows the plants per gallon, whether that reaches the #/, and how many gallons your trays fill. The app picks the smallest number that reaches the #/; if the lot already has enough per cell, 1 is enough and you don't need to double up. A choice that doesn't reach the #/ can't be picked; if the lot really has more per cell than it says, fix it on the lot.",
+          "With 2 or 3 per gallon, the order only counts as covered once each gallon has its plugs (twice or three times the plugs of 72). The box then shows **×2 per gallon** (or ×3). Click that to change your answer.",
         ] },
         { heading: "Quick ways", body: [
           "**Fill earliest** gives a lot's spare trays to the earliest short orders. Point at it first to see what it would do.",

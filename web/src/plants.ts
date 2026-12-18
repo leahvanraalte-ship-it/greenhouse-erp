@@ -17,6 +17,19 @@ export function perPlug(line: Pick<OrderLine, "per_seed" | "per_cutting"> | unde
   return (method === "seed" ? seed ?? cut : cut ?? seed) || 1;
 }
 
+/** Seeds or cuttings per cell of a lot, as it stands now. */
+export const lotPerCell = (lot: Lot) => num(lot.current_per_cell ?? lot.per_cell) || 1;
+
+/**
+ * Plants one plug of an order uses from a lot. Normally the order's #/ per plug.
+ * Millgrove 72s can go 2 or 3 plugs per gallon (per_unit): then each gallon takes per_unit plugs,
+ * i.e. per_unit x the lot's per cell, or the #/ if that's more (the goal is always to reach the #/).
+ */
+export function plantsPerUnit(line: Pick<OrderLine, "per_seed" | "per_cutting"> | undefined, lot: Lot, perUnit = 1): number {
+  const need = perPlug(line, lot.method);
+  return perUnit > 1 ? Math.max(need, lotPerCell(lot) * perUnit) : need;
+}
+
 /** Plants a lot is expected to give (null when the tray size isn't a cell count). */
 export function lotPlants(lot: Lot): number | null {
   // Current size, trays and plants per plug come from the lot's transplant steps and tray log.
@@ -30,8 +43,7 @@ export function allocPlants(lot: Lot, a: Lot["allocations"][number], lines: Map<
   if (a.order_line_id) {
     const line = lines.get(a.order_line_id);
     const plugs = num(a.plugs) ?? (num(a.trays) !== null && cellsOf(line?.size) ? Number(a.trays) * cellsOf(line!.size)! : null);
-    // per_unit 2 = "doubled up": two of this lot's plugs for each one the order counts (Millgrove 72s, 2 per gallon).
-    return plugs === null ? null : plugs * perPlug(line, lot.method) * (Number(a.per_unit) || 1);
+    return plugs === null ? null : plugs * plantsPerUnit(line, lot, Number(a.per_unit) || 1);
   }
   return num(a.plants);
 }
