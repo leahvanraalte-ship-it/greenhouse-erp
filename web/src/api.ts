@@ -185,6 +185,7 @@ export const api = {
   saveSettings: (body: object) => call("PUT", "/api/settings", body),
   updatePlant: (id: number, body: object) => call("PATCH", `/api/plants/${id}`, body),
   saveMethod: (body: object) => call("POST", "/api/plant-methods", body),
+  savePerPlug: (body: { plant_id: number; size: string; method: string; per: number }) => call("PUT", "/api/plant-sizes", body),
   setAllocation: (body: object) => call<{ ok: boolean; row_version: number }>("PUT", "/api/allocations/set", body),
   tasks: () => call<Task[]>("GET", "/api/tasks"),
   createTask: (body: object) => call<Task>("POST", "/api/tasks", body),
