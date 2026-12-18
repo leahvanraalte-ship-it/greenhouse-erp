@@ -27,3 +27,17 @@ ALTER TABLE order_lines ADD COLUMN changed_by TEXT;
 
 -- Which Millgrove row a monthly amount belongs to (two rows of one plant, e.g. 1gal and 2gal, stay apart).
 ALTER TABLE order_lines ADD COLUMN millgrove_row_id INTEGER REFERENCES millgrove_plants(id) ON DELETE SET NULL;
+
+-- Millgrove amounts already in the app get their row (the rough number, notes and plants with
+-- no amounts come from the sheet on the next import).
+INSERT INTO millgrove_plants (season, plant_id)
+SELECT DISTINCT season_start_year(s.target_date), l.plant_id
+  FROM order_lines l JOIN shipments s ON s.id = l.shipment_id JOIN customers c ON c.id = s.customer_id
+ WHERE c.kind = 'internal' AND l.plant_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+UPDATE order_lines l SET millgrove_row_id = m.id
+  FROM shipments s, customers c, millgrove_plants m
+ WHERE s.id = l.shipment_id AND c.id = s.customer_id AND c.kind = 'internal'
+   AND m.season = season_start_year(s.target_date) AND m.plant_id = l.plant_id AND m.product = ''
+   AND l.millgrove_row_id IS NULL
+   AND NOT EXISTS (SELECT 1 FROM plug_seasons ps WHERE ps.start_year = m.season AND ps.closed_at IS NOT NULL); -- closed seasons stay locked
