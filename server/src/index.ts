@@ -467,9 +467,9 @@ async function setAllocation(db: Client, by: string, lotId: number, lineId: numb
     await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, plugs, plants, trays, created_by, notes, per_unit) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
       [lotId, lineId, custId, lineId ? amount : null, lineId ? null : amount, trays, by, reason || null, lineId && perUnit > 0 ? perUnit : 1]);
   }
-  const beforeDouble = existing.some((x) => Number(x.per_unit) > 1);
-  if (lineId && amount > 0 && beforeDouble !== perUnit > 1)
-    await logChange(db, by, "lot", lotId, "doubled up", beforeDouble ? "yes" : "no", perUnit > 1 ? "yes" : "no", reason);
+  const beforePer = existing.length ? Number(existing[0].per_unit) || 1 : 1;
+  if (lineId && amount > 0 && beforePer !== perUnit)
+    await logChange(db, by, "lot", lotId, "plugs per gallon", beforePer, perUnit, reason);
   if (String(before) === String(amount)) return;
   if (lineId) await logChange(db, by, "order_line", lineId, "plugs from " + lot.lot_code, before, amount, reason);
   const target = lineId
