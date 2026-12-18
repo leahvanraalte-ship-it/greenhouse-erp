@@ -271,22 +271,47 @@ try {
   const mg = sheet(ls, "Millgrove 2027");
   const millgrove = findCustomer("Millgrove")!;
   const blocks: [string, number][] = [["2027-02-01", 5], ["2027-03-01", 8], ["2027-04-01", 11], ["2027-05-01", 14], ["2027-06-01", 17], ["2027-07-01", 20]];
-  let mgLines = 0;
-  for (const cells of mg.slice(5)) {
-    const variety = text(cells[0]);
-    if (!variety) continue;
+  let mgLines = 0, mgPlants = 0;
+  const mgUnmatched: string[] = [];
+  const mgRows = mg.slice(5).filter((cells) => text(cells[0]));
+  // A plant listed twice (e.g. Perovskia for 1gal and for 2gal) keeps both rows apart by product.
+  const timesListed = new Map<number, number>();
+  for (const cells of mgRows) { const id = findPlant(text(cells[0])!); if (id) timesListed.set(id, (timesListed.get(id) ?? 0) + 1); }
+  const flexPer = new Map<number, number>((await client.query("SELECT plant_id, COALESCE(per_cutting, per_seed) AS per FROM plant_sizes WHERE size = 'FLEX'")).rows.map((r) => [r.plant_id, Number(r.per)]));
+  for (const cells of mgRows) {
+    const variety = text(cells[0])!;
+    // The Millgrove page lists every plant on the sheet, amounts or not: B rough number for the
+    // year (or STOCK / TBS / ??), D planning notes, E #per, X production notes, AD supplier timing.
+    const plantId = findPlant(variety);
+    let rowId: number | null = null;
+    if (plantId) {
+      const est = cells[1];
+      const estQty = typeof est === "number" ? Math.round(est) : num(est);
+      const estWord = estQty === null ? (text(est)?.toUpperCase().trim() ?? null) : null;
+      const product = (timesListed.get(plantId) ?? 0) > 1 ? (text(cells[3]) ?? "").toLowerCase().replace(/\s+/g, "") : "";
+      const per = num(cells[4]);
+      const [row] = (await client.query(
+        `INSERT INTO millgrove_plants (season, plant_id, product, per_plug, est_qty, est_word, planning_notes, production_notes, supplier_note)
+         VALUES (2026,$1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (season, plant_id, product) DO UPDATE SET season = EXCLUDED.season RETURNING id`,
+        [plantId, product, per && (product || per !== flexPer.get(plantId)) ? per : null, estQty,
+         estWord && ["STOCK", "TBS", "??"].includes(estWord) ? estWord : null, text(cells[3]), text(cells[23]), text(cells[29])],
+      )).rows;
+      rowId = row.id;
+      mgPlants++;
+    } else mgUnmatched.push(variety);
     for (const [month, col] of blocks) {
       const qty = num(cells[col]);
       if (!qty) continue;
       await client.query(
-        `INSERT INTO order_lines (shipment_id, plant_id, plant_name_raw, size, prop_method, qty_plugs, status, production_notes)
-         VALUES ($1,$2,$3,'FLEX',$4,$5,$6,$7)`,
-        [await shipment(millgrove, month), findPlant(variety), variety, text(cells[2]), Math.round(qty), text(cells[col + 1]), text(cells[23])],
+        `INSERT INTO order_lines (shipment_id, plant_id, plant_name_raw, size, prop_method, qty_plugs, status, production_notes, millgrove_row_id)
+         VALUES ($1,$2,$3,'FLEX',$4,$5,$6,$7,$8)`,
+        [await shipment(millgrove, month), plantId, variety, text(cells[2]), Math.round(qty), text(cells[col + 1]), text(cells[23]), rowId],
       );
       mgLines++;
     }
   }
-  report.push(`Millgrove: ${mgLines} internal order lines.`);
+  report.push(`Millgrove: ${mgLines} internal order lines, ${mgPlants} rows on the Millgrove page.`);
+  if (mgUnmatched.length) report.push(`Millgrove plants not found in the plant list (left off the Millgrove page): ${mgUnmatched.join(", ")}`);
 
   } // end of the full import (master lists and orders)
 

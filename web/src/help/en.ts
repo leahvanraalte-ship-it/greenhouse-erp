@@ -105,6 +105,8 @@ export const en: HelpText = {
     workbar: { text: "The [[workDate|work date]] is the day new entries are dated (change it to enter old paper tags). The [[job]] opens the quickest screen for what you're doing. Both go back to today and Everything each morning.", guide: "workbar" },
     todoWindow: { text: "How far ahead to look, in weeks. Plants with orders shipping in that time that still need plugs are listed.", guide: "todo" },
     todoLists: { text: "Your own work lists. Add what you plan to start, mark it done when it's done, and it can become a lot.", guide: "todo" },
+    millgroveHow: { text: "Every plant [[millgrove|Millgrove]] might grow this season, like the Millgrove sheet in Liner Sales. Type the amounts (gallons) under each month. Status and trays fill in from Allocate.", guide: "millgrove" },
+    millgroveYear: { text: "A rough number of gallons for the whole year, split up among the months later. Or **STOCK** (enough stock over winter, not growing it), **TBS** (dividing gallons in winter, nothing to do on the plug program) or **??**.", guide: "millgrove" },
     gridHow: { text: "Every variety and size down the side, every shipment across the top. Click a number to add that plant to a to do list or open the order line.", guide: "grid" },
     leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
     growingInfo: { text: "What this plant likes: [[ph]] and [[ec]] ranges, temperatures in °C, light and [[hardiness|hardiness zones]]. Leave anything you don't know blank. Every change is kept under **Show changes**.", guide: "names" },
@@ -370,6 +372,36 @@ export const en: HelpText = {
       related: ["orders", "todo"],
     },
 
+    millgrove: {
+      title: "Millgrove",
+      intro: "[[millgrove|Millgrove]]'s own plug needs for the season, like the \"Millgrove 2027\" sheet in Liner Sales. Sales and growers type the amounts; everyone else can look.",
+      sections: [
+        { heading: "Reading it", body: [
+          "One row per plant. Every plant is listed, even with no amounts yet, because amounts are often added later. Only plants with amounts show on Plug Program, To do and Allocate.",
+          "**Year** is a rough number of gallons for the whole year. It can also say **STOCK** (we have enough stock over winter, so we're not growing it), **TBS** (dividing gallons in winter: separate from the plug program, it's a reminder of how we're growing it) or **??**. STOCK and TBS rows are greyed.",
+          "**Feb** to **Jun** and **Additional** are the gallons Millgrove needs ready by the 1st of that month (Additional = Jul 1). **Total** adds them up.",
+          "Beside each amount is its status letter, and under it the trays [[allotted]] to it on Allocate, e.g. **4 trays of 50**. Nobody types these: they come from Allocate and the lots.",
+        ] },
+        { heading: "Typing amounts", body: [
+          "Click a box and type. It saves when you leave the box. Clear a box to take the amount off (not possible while trays are allotted to it: take them off on Allocate first).",
+          "Notes, **Supplier** timing (e.g. Darwin Oct.) and the Year work the same way.",
+          "**Add a plant** puts a plant on the list that isn't there yet.",
+          "**+ to do** under an amount opens the same Add to to-do list window as Plug Program, with that month ticked.",
+        ] },
+        { heading: "Things that need a look", body: [
+          "A **!** beside the Total means the months don't add up to the Year (or a STOCK plant has amounts). Point at it to see the numbers.",
+          "An amount changed after it was first entered turns orange and says what it **was**, until someone presses **Dealt with**. So whoever plans the work sees the change. A new amount added to a month that already had others is flagged the same way. Changes made in the order line window count too.",
+          "**Needs a look** shows only these rows.",
+        ] },
+      ],
+      keys: [
+        { keys: "Enter or ↓", does: "Same column, next plant" },
+        { keys: "↑", does: "Same column, plant above" },
+        { keys: "← / →", does: "Next box left or right (from the start or end of what's typed)" },
+        { keys: "Esc", does: "Put back what was there" },
+      ],
+      related: ["grid", "todo", "allocate"],
+    },
     todo: {
       title: "To do",
       intro: "Your work lists for seeding, cuttings, splitting and transplanting, and what still needs starting.",

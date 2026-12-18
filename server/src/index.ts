@@ -19,6 +19,7 @@ import { registerAuth } from "./auth.ts";
 import { registerReportRoutes } from "./reports.ts";
 import { registerSeasonRoutes } from "./seasons.ts";
 import { registerInventoryRoutes } from "./inventories.ts";
+import { registerMillgroveRoutes } from "./millgrove.ts";
 import { registerBackupRoutes } from "./backups.ts";
 
 const app = Fastify({ logger: true });
@@ -95,7 +96,8 @@ const ORDER_LINES_SQL = `
          -- Plugs already shipped (line_shipments); allotments shrink as plugs ship.
          COALESCE((SELECT SUM(x.plugs) FROM line_shipments x WHERE x.order_line_id = l.id), 0) AS shipped_plugs,
          (SELECT MAX(x.shipped_on) FROM line_shipments x WHERE x.order_line_id = l.id) AS last_shipped_on,
-         ps.per_seed, ps.per_cutting,
+         -- A Millgrove row can have its own plants per gallon (e.g. Perovskia 2gal at 4 per).
+         COALESCE(mp.per_plug, ps.per_seed) AS per_seed, COALESCE(mp.per_plug, ps.per_cutting) AS per_cutting,
          -- Automatic status (Liner Sales codes): d once every plug has shipped, else from the lots
          -- allotted to the line, the least advanced one: s seeded, c cuttings stuck, sp split,
          -- tp transplanted, st stock plants, r ready (every lot saleable) (shared/statuses.ts decides what's shown).
@@ -107,13 +109,16 @@ const ORDER_LINES_SQL = `
                            WHEN 1 THEN 's' WHEN 2 THEN 'c' WHEN 3 THEN 'sp' WHEN 4 THEN 'tp' WHEN 5 THEN 'st' WHEN 6 THEN 'r' END
                     FROM allocations a JOIN lots lot ON lot.id = a.lot_id
                     WHERE a.order_line_id = l.id AND lot.status IN ('growing', 'saleable', 'shipped', 'stock plants')) END AS auto_status,
-         (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'order_line' AND h.entity_id = l.id) AS changes
+         (SELECT COUNT(*) FROM change_log h WHERE h.entity = 'order_line' AND h.entity_id = l.id) AS changes,
+         -- Millgrove amounts changed after they were first entered (flag stays until "Dealt with").
+         l.changed_from, l.changed_at, l.changed_by, l.millgrove_row_id, mp.product AS millgrove_product
   FROM order_lines l
   JOIN shipments s ON s.id = l.shipment_id
   JOIN customers c ON c.id = s.customer_id
   LEFT JOIN plants p ON p.id = l.plant_id
   LEFT JOIN suppliers sup ON sup.id = l.supplier_id
-  LEFT JOIN plant_sizes ps ON ps.plant_id = l.plant_id AND ps.size = l.size`;
+  LEFT JOIN plant_sizes ps ON ps.plant_id = l.plant_id AND ps.size = l.size
+  LEFT JOIN millgrove_plants mp ON mp.id = l.millgrove_row_id`;
 
 app.get("/api/order-lines", async () => query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`));
 
@@ -139,6 +144,13 @@ app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string 
       await db.query("UPDATE order_lines SET qty_plugs = $2, status = $3, production_notes = $4, cancelled = $5 WHERE id = $1", [
         id, next.qty_plugs, next.status || null, next.production_notes || null, !!next.cancelled,
       ]);
+      // A Millgrove amount changed here is flagged on the Millgrove page too, until someone deals with it.
+      const qtyChanged = ("qty_plugs" in req.body && Number(next.qty_plugs) !== Number(old.qty_plugs)) || (!!next.cancelled !== !!old.cancelled);
+      if (qtyChanged) {
+        const [{ internal }] = (await db.query("SELECT c.kind = 'internal' AS internal FROM shipments s JOIN customers c ON c.id = s.customer_id WHERE s.id = $1", [old.shipment_id])).rows;
+        if (internal) await db.query("UPDATE order_lines SET changed_from = $2, changed_at = now(), changed_by = $3 WHERE id = $1",
+          [id, old.changed_at ? old.changed_from : old.cancelled ? 0 : old.qty_plugs, by]);
+      }
       // A cancelled line gives its lots back.
       if (req.body.cancelled && !old.cancelled) {
         const freed = (await db.query("DELETE FROM allocations WHERE order_line_id = $1 RETURNING lot_id", [id])).rows;
@@ -200,6 +212,7 @@ const LOTS_SQL = `
 registerLotRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerShippingRoutes(app, { who, logChange, inTransaction });
 registerOrderEntryRoutes(app, { who, logChange, inTransaction });
+registerMillgroveRoutes(app, { who, logChange, inTransaction, linesSql: ORDER_LINES_SQL, query });
 registerSprayRoutes(app, { who, logChange, inTransaction });
 registerReportRoutes(app);
 registerSeasonRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });

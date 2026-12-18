@@ -14,12 +14,21 @@ export type Lists = {
   locations: { id: number; code: string; kind: string; holds_plugs: boolean }[];
 };
 
+/** The Millgrove page: one row per plant for the season, and Millgrove's order lines for its months. */
+export type MillgrovePlant = {
+  id: number; row_version: number; season: number; plant_id: number; product: string; per_plug: string | null; plant: string; genus: string; category: string | null;
+  est_qty: number | null; est_word: string | null; planning_notes: string | null; production_notes: string | null; supplier_note: string | null;
+  prop: string | null; per_seed: string | null; per_cutting: string | null;
+};
+export type MillgroveView = { season: number; months: string[]; plants: MillgrovePlant[]; lines: OrderLine[]; seasons: number[] };
+
 export type OrderLine = {
   id: number; row_version: number; shipment_version: number; shipment_id: number; customer_id: number; customer: string; customer_kind: string;
   target_date: string; date_kind: string; date_note: string | null; shipment_status: string;
   plant_id: number | null; plant: string | null; size: string; prop_method: string | null; qty_plugs: number;
   status: string | null; production_notes: string | null; supplier: string | null; supplier_month: string | null;
   cancelled: boolean; auto_status: string | null; plant_prop?: string | null; shipped_plugs: string; last_shipped_on: string | null; trays_needed: string | null; trays_covered: string; plugs_covered: string; per_seed: string | null; per_cutting: string | null; changes: string;
+  changed_from?: number | null; changed_at?: string | null; changed_by?: string | null; millgrove_row_id?: number | null; millgrove_product?: string | null;
 };
 
 /** Growing info for one plant (numbers come back from the database as text). */
@@ -185,6 +194,10 @@ export const api = {
   saveSettings: (body: object) => call("PUT", "/api/settings", body),
   updatePlant: (id: number, body: object) => call("PATCH", `/api/plants/${id}`, body),
   saveMethod: (body: object) => call("POST", "/api/plant-methods", body),
+  millgrove: (season?: number) => call<MillgroveView>("GET", `/api/millgrove${season ? `?season=${season}` : ""}`),
+  saveMillgrovePlant: (body: { season: number; plant_id: number; row_id?: number; est?: string; planning_notes?: string; production_notes?: string; supplier_note?: string; expected_version?: number }) => call<{ id: number; row_version: number }>("PUT", "/api/millgrove/plant", body),
+  saveMillgroveAmount: (body: { season: number; plant_id: number; row_id?: number; month: string; qty: string; expected_version?: number }) => call("PUT", "/api/millgrove/amount", body),
+  millgroveDealt: (order_line_id: number) => call("POST", "/api/millgrove/dealt", { order_line_id }),
   savePerPlug: (body: { plant_id: number; size: string; method: string; per: number }) => call("PUT", "/api/plant-sizes", body),
   setAllocation: (body: object) => call<{ ok: boolean; row_version: number }>("PUT", "/api/allocations/set", body),
   tasks: () => call<Task[]>("GET", "/api/tasks"),
