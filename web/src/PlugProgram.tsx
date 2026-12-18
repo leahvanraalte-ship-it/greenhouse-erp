@@ -267,7 +267,7 @@ const KIND_LABEL: Record<TaskKind, string> = { seeding: "Seeding", cuttings: "Cu
 
 /** "Add to to do list" from the Plug Program: the same ways to start as on To do, for this plant's orders
  *  shipping up to the one clicked (earlier orders take the spare trays first). */
-function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: {
+export function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: {
   line: OrderLine; lines: OrderLine[]; lots: Lot[]; lists: Lists; reloadLists: () => void; onClose: () => void; onAdded: () => void;
 }) {
   const kinds = kindsForProp(line.prop_method);

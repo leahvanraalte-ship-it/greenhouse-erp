@@ -17,6 +17,7 @@ import { BackupWarning, Backups } from "./Backups.tsx";
 import { Orders } from "./Orders.tsx";
 import { Lots } from "./Lots.tsx";
 import { PlugProgram } from "./PlugProgram.tsx";
+import { Millgrove } from "./Millgrove.tsx";
 import { Allocate } from "./Allocate.tsx";
 import { ToDo } from "./ToDo.tsx";
 import { loadPrefs } from "./prefs.ts";
@@ -36,7 +37,7 @@ type Tab = Screen;
 
 // The guide F1 / Help opens on each tab (help text is in help/en.ts). Every tab must have one.
 export const TAB_GUIDES: Record<Tab, GuideId> = {
-  orders: "orders", grid: "grid", todo: "todo", allocate: "allocate", lots: "lots", leadtimes: "leadtimes",
+  orders: "orders", grid: "grid", millgrove: "millgrove", todo: "todo", allocate: "allocate", lots: "lots", leadtimes: "leadtimes",
   names: "names", spray: "spray", reports: "reports", seasons: "seasons", backups: "backups", users: "users",
 };
 
@@ -44,6 +45,7 @@ export const TAB_GUIDES: Record<Tab, GuideId> = {
 const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
   { tab: "orders", label: "Orders", perm: () => can("orders_tab", "view") },
   { tab: "grid", label: "Plug Program", perm: () => can("plug_program", "view") },
+  { tab: "millgrove", label: "Millgrove", perm: () => can("millgrove", "view") },
   { tab: "todo", label: "To do", perm: () => can("todo", "view") },
   { tab: "allocate", label: "Allocate", perm: () => can("allocate", "view") },
   { tab: "lots", label: "Lots", perm: () => can("lots_tab", "view") },
@@ -58,7 +60,7 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
 
 // The side menu groups related pages. Expect these to change when 1 gallon production comes in.
 const GROUPS: { name: string; tabs: Tab[] }[] = [
-  { name: "Orders", tabs: ["orders", "grid", "todo"] },
+  { name: "Orders", tabs: ["orders", "grid", "millgrove", "todo"] },
   { name: "Growing", tabs: ["lots", "allocate", "leadtimes", "spray"] },
   { name: "Plants", tabs: ["names"] },
   { name: "Office", tabs: ["reports", "seasons", "backups", "users"] },
@@ -154,6 +156,7 @@ function App() {
     switch (t.screen) {
       case "orders": return <Orders lists={lists} reloadLists={reloadLists} />;
       case "grid": return <PlugProgram lists={lists} reloadLists={reloadLists} />;
+      case "millgrove": return <Millgrove lists={lists} reloadLists={reloadLists} />;
       case "todo": return <ToDo lists={lists} reloadLists={reloadLists} />;
       case "allocate": return <Allocate key={t.allocPlant ?? ""} lists={lists} startPlant={t.allocPlant ?? ""} />;
       case "lots": return <Lots lists={lists} openCode={t.openLot ?? ""} onOpened={() => set((l) => update(l, t.id, { openLot: "" }))} newSignal={t.newLot ?? 0} />;

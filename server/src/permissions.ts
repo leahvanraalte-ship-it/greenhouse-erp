@@ -56,6 +56,7 @@ export const ITEMS: Item[] = [
   { key: "lead_leave_out", n: 21, area: "Planning", label: "Leave lead time records out", covers: "Exclude an odd record from the average", options: YN, start: s("yes", "yes", "no") },
   { key: "take_pct", n: 22, area: "Planning", label: "Take percentages", covers: "Germination and cutting take %, per plant and app default", options: EN, start: s("edit", "edit", "none") },
   { key: "per_plug", n: 56, area: "Planning", label: "Plants per plug (#/)", covers: "Change the final #/ per plug for a plant and size (Plant List Reference), from the to-do window", options: EN, start: s("edit", "edit", "none") },
+  { key: "millgrove", n: 57, area: "Orders", label: "Millgrove page", covers: "Millgrove's plug needs: monthly amounts, rough number for the year, notes, supplier timing, \"Dealt with\" on changed amounts", options: EVN, start: s("edit", "edit", "view") },
   { key: "seed_methods", n: 23, area: "Planning", label: "Seeding methods", covers: "Save a seeding method for a plant (e.g. 1x288 1per)", options: EN, start: s("edit", "none", "none") },
   // Plant names and lists
   { key: "names_tab", n: 24, area: "Plant names and lists", label: "Plant names tab", covers: "Name catalogue, former names, Names to fix", options: VN, start: s("view", "view", "view") },
@@ -160,6 +161,10 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "PATCH /api/plants/:id": { key: (b) => (b?.code !== undefined ? "plant_code" : b && (b.name !== undefined || b.needs_review !== undefined || b.is_native !== undefined) ? "plant_rename" : "take_pct"), need: "edit" },
   "POST /api/plant-methods": { key: "seed_methods", need: "edit" },
   "PUT /api/plant-sizes": { key: "per_plug", need: "edit" },
+  "GET /api/millgrove": { key: "millgrove", need: "view" },
+  "PUT /api/millgrove/plant": { key: "millgrove", need: "edit" },
+  "PUT /api/millgrove/amount": { key: "millgrove", need: "edit" },
+  "POST /api/millgrove/dealt": { key: "millgrove", need: "edit" },
 
   "POST /api/plant-names": { key: "name_aliases", need: "edit" },
   "PATCH /api/plant-names/:id": { key: "name_aliases", need: "edit" },
