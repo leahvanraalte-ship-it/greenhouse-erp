@@ -332,7 +332,20 @@ export const en: HelpText = {
         { heading: "Adding to a to do list", body: [
           "Click a number, then **Add to to do list**. Pick **Seeding**, **Cuttings** or **Splitting** at the top (it starts on the list that matches the line's [[prop|prop code]]).",
           "It shows the same ways to start as To do (e.g. 1×128 at 2 per cell), worked out for this plant's orders shipping up to the one you clicked, after [[spare]] trays and jobs already on a list. Change the week or type your own way (it starts as the first suggestion, e.g. the order's own size for cuttings), then press **Add** on the way you want.",
-          "Jobs already on a list for the plant are shown at the top, so you don't add it twice. Even if the orders are covered, you can still add a job for [[extras]].",
+          "**Already on the to-do list** at the top shows every job for the plant: which list, how many trays of what size, the week, and who it's for. So you don't add it twice. Even if the orders are covered, you can still add a job for [[extras]].",
+        ] },
+        { heading: "Adding Millgrove at the same time", body: [
+          "If [[millgrove|Millgrove]] needs the same plant in the same month as the order you clicked, **Add Millgrove too?** shows it already ticked. Otherwise it shows Millgrove's next month, not ticked.",
+          "On the **Seeding** list, each Millgrove month shows what it adds in seed trays, e.g. **Adds about 1 tray of 128 at 3 per cell**, worked out from Millgrove's plugs and its #/ per plug. Type more plugs for [[extras]]. The job itself is still added as trays of 128 or 288 with seeds per cell, from the ways to start below, and you pick 38s or 50s later, when you transplant.",
+          "On the **Cuttings** (or **Splitting**) list, cuttings go straight into their final tray, so you pick Millgrove's tray (38, 50 or 72) and how many trays. The app suggests enough trays (e.g. **3 trays of 38**) and offers the other size as a button (e.g. **2 trays of 50**). It doesn't decide 38s or 50s for you. In 72s, **Double up (2 per gallon)** is ticked, so it suggests twice the plugs.",
+          "**Show later Millgrove months** lists the rest. Tick as many as you like.",
+          "The green tag adds it up, e.g. **In 38s: 5 trays (2 trays for customers, 3 trays for Millgrove)**, and the ways to start below are worked out for all of it together.",
+          "You can also click a Millgrove number: it starts with that month ticked and the customer orders in the same month.",
+        ] },
+        { heading: "Plants grown from seed or cuttings (b)", body: [
+          "For a plant with [[prop|prop code]] **b**, the app first checks the to-do lists. If the plant is already on the Seeding or Cuttings list, it asks whether to add this to that list.",
+          "It also lists the lots of that plant on the floor, so you can see right away if cuttings could come from them.",
+          "If it's on neither list, it starts on **Cuttings** when there are lots of the plant, and on **Seeding** when there are none. You can always switch, and Cuttings is always there (gallons aren't in the app yet, so it can't see those).",
         ] },
         { heading: "Status", body: [
           "The small coloured letter beside a number is that line's status, with the same colours as Liner Sales. The key above the table shows them all.",
@@ -365,6 +378,7 @@ export const en: HelpText = {
           "It's sorted by [[startBy|start by]], so the most urgent are at the top. Grade A to E shows how sure that date is.",
           "Tick **Also later orders that must start within this time** to include crops with a long lead time.",
           "Click a plant to see its orders and ways to start it (e.g. 1×128 at 2 per cell), then add it to the list. You can type your own way, and it's remembered for that plant.",
+          "At the top you see what's **already on the to-do list** for that plant and who it's for. If [[millgrove|Millgrove]] needs the plant in the same month, **Add Millgrove too?** lets you add it to the same job (see the Plug Program guide).",
         ] },
         { heading: "Your lists", body: [
           "Pick **Seeding**, **Cuttings**, **Splitting** or **Transplanting** at the top. **+ Add to list** adds a job by hand.",
@@ -396,6 +410,11 @@ export const en: HelpText = {
           "The bar above the table adds it up: extras given out and to how many orders, orders still short, and trays on the floor not given to anyone yet. Handy for checking there are enough extras to go around.",
           "A small tag like **128 → 38** means the lot needs transplanting into the order's size. It's added to To do > Transplanting.",
           "Seed lots allow for [[take|expected germination]], so one tray may cover a little less than a full tray of plugs.",
+        ] },
+        { heading: "Millgrove", body: [
+          "[[millgrove|Millgrove]] rows are shaded green and count in plugs, since Millgrove takes any tray size. Untick **Show Millgrove** on the left to hide them.",
+          "Who gets shorted when there isn't enough is up to you. The app never decides it.",
+          "**Double up?** The first time you give Millgrove trays of a 72s lot, the app asks if they go **2 per gallon**. If yes, the order only counts as covered once it has twice the plugs. The box then shows **×2 per gallon**. Click that to change your answer.",
         ] },
         { heading: "Quick ways", body: [
           "**Fill earliest** gives a lot's spare trays to the earliest short orders. Point at it first to see what it would do.",

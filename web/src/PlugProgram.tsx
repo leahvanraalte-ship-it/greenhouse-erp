@@ -271,7 +271,9 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
   line: OrderLine; lines: OrderLine[]; lots: Lot[]; lists: Lists; reloadLists: () => void; onClose: () => void; onAdded: () => void;
 }) {
   const kinds = kindsForProp(line.prop_method);
-  const [kind, setKind] = useState<TaskKind>(kinds[0]);
+  const [kind, setKindNow] = useState<TaskKind>(kinds[0]);
+  const [picked, setPicked] = useState(false); // the person chose a list themselves
+  const setKind = (k: TaskKind) => { setKindNow(k); setPicked(true); };
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [startBy, setStartBy] = useState<Record<number, LineStartBy[]> | null>(null);
   const [error, setError] = useState("");
@@ -280,20 +282,35 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
     api.startBy().then(setStartBy).catch(() => setStartBy({}));
   }, []);
   const internal = line.customer_kind === "internal";
+  // "b" (seed or cuttings): look at the to-do lists and the lots of this plant first (Leah, Dec 18).
+  const both = line.prop_method === "b";
+  const plantLots = lots.filter((t) => t.plant_id === line.plant_id && ["growing", "saleable", "stock plants"].includes(t.status));
+  const onLists = (tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === line.plant_id && (t.kind === "seeding" || t.kind === "cuttings"));
+  const listKinds = [...new Set(onLists.map((t) => t.kind))];
+  useEffect(() => {
+    if (!both || !tasks || picked) return;
+    // Already on a list: start there (and ask). Nothing listed: cuttings if there are plants to take them from, else seeding.
+    setKindNow(listKinds[0] ?? (plantLots.length ? "cuttings" : "seeding"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [both, tasks]);
+  const millgrove = useMemo(() => lines.filter((l) => l.customer_kind === "internal"), [lines]);
   const row = useMemo(() => {
-    if (!tasks || internal) return null;
-    const found = buildStartRows({ kind, lists, lines, lots, tasks, startBy, include: (l) => l.plant_id === line.plant_id && l.target_date <= line.target_date })[0];
-    if (found || !line.plant_id) return found ?? null;
+    if (!tasks || !line.plant_id) return null;
+    // Clicked a customer order: its orders up to that date. Clicked Millgrove: the customer orders in the same month.
+    const month = line.target_date.slice(0, 7);
+    const found = buildStartRows({ kind, lists, lines, lots, tasks, startBy,
+      include: (l) => l.plant_id === line.plant_id && (internal ? l.target_date.slice(0, 7) === month : l.target_date <= line.target_date) })[0];
+    if (found) return found;
+    if (internal) return { plantId: line.plant_id, plant: line.plant ?? "?", lines: [], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 } as StartRow;
     // Already covered: still allow adding extras, starting from nothing more needed.
     const per = perPlug(line, kind === "seeding" ? "seed" : "cuttings");
     return { plantId: line.plant_id, plant: line.plant ?? "?", lines: [{ line, short: 0, per, startBy: null }], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 } as StartRow;
   }, [tasks, startBy, kind, lists, lines, lots, line, internal]);
-  const planned = (tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === line.plant_id && t.kind !== "transplanting");
 
   return (
     <Modal title="Add to a to do list" onClose={onClose} help="grid" mid>
       {error && <div className="banner err">{error}</div>}
-      <div className="so-plant"><b>{line.plant ?? "?"}</b> <span className="muted">· orders shipping up to {fmtDate(line.target_date)}</span></div>
+      <div className="so-plant"><b>{line.plant ?? "?"}</b> <span className="muted">· {internal ? `Millgrove, ready by ${fmtDate(line.target_date)}` : `orders shipping up to ${fmtDate(line.target_date)}`}</span></div>
       <div className="bar" style={{ margin: "8px 0", alignItems: "center" }}>
         <span>List</span>
         <div className="seg" role="group" aria-label="Which list">
@@ -302,13 +319,34 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
           ))}
         </div>
       </div>
-      {planned.length > 0 && (
-        <p className="banner info" style={{ margin: "4px 0 8px" }}>Already on a list: {planned.map((t) => `${KIND_LABEL[t.kind]} ${t.trays ? fmtNum(Number(t.trays)) : "?"} trays of ${t.size ?? "?"}${t.planned_for ? `, week of ${fmtDate(t.planned_for)}` : ""}`).join("; ")}.</p>
-      )}
       {!tasks && !error && <p>Loading…</p>}
-      {internal && <p className="muted">Millgrove orders aren't added from here yet. Add it by hand on To do with + Add to list.</p>}
-      {row && row.toStart <= 0 && <p className="banner info" style={{ margin: "4px 0 8px" }}>These orders are already covered by spare trays or jobs on a list. You can still add a job for extras.</p>}
-      {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded} />}
+      {both && tasks && (
+        <div className="so-both">
+          {listKinds.length > 0 && !picked && (
+            <div className="banner info">
+              {line.plant} is already on the <b>{listKinds.map((k) => KIND_LABEL[k]).join(" and ")}</b> list. Add this to {listKinds.length === 1 ? "that list" : "one of those lists"}?
+              <div className="row-end" style={{ justifyContent: "flex-start", marginTop: 6 }}>
+                {listKinds.map((k) => <button key={k} type="button" className="btn small primary" onClick={() => setKind(k)}>Yes, add to {KIND_LABEL[k]}</button>)}
+                {(["seeding", "cuttings"] as TaskKind[]).filter((k) => !listKinds.includes(k)).map((k) => <button key={k} type="button" className="btn small" onClick={() => setKind(k)}>No, use {KIND_LABEL[k]}</button>)}
+              </div>
+            </div>
+          )}
+          <div className="so-lots">
+            <b>Lots of {line.plant} on the floor</b>{" "}
+            {plantLots.length ? <span className="muted">(cuttings could come from these):</span> : <span className="muted">none in the app. Gallons aren't in the app yet, so you can still pick Cuttings.</span>}
+            {plantLots.length > 0 && (
+              <ul>
+                {plantLots.map((t) => (
+                  <li key={t.id}>{t.lot_code}: {fmtNum(Number(t.current_trays))} {Number(t.current_trays) === 1 ? "tray" : "trays"} of {t.current_size ?? t.upsize_size ?? t.initial_size}, {t.status}{t.location ? `, ${t.location}` : ""}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+      {row && !internal && row.toStart <= 0 && <p className="banner info" style={{ margin: "4px 0 8px" }}>These orders are already covered by spare trays or jobs on a list. You can still add a job for extras.</p>}
+      {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded}
+        tasks={tasks ?? []} millgrove={millgrove} suggestMonth={line.target_date.slice(0, 7)} pickLineId={internal ? line.id : undefined} />}
       <div className="row-end"><button type="button" className="btn" onClick={onClose}>Close</button></div>
     </Modal>
   );

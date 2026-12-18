@@ -30,7 +30,7 @@ export type GrowingInfo = {
   updated_by: string | null; updated_at: string; row_version: number;
 };
 export type GrowingChange = { changed_by: string; changed_at: string; field: string; old_value: string | null; new_value: string | null };
-export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; order_line_id: number | null; customer_id: number | null; label: string };
+export type Allocation = { id: number; trays: string | null; plugs: string | null; plants: string | null; per_unit?: string | number | null; order_line_id: number | null; customer_id: number | null; label: string };
 
 export type Lot = {
   id: number; row_version: number; lot_code: string; plant_id: number | null; plant: string | null; plant_code?: string | null; started_on: string | null; method: string | null;
@@ -58,7 +58,7 @@ export type Task = {
   id: number; row_version: number; kind: TaskKind; status: "planned" | "done" | "cancelled"; plant_id: number; plant: string; size: string | null;
   trays: string | null; per_cell: string | null; planned_for: string | null; supplier_id: number | null; supplier: string | null;
   supplier_month: string | null; order_line_id: number | null; customer_id: number | null; source_lot_id: number | null;
-  source_lot: string | null; source_size: string | null; lot_id: number | null; lot_code: string | null; notes: string | null; covers: string | null;
+  source_lot: string | null; source_size: string | null; lot_id: number | null; lot_code: string | null; notes: string | null; covers: string | null; internal_plants: string | null;
   for_label: string | null; created_by: string | null; done_at: string | null; done_by: string | null;
 };
 

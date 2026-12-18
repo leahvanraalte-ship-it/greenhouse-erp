@@ -11,7 +11,7 @@ import { useAutoRefresh } from "./refresh.ts";
 import { OthersHere } from "./presence.tsx";
 import { lotSize, needsMoveUp } from "./Transplants.tsx";
 import { allocPlants, cellsOf, fmtInt, lotPlants, perPlug, plantsPerTray, plugsFromPlants, r1, sparePlants, stillNeeds, traysOf, unshipped } from "./plants.ts";
-import { Unit } from "./parts.tsx";
+import { Modal, Unit } from "./parts.tsx";
 
 const ACTIVE = ["growing", "saleable"];
 
@@ -34,6 +34,7 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
   const [show, setShowNow] = useState(startPlant ? "all" : savedShow);
   const setShow = (v: string) => { setShowNow(v); setSavedShow(v); };
   const [plant, setPlant] = useState(startPlant);
+  const [showMg, setShowMg] = usePref("allocate", "millgrove", true);
 
   const load = () => Promise.all([api.orderLines(), api.lots()]).then(([l, t]) => { setLines(l); setLots(t); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -44,7 +45,7 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
   const plants = useMemo(() => {
     const m = new Map<string, PlantSummary>();
     const get = (name: string) => m.get(name) ?? (m.set(name, { name, lines: [], lots: [], shortPlugs: 0, checks: 0, sparePlants: 0, spareTrays: 0, over: 0 }), m.get(name)!);
-    for (const l of lines ?? []) if (l.plant && !l.cancelled && l.customer_kind !== "internal") get(l.plant).lines.push(l);
+    for (const l of lines ?? []) if (l.plant && !l.cancelled && (showMg || l.customer_kind !== "internal")) get(l.plant).lines.push(l);
     for (const t of lots) {
       if (!t.plant) continue;
       if (!ACTIVE.includes(t.status) && !t.allocations.some((a) => a.order_line_id && lineMap.has(a.order_line_id))) continue;
@@ -58,7 +59,7 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
       p.spareTrays = r1(p.lots.filter((t) => ACTIVE.includes(t.status)).reduce((s, t) => s + Math.max(0, traysOf(t, sparePlants(t, lineMap)) ?? 0), 0));
     }
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [lines, lots, lineMap]);
+  }, [lines, lots, lineMap, showMg]);
 
   // Worth a look: over-allotted or flagged lots, or spare plants while an order is still short.
   const attention = (p: PlantSummary) => p.over > 0 || p.checks > 0 || (p.sparePlants >= 1 && p.shortPlugs > 0);
@@ -88,6 +89,7 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
               <option value="check">Lots flagged to check</option>
               <option value="all">All plants</option>
             </select>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 6, display: "flex", marginBottom: 8 }}><input type="checkbox" style={{ width: "auto" }} checked={showMg} onChange={(e) => setShowMg(e.target.checked)} /> Show Millgrove</label>
             <div className="muted" style={{ marginBottom: 6 }}>{listed.length} plants</div>
             <div className="plist">
               {listed.map((p) => (
@@ -125,6 +127,9 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
   const [hideDone, setHideDone] = usePref("allocate", "hideDone", false);
   // What's typed but not saved yet, so "left" counts update while typing.
   const [draft, setDraft] = useState<Record<string, string>>({});
+  // Millgrove in 72s: ask "Double up?" (2 plugs per gallon) before saving. Answers for unsaved boxes are kept here.
+  const [asking, setAsking] = useState<{ t: Lot; r: Extract<Row, { kind: "line" }>; raw: string } | null>(null);
+  const [doubled, setDoubled] = useState<Record<string, number>>({});
   const custName = (id: number) => lists.customers.find((c) => c.id === id)?.name ?? "?";
 
   const lots = [...p.lots].sort((a, b) => Number(b.needs_check) - Number(a.needs_check) || (a.started_on ?? "").localeCompare(b.started_on ?? ""));
@@ -181,21 +186,37 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
     return { cells, needPlugs: need, gotPlugs: got, need: cells ? q2(need / cells) : null, got: cells ? q2(got / cells) : null };
   };
 
-  async function save(t: Lot, r: Row, raw: string) {
+  const isMg72 = (t: Lot, r: Row) => r.kind === "line" && r.line.customer_kind === "internal" && cellsOf(lotSize(t)) === 72;
+  /** Plugs of the lot per plug the order counts: 2 when doubled up, else 1 (what's saved, or the answer just given). */
+  const perUnitOf = (t: Lot, r: Row) => {
     const k = cellKey(t, r);
+    if (k in doubled) return doubled[k];
+    const a = allocsFor(t, r)[0];
+    return a ? Number(a.per_unit) || 1 : 1;
+  };
+
+  async function save(t: Lot, r: Row, raw: string, answered?: number) {
+    const k = cellKey(t, r);
+    // First time a Millgrove line gets trays of 72s from this lot: ask whether to double up.
+    const typedNow = Number(raw.trim().replace(/,/g, "")) || 0;
+    if (answered === undefined && r.kind === "line" && isMg72(t, r) && typedNow > 0 && !(k in doubled) && !allocsFor(t, r).length) {
+      setAsking({ t, r, raw });
+      return;
+    }
+    const perUnit = answered ?? perUnitOf(t, r);
     const old = (() => { const v = savedTrays(t, r); return v === null ? "" : v === "all" ? "all" : fmtNum(v); })();
     const clean = raw.trim().replace(/,/g, "");
     const drop = () => setDraft((d) => { const n = { ...d }; delete n[k]; return n; });
-    if (clean === old.replace(/,/g, "")) return drop();
+    if (clean === old.replace(/,/g, "") && perUnit === (Number(allocsFor(t, r)[0]?.per_unit) || 1)) return drop();
     const typed = clean === "" ? 0 : Number(clean);
     if (!(typed >= 0)) { drop(); return setError("Type a number of trays (like 2 or 1.5), or leave it empty for none."); }
     const per = plantsPerTray(t);
     if (!per) { drop(); return setError(`${t.lot_code}'s tray size isn't a cell count, so it can't be split by trays.`); }
     // Orders are stored in plugs, set-asides in plants.
-    const amount = r.kind === "line" ? Math.round((typed * per) / perPlug(r.line, t.method)) : Math.round(typed * per);
+    const amount = r.kind === "line" ? Math.round((typed * per) / (perPlug(r.line, t.method) * perUnit)) : Math.round(typed * per);
     try {
       setError("");
-      const where = r.kind === "line" ? { order_line_id: r.line.id } : { customer_id: r.customerId };
+      const where = r.kind === "line" ? { order_line_id: r.line.id, per_unit: perUnit } : { customer_id: r.customerId };
       await api.setAllocation({ lot_id: t.id, ...where, amount, expected_version: t.row_version });
       await onChanged();
     } catch (e) { setError((e as Error).message); }
@@ -237,7 +258,7 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
       const k = cellKey(t, r);
       if (!(k in draft)) continue;
       const savedPl = allocsFor(t, r).reduce((s, a) => s + (num(a.plugs) ?? 0), 0);
-      const typedPl = ((Number(draft[k].replace(/,/g, "")) || 0) * (plantsPerTray(t) || 0)) / perPlug(r.line, t.method);
+      const typedPl = ((Number(draft[k].replace(/,/g, "")) || 0) * (plantsPerTray(t) || 0)) / (perPlug(r.line, t.method) * perUnitOf(t, r));
       got += typedPl - savedPl;
     }
     return got;
@@ -335,12 +356,13 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
               const diffPlugs = r.kind === "line" ? gotPlugs - lt!.needPlugs : 0;
               const diffTrays = lt?.cells ? q2(diffPlugs / lt.cells) : null;
               return (
-                <tr key={r.key} className={r.kind === "keep" ? "keep" : ""}>
+                <tr key={r.key} className={r.kind === "keep" ? "keep" : r.line.customer_kind === "internal" ? "mg" : ""}>
                   <td className="stick">
                     {r.kind === "line" ? (
                       <>
                         <b>{shortDate(r.line.target_date)}</b> · {r.line.customer}
                         <div className="muted">{r.line.size}{cellsOf(r.line.size) ? "s" : ""} · {fmtInt(r.line.qty_plugs)} plugs{Number(r.line.shipped_plugs) > 0 ? ` · ${fmtInt(Number(r.line.shipped_plugs))} shipped` : ""}</div>
+                        {lots.some((t) => allocsFor(t, r).some((a) => Number(a.per_unit) > 1)) && <span className="chip grow" title="Some of its trays are 72s planted 2 per gallon, so it needs double the plugs">doubled up</span>}
                       </>
                     ) : (
                       <><b>{r.name}</b><div className="muted">set aside, no specific order</div></>
@@ -371,6 +393,11 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
                           onFocus={(e) => e.target.select()}
                           onBlur={(e) => save(t, r, e.target.value)}
                           onKeyDown={(e) => onKey(e, ri, ci)} />
+                        {r.kind === "line" && v && v !== "all" && isMg72(t, r) && (
+                          <button type="button" className="dbl" title="Doubled up: 2 plugs of 72 per gallon. Click to change." onClick={() => setAsking({ t, r: r as Extract<Row, { kind: "line" }>, raw: v })}>
+                            {perUnitOf(t, r) > 1 ? "×2 per gallon" : "1 per gallon"}
+                          </button>
+                        )}
                         {swap && <div className="swap" title={`${t.lot_code} is in ${lotSize(t)}s; it needs transplanting to ${r.line.size}s for this order. It's on To do > Transplanting.`}>{lotSize(t)} → {r.line.size}</div>}
                       </td>
                     );
@@ -381,6 +408,21 @@ function PlantTable({ p, lists, lineMap, onChanged }: { p: PlantSummary; lists: 
           </tbody>
         </table>
       </div>
+      {asking && (
+        <Modal title="Double up?" help="allocate" onClose={() => { setDraft((d) => { const n = { ...d }; delete n[cellKey(asking.t, asking.r)]; return n; }); setAsking(null); }}>
+          <p style={{ marginTop: 0 }}>
+            {asking.t.lot_code} is in 72s. Millgrove often plants 72s <b>2 per gallon</b>.
+          </p>
+          <p className="muted">
+            Doubled up, {asking.r.line.customer} {shortDate(asking.r.line.target_date)} ({fmtInt(asking.r.line.qty_plugs)} plugs) only counts as covered once it has <b>{fmtInt(asking.r.line.qty_plugs * 2)}</b> plugs of 72 allotted.
+          </p>
+          <div className="row-end">
+            <button type="button" className="btn" onClick={() => { setDraft((d) => { const n = { ...d }; delete n[cellKey(asking.t, asking.r)]; return n; }); setAsking(null); }}>Cancel</button>
+            <button type="button" className="btn" onClick={() => { const a = asking; setAsking(null); setDoubled((d) => ({ ...d, [cellKey(a.t, a.r)]: 1 })); save(a.t, a.r, a.raw, 1); }}>No, 1 per gallon</button>
+            <button type="button" className="btn primary" autoFocus onClick={() => { const a = asking; setAsking(null); setDoubled((d) => ({ ...d, [cellKey(a.t, a.r)]: 2 })); save(a.t, a.r, a.raw, 2); }}>Yes, double up</button>
+          </div>
+        </Modal>
+      )}
       <div className="bar" style={{ marginTop: 12 }}>
         <label><span>Set trays aside for a customer, Stock or Orders (no specific order)<HelpTip id="allocateAside" /></span>
           <select value="" onChange={(e) => e.target.value && setExtraRows([...extraRows, Number(e.target.value)])}>

@@ -30,7 +30,8 @@ export function allocPlants(lot: Lot, a: Lot["allocations"][number], lines: Map<
   if (a.order_line_id) {
     const line = lines.get(a.order_line_id);
     const plugs = num(a.plugs) ?? (num(a.trays) !== null && cellsOf(line?.size) ? Number(a.trays) * cellsOf(line!.size)! : null);
-    return plugs === null ? null : plugs * perPlug(line, lot.method);
+    // per_unit 2 = "doubled up": two of this lot's plugs for each one the order counts (Millgrove 72s, 2 per gallon).
+    return plugs === null ? null : plugs * perPlug(line, lot.method) * (Number(a.per_unit) || 1);
   }
   return num(a.plants);
 }

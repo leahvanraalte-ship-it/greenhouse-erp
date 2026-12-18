@@ -181,7 +181,7 @@ const LOTS_SQL = `
               WHEN lot.method = 'seed' THEN COALESCE(p.take_seed_pct, (SELECT value::numeric FROM app_settings WHERE key = 'take_seed_pct'), 100)
               ELSE COALESCE(p.take_cutting_pct, (SELECT value::numeric FROM app_settings WHERE key = 'take_cutting_pct'), 100) END AS take_pct,
          COALESCE((SELECT json_agg(json_build_object(
-                    'id', a.id, 'trays', a.trays, 'plugs', a.plugs, 'plants', a.plants, 'order_line_id', a.order_line_id, 'customer_id', a.customer_id,
+                    'id', a.id, 'trays', a.trays, 'plugs', a.plugs, 'plants', a.plants, 'per_unit', a.per_unit, 'order_line_id', a.order_line_id, 'customer_id', a.customer_id,
                     'label', COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name)) ORDER BY a.id)
                    FROM allocations a
                    LEFT JOIN customers c ON c.id = a.customer_id
@@ -258,7 +258,7 @@ app.post<{ Body: NewLot }>("/api/lots", async (req) => {
 const TASKS_SQL = `
   SELECT t.id, t.row_version, t.kind, t.status, t.plant_id, p.name AS plant, t.size, t.trays, t.per_cell, t.planned_for,
          t.supplier_id, sup.code AS supplier, t.supplier_month, t.order_line_id, t.customer_id, t.source_lot_id,
-         src.lot_code AS source_lot, COALESCE(src.upsize_size, src.initial_size) AS source_size, t.lot_id, made.lot_code AS lot_code, t.notes,
+         src.lot_code AS source_lot, COALESCE(src.upsize_size, src.initial_size) AS source_size, t.lot_id, made.lot_code AS lot_code, t.notes, t.internal_plants,
          COALESCE(c2.name || ' ' || to_char(s2.target_date, 'Mon FMDD'), c.name) AS for_label, t.covers,
          t.created_by, t.done_at, t.done_by
   FROM tasks t
@@ -273,7 +273,7 @@ const TASKS_SQL = `
 
 app.get("/api/tasks", async () => query(`${TASKS_SQL} ORDER BY t.planned_for NULLS LAST, p.name, t.id`));
 
-const TASK_FIELDS = ["kind", "plant_id", "size", "trays", "per_cell", "planned_for", "supplier_id", "supplier_month", "order_line_id", "customer_id", "source_lot_id", "notes", "covers"] as const;
+const TASK_FIELDS = ["kind", "plant_id", "size", "trays", "per_cell", "planned_for", "supplier_id", "supplier_month", "order_line_id", "customer_id", "source_lot_id", "notes", "covers", "internal_plants"] as const;
 type TaskBody = Partial<Record<(typeof TASK_FIELDS)[number], any>> & { status?: string; reason?: string };
 const blank = (v: unknown) => (v === "" || v === undefined ? null : v);
 
@@ -451,7 +451,7 @@ async function syncPlugs(db: Client, lotId: number) {
 // Set exactly how much of a lot goes to one order line (in that order's plugs) or is
 // set aside for a customer / Stock / Orders (in plants). 0 removes the link.
 // Used by the Allocate screen and the "seeded" step of the to-do lists.
-async function setAllocation(db: Client, by: string, lotId: number, lineId: number | null, custId: number | null, amount: number, reason?: string | null) {
+async function setAllocation(db: Client, by: string, lotId: number, lineId: number | null, custId: number | null, amount: number, reason?: string | null, perUnit = 1) {
   const [lot] = (await db.query("SELECT lot_code FROM lots WHERE id = $1 FOR UPDATE", [lotId])).rows;
   if (!lot) throw Object.assign(new Error("Lot not found"), { statusCode: 404 });
   const [line] = lineId ? (await db.query("SELECT size FROM order_lines WHERE id = $1", [lineId])).rows : [null];
@@ -464,9 +464,12 @@ async function setAllocation(db: Client, by: string, lotId: number, lineId: numb
   if (existing.length) await db.query("DELETE FROM allocations WHERE id = ANY($1)", [existing.map((x) => x.id)]);
   if (amount > 0) {
     const trays = line && /^\d+$/.test(line.size) ? Math.round((amount / Number(line.size)) * 100) / 100 : null;
-    await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, plugs, plants, trays, created_by, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-      [lotId, lineId, custId, lineId ? amount : null, lineId ? null : amount, trays, by, reason || null]);
+    await db.query("INSERT INTO allocations (lot_id, order_line_id, customer_id, plugs, plants, trays, created_by, notes, per_unit) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [lotId, lineId, custId, lineId ? amount : null, lineId ? null : amount, trays, by, reason || null, lineId && perUnit > 0 ? perUnit : 1]);
   }
+  const beforeDouble = existing.some((x) => Number(x.per_unit) > 1);
+  if (lineId && amount > 0 && beforeDouble !== perUnit > 1)
+    await logChange(db, by, "lot", lotId, "doubled up", beforeDouble ? "yes" : "no", perUnit > 1 ? "yes" : "no", reason);
   if (String(before) === String(amount)) return;
   if (lineId) await logChange(db, by, "order_line", lineId, "plugs from " + lot.lot_code, before, amount, reason);
   const target = lineId
@@ -480,7 +483,7 @@ async function setAllocation(db: Client, by: string, lotId: number, lineId: numb
       WHERE id = $1`, [lotId]);
 }
 
-app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: number | null; amount: number; reason?: string } }>(
+app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: number | null; amount: number; per_unit?: number; reason?: string } }>(
   "/api/allocations/set",
   async (req) => {
     const by = who(req);
@@ -494,7 +497,9 @@ app.put<{ Body: { lot_id: number; order_line_id?: number | null; customer_id?: n
     return inTransaction(async (db) => {
       await db.query("SELECT id FROM lots WHERE id = $1 FOR UPDATE", [b.lot_id]);
       await checkVersion(db, "lots", "lot", b.lot_id, (b as { expected_version?: number }).expected_version);
-      await setAllocation(db, by, b.lot_id, lineId, custId, amount, b.reason);
+      const perUnit = Number(b.per_unit) || 1;
+      if (!(perUnit >= 1 && perUnit <= 4)) throw Object.assign(new Error("Plugs per gallon must be 1 to 4."), { statusCode: 400 });
+      await setAllocation(db, by, b.lot_id, lineId, custId, amount, b.reason, perUnit);
       const [v] = (await db.query("SELECT row_version FROM lots WHERE id = $1", [b.lot_id])).rows;
       return { ok: true, row_version: v.row_version };
     });
