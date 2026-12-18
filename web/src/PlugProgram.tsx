@@ -280,20 +280,24 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
     api.startBy().then(setStartBy).catch(() => setStartBy({}));
   }, []);
   const internal = line.customer_kind === "internal";
+  const millgrove = useMemo(() => lines.filter((l) => l.customer_kind === "internal"), [lines]);
   const row = useMemo(() => {
-    if (!tasks || internal) return null;
-    const found = buildStartRows({ kind, lists, lines, lots, tasks, startBy, include: (l) => l.plant_id === line.plant_id && l.target_date <= line.target_date })[0];
-    if (found || !line.plant_id) return found ?? null;
+    if (!tasks || !line.plant_id) return null;
+    // Clicked a customer order: its orders up to that date. Clicked Millgrove: the customer orders in the same month.
+    const month = line.target_date.slice(0, 7);
+    const found = buildStartRows({ kind, lists, lines, lots, tasks, startBy,
+      include: (l) => l.plant_id === line.plant_id && (internal ? l.target_date.slice(0, 7) === month : l.target_date <= line.target_date) })[0];
+    if (found) return found;
+    if (internal) return { plantId: line.plant_id, plant: line.plant ?? "?", lines: [], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 } as StartRow;
     // Already covered: still allow adding extras, starting from nothing more needed.
     const per = perPlug(line, kind === "seeding" ? "seed" : "cuttings");
     return { plantId: line.plant_id, plant: line.plant ?? "?", lines: [{ line, short: 0, per, startBy: null }], startBy: null, plantsNeeded: 0, spare: 0, planned: 0, toStart: 0 } as StartRow;
   }, [tasks, startBy, kind, lists, lines, lots, line, internal]);
-  const planned = (tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === line.plant_id && t.kind !== "transplanting");
 
   return (
     <Modal title="Add to a to do list" onClose={onClose} help="grid" mid>
       {error && <div className="banner err">{error}</div>}
-      <div className="so-plant"><b>{line.plant ?? "?"}</b> <span className="muted">· orders shipping up to {fmtDate(line.target_date)}</span></div>
+      <div className="so-plant"><b>{line.plant ?? "?"}</b> <span className="muted">· {internal ? `Millgrove, ready by ${fmtDate(line.target_date)}` : `orders shipping up to ${fmtDate(line.target_date)}`}</span></div>
       <div className="bar" style={{ margin: "8px 0", alignItems: "center" }}>
         <span>List</span>
         <div className="seg" role="group" aria-label="Which list">
@@ -302,13 +306,10 @@ function AddToTodo({ line, lines, lots, lists, reloadLists, onClose, onAdded }: 
           ))}
         </div>
       </div>
-      {planned.length > 0 && (
-        <p className="banner info" style={{ margin: "4px 0 8px" }}>Already on a list: {planned.map((t) => `${KIND_LABEL[t.kind]} ${t.trays ? fmtNum(Number(t.trays)) : "?"} trays of ${t.size ?? "?"}${t.planned_for ? `, week of ${fmtDate(t.planned_for)}` : ""}`).join("; ")}.</p>
-      )}
       {!tasks && !error && <p>Loading…</p>}
-      {internal && <p className="muted">Millgrove orders aren't added from here yet. Add it by hand on To do with + Add to list.</p>}
-      {row && row.toStart <= 0 && <p className="banner info" style={{ margin: "4px 0 8px" }}>These orders are already covered by spare trays or jobs on a list. You can still add a job for extras.</p>}
-      {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded} />}
+      {row && !internal && row.toStart <= 0 && <p className="banner info" style={{ margin: "4px 0 8px" }}>These orders are already covered by spare trays or jobs on a list. You can still add a job for extras.</p>}
+      {row && <StartOptions key={kind} r={row} kind={kind} lists={lists} orderLineId={line.id} reloadLists={reloadLists} onAdded={onAdded}
+        tasks={tasks ?? []} millgrove={millgrove} suggestMonth={line.target_date.slice(0, 7)} pickLineId={internal ? line.id : undefined} />}
       <div className="row-end"><button type="button" className="btn" onClick={onClose}>Close</button></div>
     </Modal>
   );

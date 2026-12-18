@@ -8,6 +8,7 @@ import { StartByChips } from "./StartBy.tsx";
 import { usePref } from "./prefs.ts";
 import { cellsOf, fmtInt, perPlug, sparePlants, stillNeeds } from "./plants.ts";
 import { Unit } from "./parts.tsx";
+import { shortDate } from "../../shared/plugProgram.ts";
 
 const SIZES = ["18", "24", "32", "38", "50", "72", "102", "128", "288"];
 const ACTIVE = ["growing", "saleable"];
@@ -81,7 +82,8 @@ export function buildStartRows({ kind, lists, lines, lots, tasks, startBy, inclu
   for (const t of tasks) {
     const r = by.get(t.plant_id);
     if (!r || t.status !== "planned" || t.kind === "transplanting") continue;
-    r.planned += taskPlants(lists, t);
+    // A job can cover Millgrove too; only the customers' part counts here.
+    r.planned += Math.max(0, taskPlants(lists, t) - (num(t.internal_plants) ?? 0));
   }
   for (const r of by.values()) {
     r.lines.sort((a, b) => a.line.target_date.localeCompare(b.line.target_date));
@@ -109,6 +111,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
   }, [lines, lots, tasks, weeks, allMethods, kind, lists, startBy, byStart]);
 
   const shown = onlyToStart ? rows.filter((r) => r.toStart > 0) : rows;
+  const millgrove = useMemo(() => lines.filter((l) => l.customer_kind === "internal"), [lines]);
 
   return (
     <section className="card">
@@ -147,7 +150,7 @@ export function StartSummary({ kind, lists, lines, lots, tasks, weeks, setWeeks,
                   </tr>
                   {open === r.plantId && (
                     <tr><td colSpan={8} style={{ background: "#fafbf9" }}>
-                      <StartOptions r={r} kind={kind} lists={lists} onAdded={() => { setOpen(null); onAdded(); }} reloadLists={reloadLists} />
+                      <StartOptions r={r} kind={kind} lists={lists} tasks={tasks} millgrove={millgrove} onAdded={() => { setOpen(null); onAdded(); }} reloadLists={reloadLists} />
                     </td></tr>
                   )}
                 </Fragment>
@@ -171,24 +174,72 @@ function summarizeSizes(r: Row) {
   return [...m.entries()].map(([k, v]) => `${fmtInt(v.plugs)} in ${k.split("|")[0]}s (${fmtNum(v.per)}/plug)`).join(", ");
 }
 
-export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId }: { r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void; orderLineId?: number }) {
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthOf = (d: string) => MONTH_NAMES[Number(d.slice(5, 7)) - 1];
+/** Final tray sizes people pick for Millgrove plugs (the app doesn't choose; 38 is just the first one shown). */
+const MG_SIZES = ["38", "50", "72", "32", "24", "18", "102", "128"];
+
+type MgPick = { on: boolean; size: string; trays: string; double: boolean };
+const mgPlugsNeeded = (l: OrderLine, p: MgPick) => stillNeeds(l) * (p.double && p.size === "72" ? 2 : 1);
+const mgSuggestTrays = (l: OrderLine, p: MgPick) => Math.max(1, Math.ceil(mgPlugsNeeded(l, p) / (cellsOf(p.size) ?? 38) - 1e-9));
+const mgTrays = (l: OrderLine, p: MgPick) => (p.trays !== "" && Number(p.trays) > 0 ? Number(p.trays) : mgSuggestTrays(l, p));
+
+export function StartOptions({ r: base, kind, lists, onAdded, reloadLists, orderLineId, tasks, millgrove, suggestMonth, pickLineId }: {
+  r: Row; kind: TaskKind; lists: Lists; onAdded: () => void; reloadLists: () => void; orderLineId?: number;
+  /** Jobs already on the lists, to show what's planned for this plant and who it's for. */
+  tasks?: Task[];
+  /** Millgrove (internal) order lines, to offer adding Millgrove's need to the same job. */
+  millgrove?: OrderLine[];
+  /** Suggest Millgrove's need in this month (yyyy-mm). Default: the months of the customer orders. */
+  suggestMonth?: string;
+  /** A Millgrove line to tick from the start (clicked on the Plug Program). */
+  pickLineId?: number;
+}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const seed = kind === "seeding";
+  const method = seed ? "seed" : "cuttings";
+
+  // ---- Millgrove's need for this plant: same month as the customer order ticked, the next one shown, the rest on request.
+  const mgOpen = useMemo(() => (millgrove ?? [])
+    .filter((l) => l.plant_id === base.plantId && !l.cancelled && l.shipment_status !== "shipped" && stillNeeds(l) > 0)
+    .sort((a, b) => a.target_date.localeCompare(b.target_date)), [millgrove, base.plantId]);
+  const months = useMemo(() => new Set(suggestMonth ? [suggestMonth] : base.lines.map((x) => x.line.target_date.slice(0, 7))), [suggestMonth, base.lines]);
+  const suggested = mgOpen.filter((l) => l.id === pickLineId || months.has(l.target_date.slice(0, 7)));
+  const nextOne = suggested.length ? [] : mgOpen.filter((l) => l.target_date >= today().slice(0, 7)).slice(0, 1);
+  const [mgAll, setMgAll] = useState(false);
+  // Millgrove months a planned job for this plant already covers (jobs record it in their "for" text).
+  const listedMonths = new Set((tasks ?? []).filter((t) => t.status === "planned" && t.plant_id === base.plantId && t.internal_plants)
+    .flatMap((t) => [...(t.covers ?? "").matchAll(/Millgrove (\w{3}):/g)].map((m) => m[1])));
+  const [picks, setPicks] = useState<Record<number, MgPick>>(() =>
+    Object.fromEntries(suggested.map((l) => [l.id, { on: true, size: "38", trays: "", double: true }])));
+  const pickOf = (l: OrderLine): MgPick => picks[l.id] ?? { on: false, size: "38", trays: "", double: true };
+  const setPick = (l: OrderLine, ch: Partial<MgPick>) => setPicks((p) => ({ ...p, [l.id]: { ...pickOf(l), ...ch } }));
+  const shownMg = mgAll ? mgOpen : mgOpen.filter((l) => suggested.includes(l) || nextOne.includes(l) || pickOf(l).on);
+  const mgChosen = mgOpen.filter((l) => pickOf(l).on).map((l) => {
+    const p = pickOf(l);
+    const trays = mgTrays(l, p);
+    return { line: { ...l, size: p.size }, short: trays * (cellsOf(p.size) ?? 0), per: perPlug(l, method), startBy: null, mg: { trays, size: p.size, double: p.double && p.size === "72" } };
+  });
+  const mgPlants = mgChosen.reduce((s, x) => s + x.short * x.per, 0);
+  // The row the ways to start are worked out for: the customers' orders plus the Millgrove months ticked.
+  const r: Row = { ...base, lines: [...base.lines, ...mgChosen].sort((a, b) => a.line.target_date.localeCompare(b.line.target_date)), plantsNeeded: base.plantsNeeded + mgPlants, toStart: Math.max(0, base.toStart) + mgPlants };
+
   const take = takePct(lists, r.plantId, kind);
   const [takeEdit, setTakeEdit] = useState(String(take));
   const sbDate = r.startBy?.lastStart ?? null;
   const [week, setWeek] = useState(sbDate && sbDate > today() ? weekOf(sbDate) : weekOf(today()));
   const [cTrays, setCTrays] = useState("");
   const [remember, setRemember] = useState(true);
-  const seed = kind === "seeding";
   const need = Math.max(r.toStart, 0);
   const roundTrays = (t: number) => (seed ? Math.max(1, Math.ceil(t - 1e-9)) : Math.max(0.5, Math.ceil(t * 2 - 1e-9) / 2));
   const makes = (size: string, per: number, trays: number) => trays * (cellsOf(size) ?? 0) * per * (take / 100);
 
   // A few ways to start it, plus any saved for this plant.
+  const lineKey = r.lines.map((x) => `${x.line.id}:${x.line.size}:${x.per}`).join(",");
   const options = useMemo(() => {
     const out: { size: string; per: number; saved?: boolean }[] = [];
-    const maxPer = Math.max(...r.lines.map((x) => x.per));
+    const maxPer = r.lines.length ? Math.max(...r.lines.map((x) => x.per)) : 1;
     if (seed) {
       out.push({ size: "128", per: Math.ceil(maxPer) });
       out.push({ size: "128", per: maxPer > 1 ? 1 : 2 });
@@ -199,21 +250,27 @@ export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId
     for (const m of lists.plantMethods.filter((m) => m.plant_id === r.plantId && m.kind === kind)) out.push({ size: m.tray_size, per: Number(m.seeds_per_cell), saved: true });
     const seen = new Set<string>();
     return out.filter((o) => { const k = `${o.size}|${o.per}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  }, [r, lists, kind, seed]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lineKey, lists, kind, seed]);
 
   // "Your own" starts as the first suggestion (for cuttings and splits, the order's own size).
   const [cSize, setCSize] = useState(() => options[0]?.size ?? (seed ? "128" : cellsOf(r.lines[0]?.line.size) ? r.lines[0].line.size : "72"));
   const [cPer, setCPer] = useState(() => String(options[0]?.per ?? 1));
   const traysFor = (size: string, per: number) => roundTrays(need / ((cellsOf(size) ?? 1) * per * (take / 100)) || 0);
 
+  /** What the job is for, in plain words: each customer order, then Millgrove's months. */
+  const coversText = () => [
+    ...base.lines.map((x) => `${x.line.customer} ${shortDate(x.line.target_date)}: ${fmtInt(x.short)} plugs in ${x.line.size}s`),
+    ...mgChosen.map((x) => `Millgrove ${monthOf(x.line.target_date)}: ${fmtNum(x.mg.trays)} ${x.mg.trays === 1 ? "tray" : "trays"} of ${x.mg.size}${x.mg.double ? " (doubled up)" : ""}`),
+  ].join("; ");
+
   async function add(size: string, per: number, trays: number, saveIt = false) {
     setBusy(true); setError("");
     try {
       if (saveIt) await api.saveMethod({ plant_id: r.plantId, kind, tray_size: size, seeds_per_cell: per });
-      const plugs = r.lines.reduce((s, x) => s + x.short, 0);
       await api.createTask({
         kind, plant_id: r.plantId, size, trays, per_cell: per, planned_for: week || null, order_line_id: orderLineId ?? null,
-        covers: `${r.lines.length} order${r.lines.length === 1 ? "" : "s"}, ${fmtInt(plugs)} plugs, first ${fmtDate(r.lines[0].line.target_date)}`,
+        covers: coversText(), internal_plants: mgPlants > 0 ? Math.round(mgPlants * 10) / 10 : null,
       });
       if (saveIt) reloadLists();
       onAdded();
@@ -237,6 +294,52 @@ export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId
   return (
     <div className="startopts">
       {error && <div className="banner err">{error}</div>}
+      {tasks && <OnTheList tasks={tasks} plantId={r.plantId} plant={r.plant} />}
+      {mgOpen.length > 0 && (
+        <div className="so-mg">
+          <div className="so-mg-head">
+            <b>Add Millgrove too?</b>
+            <span className="muted">Millgrove's plugs are ready by the 1st of the month. Tick a month to add it to this job, and pick the tray size it will go in.</span>
+          </div>
+          <table className="t so-table">
+            <thead><tr><th></th><th>Millgrove</th><th className="num">Still needs <Unit of="plugs" /></th><th>Make</th><th className="muted">Or</th></tr></thead>
+            <tbody>
+              {shownMg.map((l) => {
+                const p = pickOf(l);
+                const sug = mgSuggestTrays(l, p);
+                const alt = ["38", "50"].filter((z) => z !== p.size).map((z) => {
+                  const q = { ...p, size: z, trays: "" };
+                  return { z, t: mgSuggestTrays(l, q) };
+                });
+                return (
+                  <tr key={l.id} className={p.on ? "on" : ""}>
+                    <td><input type="checkbox" aria-label={`Add Millgrove ${monthOf(l.target_date)}`} checked={p.on} onChange={(e) => setPick(l, { on: e.target.checked })} /></td>
+                    <td className="nw"><b>{monthOf(l.target_date)} 1</b>{months.has(l.target_date.slice(0, 7)) && <span className="chip grow" style={{ marginLeft: 6 }}>same month</span>}
+                      {listedMonths.has(monthOf(l.target_date)) && <span className="chip short" style={{ marginLeft: 6 }} title="A job on a to-do list already mentions Millgrove for this month (see above)">on a to-do list</span>}</td>
+                    <td className="num">{fmtInt(stillNeeds(l))}</td>
+                    <td className="nw so-own">
+                      <input type="number" min={0.5} step={0.5} value={p.trays} placeholder={fmtNum(sug)} onChange={(e) => setPick(l, { trays: e.target.value, on: true })} aria-label="Trays for Millgrove" style={{ width: 60 }} />{" "}
+                      <Unit of="trays" /> of{" "}
+                      <select value={p.size} onChange={(e) => setPick(l, { size: e.target.value, trays: "", on: true })} aria-label="Millgrove tray size">{MG_SIZES.map((z) => <option key={z}>{z}</option>)}</select>
+                      {p.size === "72" && (
+                        <label className="check so-double"><input type="checkbox" checked={p.double} onChange={(e) => setPick(l, { double: e.target.checked, trays: "" })} /> Double up (2 per gallon)</label>
+                      )}
+                      <div className="muted so-mg-sub">Suggested: {fmtNum(sug)} {sug === 1 ? "tray" : "trays"} of {p.size} = {fmtInt(mgTrays(l, p) * (cellsOf(p.size) ?? 0))} plugs{p.size === "72" && p.double ? ", for " + fmtInt(Math.floor(mgTrays(l, p) * 36)) + " gallons" : ""}</div>
+                    </td>
+                    <td className="nw">{alt.map((a) => (
+                      <button key={a.z} type="button" className="btn small" onClick={() => setPick(l, { size: a.z, trays: "", on: true })}>{a.t} {a.t === 1 ? "tray" : "trays"} of {a.z}</button>
+                    ))}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {mgOpen.length > shownMg.length && <button type="button" className="btn small" onClick={() => setMgAll(true)}>Show later Millgrove months ({mgOpen.length - shownMg.length})</button>}
+          {mgAll && mgOpen.length > suggested.length + nextOne.length && <button type="button" className="btn small" onClick={() => setMgAll(false)}>Show fewer</button>}
+          <SizeTotals base={base} mg={mgChosen} />
+        </div>
+      )}
+      {r.lines.length === 0 ? <p className="muted">Tick a Millgrove month above to see ways to start it.</p> : <>
       <div className="so-head">
         <div><span className="muted">Still to start</span> <b>{plugsLabel(need)}</b></div>
         {sbDate && <div><span className="muted">Start by</span> <b>{fmtDate(sbDate)}</b> <span className="muted">({r.startBy!.working} days, grade {r.startBy!.grade})</span></div>}
@@ -293,6 +396,58 @@ export function StartOptions({ r, kind, lists, onAdded, reloadLists, orderLineId
           ))}
         </tbody>
       </table>
+      </>}
+    </div>
+  );
+}
+
+/** Everything already on a to-do list for this plant: which list, what size, and who it's for. */
+function OnTheList({ tasks, plantId, plant }: { tasks: Task[]; plantId: number; plant: string }) {
+  const here = tasks.filter((t) => t.status === "planned" && t.plant_id === plantId);
+  if (!here.length) return <p className="muted so-onlist-none">Nothing for {plant} is on a to-do list yet.</p>;
+  const LIST: Record<TaskKind, string> = { seeding: "Seeding", cuttings: "Cuttings", splitting: "Splitting", transplanting: "Transplanting" };
+  return (
+    <div className="so-onlist">
+      <div className="so-sub"><b>Already on the to-do list for {plant}</b></div>
+      <table className="t so-table">
+        <thead><tr><th>List</th><th>Job <Unit of="trays" /></th><th>Week of</th><th>For</th></tr></thead>
+        <tbody>
+          {here.map((t) => (
+            <tr key={t.id}>
+              <td>{LIST[t.kind]}</td>
+              <td className="nw">{t.trays ? fmtNum(Number(t.trays)) : "?"} {Number(t.trays) === 1 ? "tray" : "trays"} of {t.size ?? "?"}{num(t.per_cell) && Number(t.per_cell) !== 1 ? `, ${fmtNum(t.per_cell)} per cell` : ""}</td>
+              <td className="nw">{t.planned_for ? fmtDate(t.planned_for) : <span className="muted">not set</span>}</td>
+              <td>{t.covers || t.for_label || <span className="muted">not said</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** "In 38s: 5 trays (2 for customers, 3 for Millgrove)", so the whole job can be seen at once. */
+function SizeTotals({ base, mg }: { base: Row; mg: { short: number; line: OrderLine; mg: { trays: number; size: string } }[] }) {
+  if (!mg.length) return null;
+  const by = new Map<string, { cust: number; mg: number }>();
+  for (const x of base.lines) {
+    const c = cellsOf(x.line.size);
+    if (!c) continue;
+    const v = by.get(x.line.size) ?? { cust: 0, mg: 0 };
+    v.cust += x.short / c;
+    by.set(x.line.size, v);
+  }
+  for (const x of mg) {
+    const v = by.get(x.mg.size) ?? { cust: 0, mg: 0 };
+    v.mg += x.mg.trays;
+    by.set(x.mg.size, v);
+  }
+  const tr = (n: number) => `${fmtNum(Math.round(n * 10) / 10)} ${Math.round(n * 10) / 10 === 1 ? "tray" : "trays"}`;
+  return (
+    <div className="so-totals">
+      {[...by.entries()].map(([size, v]) => (
+        <span key={size} className="chip grow">In {size}s: {tr(v.cust + v.mg)}{v.cust > 0 && v.mg > 0 ? ` (${tr(v.cust)} for customers, ${tr(v.mg)} for Millgrove)` : v.mg > 0 ? " for Millgrove" : " for customers"}</span>
+      ))}
     </div>
   );
 }
