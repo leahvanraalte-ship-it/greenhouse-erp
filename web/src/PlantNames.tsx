@@ -21,9 +21,12 @@ export function PlantNames({ lists, reloadLists }: { lists: Lists; reloadLists: 
   const [view, setView] = usePref<"catalogue" | "fix">("plantnames", "view", fixCount ? "fix" : "catalogue");
   return (
     <>
-      <div className="bar" style={{ marginBottom: 0 }}>
-        <button className={`btn ${view === "catalogue" ? "primary" : ""}`} onClick={() => setView("catalogue")}>All plant names</button>
-        <button className={`btn ${view === "fix" ? "primary" : ""}`} onClick={() => setView("fix")}>To fix{fixCount ? ` (${fixCount})` : ""}</button>
+      <div className="page-head">
+        <h1>Plant names<HelpTip id="namesHow" /></h1>
+        <div className="pills" role="tablist">
+          <button role="tab" aria-selected={view === "catalogue"} className={view === "catalogue" ? "on" : ""} onClick={() => setView("catalogue")}>All plant names</button>
+          <button role="tab" aria-selected={view === "fix"} className={view === "fix" ? "on" : ""} onClick={() => setView("fix")}>To fix{fixCount > 0 && <span className="side-count">{fixCount}</span>}</button>
+        </div>
       </div>
       {view === "fix" ? <FixNames lists={lists} reloadLists={reloadLists} /> : <NameCatalogue lists={lists} reloadLists={reloadLists} />}
     </>
@@ -52,16 +55,12 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
 
   return (
     <>
-      <h1>Plant names<HelpTip id="namesHow" /></h1>
-      <p className="sub">
-        Each plant has one accepted name ("Genus species- Cultivar") and can have other names: former accepted names, spellings found in old records, and synonyms.
-        Any of them finds the plant when importing or searching. Renaming or merging never loses history: orders, lots and lead time records stay with the plant.
-      </p>
+      <p className="sub">One accepted name per plant. Old names, spellings and synonyms still find it, and history is never lost.</p>
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
-      <div className="alloc">
+      <div className="alloc names">
         <aside>
-          <label style={{ display: "block" }}>Search names (old ones too)<input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. dalmatian or DIGIDAP"
+          <label className="lbl" style={{ display: "block" }}>Search any name, old ones too<input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. dalmatian or DIGIDAP"
             onKeyDown={(e) => { if (e.key === "Enter" && listed[0]) setPicked(listed[0].id); }} /></label>
           <div className="muted" style={{ margin: "6px 0" }}>{listed.length} plants</div>
           <div className="plist">
@@ -70,10 +69,12 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
               const hit = q && !norm(p.name).includes(q) ? others.find((a) => norm(a.alias).includes(q)) : null;
               return (
                 <button key={p.id} className={`pitem ${p.id === picked ? "on" : ""}`} onClick={() => setPicked(p.id)}>
-                  <span>{p.name}{p.code && <span className="muted"> · {p.code}</span>}</span>
-                  <span className="badges">
+                  <span className="pname"><PlantName name={p.name} /></span>
+                  <span className="pmeta">
+                    {p.code ?? "no code yet"}
+                    {others.length > 0 && !hit && <span>· {others.length} other name{others.length === 1 ? "" : "s"}</span>}
                     {hit && <span className="chip none">was “{hit.alias}”</span>}
-                    {others.length > 0 && !hit && <span className="chip grow">{others.length} other name{others.length === 1 ? "" : "s"}</span>}
+                    {p.is_native && <span className="chip ok">native</span>}
                     {plantNameProblem(p.name) && <span className="chip warn">format</span>}
                     {p.needs_review && <span className="chip warn">new, to check</span>}
                   </span>
@@ -108,47 +109,63 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
   const merged = cat?.merged.filter((m) => m.merged_into === plant.id) ?? [];
   const problem = plantNameProblem(name);
   const fix = suggestPlantName(name);
+  const formerCodes = (cat?.formerCodes ?? []).filter((f) => f.plant_id === plant.id).map((f) => f.code);
   const others: Option[] = lists.plants.filter((p) => p.id !== plant.id).map((p) => ({ value: String(p.id), label: p.name }));
   const run = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); await onDone(msg); } catch (e) { onError((e as Error).message); } };
 
   return (
-    <div className="card">
-      <h2 style={{ marginTop: 0 }}>{plant.name}</h2>
-      <p className="muted" style={{ marginTop: 0 }}>
-        {counts ? `${counts.order_lines} order lines · ${counts.lots} lots · ${counts.lead_records} lead time records` : ""}
-        {merged.length > 0 && ` · merged in: ${merged.map((m) => m.name).join(", ")}`}
-      </p>
-
-      <h3>Plant code<HelpTip id="plantCode" /></h3>
-      <div className="bar">
-        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} style={{ width: 160 }} aria-label="Plant code" maxLength={12}
-          disabled={!can("plant_code", "edit")}
-          onKeyDown={(e) => { if (e.key === "Enter" && code && code !== plant.code) run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`); }} />
-        {can("plant_code", "edit") && <button className="btn" disabled={!code || code === plant.code}
-          onClick={() => run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`)}>Change code</button>}
-        <span className="muted">New lots: {plant.code ?? code}-{String(new Date().getFullYear() % 100).padStart(2, "0")}-001, -002 …</span>
+    <div className="plant-cards">
+      <div className="plant-hero">
+        <div>
+          <div className="hero-code">{plant.code ?? "No plant code yet"}{plant.is_native ? " · NATIVE" : ""}</div>
+          <h2><PlantName name={plant.name} /></h2>
+          {merged.length > 0 && <div className="hero-sub">Merged in: {merged.map((m) => m.name).join(", ")}</div>}
+        </div>
+        {counts && (
+          <div className="hero-stats">
+            <div className="hero-stat"><b>{counts.order_lines}</b><span>order line{Number(counts.order_lines) === 1 ? "" : "s"}</span></div>
+            <div className="hero-stat"><b>{counts.lots}</b><span>lot{Number(counts.lots) === 1 ? "" : "s"}</span></div>
+            <div className="hero-stat"><b>{counts.lead_records}</b><span>lead time record{Number(counts.lead_records) === 1 ? "" : "s"}</span></div>
+          </div>
+        )}
       </div>
-      {(cat?.formerCodes ?? []).filter((f) => f.plant_id === plant.id).length > 0 && (
-        <div className="muted" style={{ fontSize: 12 }}>Former codes (older lots still carry them; no other plant can use them): {(cat?.formerCodes ?? []).filter((f) => f.plant_id === plant.id).map((f) => f.code).join(", ")}</div>
-      )}
 
-      {can("growing_info", "view") && <GrowingInfoSection plantId={plant.id} plantName={plant.name} />}
-
-      <h3>Accepted name</h3>
-      <div className="bar">
-        <input value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1, minWidth: 320 }} className={problem ? "invalid" : ""} aria-label="Accepted name"
-          onKeyDown={(e) => { if (e.key === "Enter" && !problem && name.trim() !== plant.name) run(() => api.fixPlant(plant.id, { name }), `Renamed to ${name}; “${plant.name}” is kept as a former name.`); }} />
-        <button className="btn primary" disabled={!!problem || name.trim() === plant.name}
-          onClick={() => run(() => api.fixPlant(plant.id, { name }), `Renamed to ${name}; “${plant.name}” is kept as a former name.`)}>Rename</button>
+      <div className="pcard">
+        <h3>Name and code</h3>
+        <div className="name-code">
+          <div>
+            <label className="lbl" htmlFor="accepted-name">Accepted name</label>
+            <div className="inrow">
+              <input id="accepted-name" value={name} onChange={(e) => setName(e.target.value)} className={problem ? "invalid" : ""}
+                onKeyDown={(e) => { if (e.key === "Enter" && !problem && name.trim() !== plant.name) run(() => api.fixPlant(plant.id, { name }), `Renamed to ${name}; “${plant.name}” is kept as a former name.`); }} />
+              <button className="btn" disabled={!!problem || name.trim() === plant.name}
+                onClick={() => run(() => api.fixPlant(plant.id, { name }), `Renamed to ${name}; “${plant.name}” is kept as a former name.`)}>Rename</button>
+            </div>
+            {problem
+              ? <div className="hint" style={{ color: "#8a1f1f" }}>{problem}{fix && <> <button className="btn small" onClick={() => setName(fix)}>Use “{fix}”</button></>}</div>
+              : <div className="hint">The old name is kept as a former name.</div>}
+          </div>
+          <div>
+            <label className="lbl" htmlFor="plant-code">Plant code<HelpTip id="plantCode" /></label>
+            <div className="inrow">
+              <input id="plant-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={12}
+                style={{ fontWeight: 700, letterSpacing: ".04em" }} disabled={!can("plant_code", "edit")}
+                onKeyDown={(e) => { if (e.key === "Enter" && code && code !== plant.code) run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`); }} />
+              {can("plant_code", "edit") && <button className="btn" disabled={!code || code === plant.code}
+                onClick={() => run(() => api.fixPlant(plant.id, { code }), `Code changed to ${code}; ${plant.code} is kept as a former code.`)}>Change</button>}
+            </div>
+            <div className="hint">New lots: <b>{plant.code ?? code}-{String(new Date().getFullYear() % 100).padStart(2, "0")}-001</b>, -002 …</div>
+            {formerCodes.length > 0 && <div className="hint">Former codes, still on older lots: {formerCodes.join(", ")}</div>}
+          </div>
+        </div>
+        <label className="check" style={{ marginTop: 10 }}>
+          <input type="checkbox" checked={native} onChange={(e) => { const v = e.target.checked; setNative(v); run(() => api.fixPlant(plant.id, { is_native: v }), `${plant.name}: ${v ? "native" : "not native"}.`); }} /> Native plant
+          <span className="muted"> (shown beside the name, never part of it)</span>
+        </label>
       </div>
-      {problem && <div className="muted" style={{ color: "#8a1f1f" }}>{problem}{fix && <> <button className="btn small" onClick={() => setName(fix)}>Use “{fix}”</button></>}</div>}
-      <label className="check" style={{ display: "block", margin: "6px 0" }}>
-        <input type="checkbox" checked={native} onChange={(e) => { const v = e.target.checked; setNative(v); run(() => api.fixPlant(plant.id, { is_native: v }), `${plant.name}: ${v ? "native" : "not native"}.`); }} /> Native
-        <span className="muted"> (shown next to the name, never part of it)</span>
-      </label>
-      <div className="muted" style={{ fontSize: 12 }}>The old name is kept below as a former accepted name, so history and old records still find this plant.</div>
 
-      <h3>Other names</h3>
+      <div className="pcard">
+        <h3>Other names</h3>
       {names.length === 0 ? <p className="muted">None yet.</p> : (
         <table className="t">
           <thead><tr><th>Name</th><th>Kind</th><th>Where it came from</th><th>Approved</th><th>Notes</th><th></th></tr></thead>
@@ -187,8 +204,13 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
         <button className="btn" style={{ alignSelf: "end" }} disabled={!alias.trim()} onClick={() => run(() => api.addPlantName({ plant_id: plant.id, alias, kind }).then(() => setAlias("")), `Added “${alias}”.`)}>Add</button>
       </div>
 
-      <h3>Same plant as another record?</h3>
-      <p className="muted" style={{ marginTop: 0 }}>Merging moves this plant's orders, lots, lead time records, Plant List sizes, growing info (only blanks get filled) and other names to the plant you pick. “{plant.name}” becomes one of its other names.</p>
+      </div>
+
+      {can("growing_info", "view") && <div className="pcard"><GrowingInfoSection plantId={plant.id} plantName={plant.name} /></div>}
+
+      <details className="merge-strip">
+        <summary><b>Same plant as another record?</b> Merge it into the one you keep.</summary>
+        <p className="muted" style={{ margin: "10px 0" }}>Merging moves this plant's orders, lots, lead time records, Plant List sizes, growing info (only blanks get filled) and other names to the plant you pick. “{plant.name}” becomes one of its other names.</p>
       <div className="bar">
         <label style={{ flex: 1 }}>Merge into<Combo value={into} options={others} onChange={setInto} ariaLabel="Merge into" placeholder="Start typing the plant to keep" /></label>
         <label>Keep “{plant.name}” as<Combo value={mergeKind} options={KIND_OPTS} onChange={setMergeKind} width={220} ariaLabel="Keep old name as" /></label>
@@ -201,6 +223,14 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
           } catch (e) { onError((e as Error).message); }
         }}>Merge</button>
       </div>
+      </details>
     </div>
   );
+}
+
+/** "Genus species- Cultivar" with the botanical part in italics, the way plant catalogues write it. */
+export function PlantName({ name }: { name: string }) {
+  const cut = name.indexOf("- ");
+  if (cut < 0) return <i>{name}</i>;
+  return <><i>{name.slice(0, cut)}</i> {name.slice(cut + 2)}</>;
 }
