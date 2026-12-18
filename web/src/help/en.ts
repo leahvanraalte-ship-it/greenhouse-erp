@@ -135,17 +135,17 @@ export const en: HelpText = {
       intro: "The basics that work the same on every page.",
       sections: [
         { heading: "Signing in and switching people", body: [
-          "Everyone has their own username and password. Your name and [[role]] are at the top right.",
-          "Sharing a computer? Click your name, then **Switch user**. The app asks whether to sign you out. If you stay signed in, you can switch back later without your password.",
+          "Everyone has their own username and password. Your name and [[role]] are at the bottom of the menu on the left.",
+          "Sharing a computer? Click your name (bottom left), then **Switch user**. The app asks whether to sign you out. If you stay signed in, you can switch back later without your password.",
           "**Change my password** is in the same menu. If someone gave you a temporary password, the app asks you to pick your own the first time.",
         ] },
         { heading: "Pages", body: [
-          "The page names across the top (Orders, Lots, Spray records …) are the pages. You only see the ones your role is allowed to use. If something's missing, ask Leah.",
-          "**+ New lot** opens the Lots page with a new row ready to fill in.",
+          "The menu down the left side lists the pages, grouped into Orders, Growing, Plants and Office. You only see the ones your role is allowed to use. If something's missing, ask Leah.",
+          "**+ New lot** (top of the menu) opens the Lots page with a new row ready to fill in.",
         ] },
         { heading: "Tabs: several pages open at once", body: [
-          "Like a web browser, the app can keep several pages open at once. They're the **tabs** in the light row just under the page names. Click a tab to go back to it: it's just as you left it, with the same search, filters and row picked.",
-          "Clicking a page name at the top changes the tab you're on. To open a page in a **new tab** instead, hold Ctrl while you click its name, or click it with the mouse wheel. The **+** at the end of the row opens another tab of the page you're on, handy for two different searches on Lots.",
+          "Like a web browser, the app can keep several pages open at once. They're the **tabs** in the light row across the top. Click a tab to go back to it: it's just as you left it, with the same search, filters and row picked.",
+          "Clicking a page name in the menu changes the tab you're on. To open a page in a **new tab** instead, hold Ctrl while you click its name, or click it with the mouse wheel. The **+** at the end of the row opens another tab of the page you're on, handy for two different searches on Lots.",
           "Close a tab with its **×** (or a click with the mouse wheel). The last tab can't be closed.",
           "Drag a tab along the row to put the tabs in another order.",
           "When one page opens another (**Open in Allocate** from a lot, or a start-by date opening Lead times), it opens in its own tab, so the page you came from is still there.",
@@ -153,7 +153,7 @@ export const en: HelpText = {
         ] },
         { heading: "Side by side (split screen)", body: [
           "**Side by side** (at the right end of the tab row) shows two tabs at once, one on the left and one on the right, e.g. Orders on the left and Allocate on the right. Click it again (**One page**) to go back to one page.",
-          "The side you're working in has a green outline. Clicking anywhere in a side makes it the one you're working in. Clicking a tab, or a page name at the top, changes the side you're working in.",
+          "The side you're working in has a green outline. Clicking anywhere in a side makes it the one you're working in. Clicking a tab, or a page name in the menu, changes the side you're working in.",
           "In the tab row, a small mark on a tab shows which side it's showing on: dark on the left half for the left side, dark on the right half for the right side.",
           "You can also **drag a tab** down onto the page: drop it on the left or the right half to show it there. Dropping a tab on the side it isn't on swaps the two sides.",
           "Drag the bar between the two sides to make one wider. Double-click the bar to make them even again.",
@@ -177,7 +177,7 @@ export const en: HelpText = {
         ] },
         { heading: "Help", body: [
           "A small **?** next to a box explains it. An [[lot|underlined word]] explains itself when you point at it or tap it.",
-          "The **Help** button at the top (or F1) opens the guide for the page you're on. Use the search box at the top of the guide to look up anything.",
+          "The **Help** button at the bottom of the menu (or F1) opens the guide for the page you're on. Use the search box at the top of the guide to look up anything.",
         ] },
         { heading: "Working together", body: [
           "The app refreshes by itself, so you see others' changes within a few seconds.",
@@ -592,6 +592,11 @@ export const en: HelpText = {
       title: "Plant names",
       intro: "The catalogue of plants. Each plant has one correct name (its old names and spellings still find it) and its growing info.",
       sections: [
+        { heading: "Reading the page", body: [
+          "Search on the left finds a plant by any of its names, old ones too. Pick one to see it on the right.",
+          "The dark green band at the top shows the plant's [[plantCode|plant code]] and name, with how many order lines, lots and lead time records it has. The part of the name before the dash (genus and species) is shown in italics, the way plant catalogues write it. That's only how it looks: the name itself doesn't change.",
+          "Below it, each part has its own card: **Name and code**, **Other names**, **Growing info**.",
+        ] },
         { heading: "The rule", body: [
           "Names are written \"Genus species- Cultivar\": genus with a capital, species in small letters, a dash and a space before the cultivar, no brackets. E.g. **Echinacea purpurea- White Swan**.",
         ] },
@@ -610,17 +615,17 @@ export const en: HelpText = {
           "Every plant has a [[plantCode|plant code]], like **ECHIMA** for Echinacea- Magnus. New [[lotCode|lot codes]] start with it: **ECHIMA-26-007** is the 7th Magnus lot started in 2026.",
           "The app makes the code from the name the way our SKUs are made, without the size (the size changes when a lot is transplanted). When two plants would get the same code, the app adds letters: **DIGIDAPE** and **DIGIDAPU** for Dalmatian Peach and Dalmatian Purple.",
           "A code never changes on its own once a lot has it. If Dalmatian Purple is added after Peach already has lots as **DIGIDAP**, Purple gets the longer code and Peach keeps its own, so tags already out in the houses stay right.",
-          "To fix a code, type the new one under **Plant code** and press **Change code** (Sales and the Owner can, unless the Owner changes who may). Lots already made keep the old code. The old code stays listed as a former code, still finds the plant when searching, and no other plant can be given it.",
+          "To fix a code, type the new one under **Plant code** and press **Change** (Sales and the Owner can, unless the Owner changes who may). Lots already made keep the old code. The old code stays listed as a former code, still finds the plant when searching, and no other plant can be given it.",
           "Renaming a plant changes its code too, but only if no lot has the code yet (for example a misspelt plant added while entering an order).",
         ] },
         { heading: "Native", body: [
-          "Tick or untick **Native** under the accepted name. It's shown next to the name, never as part of it.",
+          "Tick or untick **Native plant** in the **Name and code** card. It's shown next to the name, never as part of it.",
         ] },
         { heading: "Other names", body: [
           "Add former names, old spellings and synonyms under **Other names**. Any of them finds the plant when typing an order or importing.",
         ] },
         { heading: "Same plant twice?", body: [
-          "If two records are really one plant, [[merge]] them: everything moves to the one you pick, and the other name becomes one of its other names.",
+          "If two records are really one plant, open **Same plant as another record?** at the bottom of the page and [[merge]] them: everything moves to the one you pick, and the other name becomes one of its other names.",
         ] },
         { heading: "Names to fix", body: [
           "If the tab says \"(… to fix)\", some names don't follow the rule yet. See [[guide:fixNames|Plant names to fix]].",

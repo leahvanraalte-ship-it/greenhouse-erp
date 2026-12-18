@@ -3,6 +3,10 @@ import logo from "./millgrove-logo.png";
 import { namesToFixCount } from "./FixNames.tsx";
 import { PlantNames } from "./PlantNames.tsx";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/fraunces/opsz.css";
+import "@fontsource-variable/fraunces/opsz-italic.css";
+import "@fontsource-variable/nunito-sans/index.css";
+import "@fontsource-variable/nunito-sans/wght-italic.css";
 import "./style.css";
 import { api, type Lists } from "./api.ts";
 import { can, loadMe, signOut, useMe } from "./auth.ts";
@@ -50,6 +54,14 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
   { tab: "seasons", label: "Seasons", perm: () => can("past_seasons", "view") }, // closing needs "new_season", counting needs "tray_log"
   { tab: "backups", label: "Backups", perm: () => can("backups", "view") }, // restoring needs "backup_restore"
   { tab: "users", label: "Users", perm: () => can("users", "view") || can("permissions", "view") || can("licence") || can("sign_in_history", "view") },
+];
+
+// The side menu groups related pages. Expect these to change when 1 gallon production comes in.
+const GROUPS: { name: string; tabs: Tab[] }[] = [
+  { name: "Orders", tabs: ["orders", "grid", "todo"] },
+  { name: "Growing", tabs: ["lots", "allocate", "leadtimes", "spray"] },
+  { name: "Plants", tabs: ["names"] },
+  { name: "Office", tabs: ["reports", "seasons", "backups", "users"] },
 ];
 
 /** Signed in? Then the app. Otherwise the sign-in screen. */
@@ -157,34 +169,51 @@ function App() {
 
   return (
     <div className={`app ${layout.right && !transplanting ? "app-split" : ""}`}>
-      <header className="top">
-        <div className="brand"><span className="brand-logo"><img src={logo} alt="Millgrove Perennials" /></span>Plugs</div>
-        <nav>
-          {allowed.map((t) => (
-            <button key={t.tab} className={`tab ${!transplanting && tab === t.tab ? "on" : ""}`}
-              onClick={(e) => go(t.tab, e.ctrlKey || e.metaKey)}
-              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); go(t.tab, true); } }}>
-              {t.label}{t.tab === "names" && lists && namesToFixCount(lists) > 0 ? ` (${namesToFixCount(lists)} to fix)` : ""}
-            </button>
-          ))}
-          {can("lot_create") && can("lots_tab", "view") && <button className="tab" onClick={() => { leaveJob(); newLotHere(); }}>+ New lot</button>}
+      <aside className="side">
+        <div className="side-logo"><img src={logo} alt="Millgrove Perennials" /></div>
+        {can("lot_create") && can("lots_tab", "view") && <button className="side-new" onClick={() => { leaveJob(); newLotHere(); }}>+ New lot</button>}
+        <nav className="side-nav">
+          {GROUPS.map((g) => {
+            const items = allowed.filter((t) => g.tabs.includes(t.tab));
+            if (!items.length) return null;
+            return (
+              <div key={g.name} className="side-group">
+                <div className="side-group-name">{g.name}</div>
+                {items.map((t) => {
+                  const fix = t.tab === "names" && lists ? namesToFixCount(lists) : 0;
+                  return (
+                    <button key={t.tab} className={`side-item ${!transplanting && tab === t.tab ? "on" : ""}`}
+                      onClick={(e) => go(t.tab, e.ctrlKey || e.metaKey)}
+                      onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); go(t.tab, true); } }}
+                      title={fix ? `${fix} plant names to fix` : undefined}>
+                      <span>{t.label}</span>{fix > 0 && <span className="side-count">{fix}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </nav>
-        <BackupWarning onOpen={() => go("backups")} />
-        <OthersInApp />
-        <HelpButton />
-        <div className="who" style={{ marginLeft: 0 }}>
-          <button className="who-btn" onClick={() => setMenu(menu ? "" : "open")} aria-haspopup="menu">
-            <b>{me.user.name}</b> <span className="who-role">{me.roleName}</span> ▾
-          </button>
-          {menu === "open" && (
-            <div className="who-menu" role="menu" onMouseLeave={() => setMenu("")}>
-              <button role="menuitem" onClick={() => setMenu("switch")}>Switch user{me.others.length ? ` (${me.others.map((o) => o.name).join(", ")} signed in)` : ""}</button>
-              <button role="menuitem" onClick={() => setMenu("password")}>Change my password</button>
-              <button role="menuitem" onClick={() => { setMenu(""); signOut(); }}>Sign out</button>
-            </div>
-          )}
+        <div className="side-foot">
+          <BackupWarning onOpen={() => go("backups")} />
+          <OthersInApp />
+          <HelpButton />
+          <div className="who">
+            <button className="who-btn" onClick={() => setMenu(menu ? "" : "open")} aria-haspopup="menu">
+              <span className="who-dot" aria-hidden>{me.user.name.slice(0, 1).toUpperCase()}</span>
+              <span className="who-text"><b>{me.user.name}</b><span className="who-role">{me.roleName}</span></span>
+              <span aria-hidden>▴</span>
+            </button>
+            {menu === "open" && (
+              <div className="who-menu" role="menu" onMouseLeave={() => setMenu("")}>
+                <button role="menuitem" onClick={() => setMenu("switch")}>Switch user{me.others.length ? ` (${me.others.map((o) => o.name).join(", ")} signed in)` : ""}</button>
+                <button role="menuitem" onClick={() => setMenu("password")}>Change my password</button>
+                <button role="menuitem" onClick={() => { setMenu(""); signOut(); }}>Sign out</button>
+              </div>
+            )}
+          </div>
         </div>
-      </header>
+      </aside>
       {allowed.length > 0 && <TabStrip layout={layout} set={(f) => { leaveJob(); set(f); }} label={label}
         fresh={allowed.find((t) => t.tab !== tab)?.tab ?? tab} />}
       <WorkBar key={user} />
