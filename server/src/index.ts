@@ -16,6 +16,7 @@ import { checkVersion } from "./versions.ts";
 import { registerPresenceRoutes } from "./presence.ts";
 import { registerSprayRoutes } from "./spray.ts";
 import { registerAuth } from "./auth.ts";
+import { allows } from "./permissions.ts";
 import { registerReportRoutes } from "./reports.ts";
 import { registerSeasonRoutes } from "./seasons.ts";
 import { registerInventoryRoutes } from "./inventories.ts";
@@ -25,6 +26,15 @@ import { registerBackupRoutes } from "./backups.ts";
 const app = Fastify({ logger: true });
 
 registerAuth(app);
+
+// Basic browser safety settings on every reply: the app can't be shown inside another website's frame
+// (stops "clickjacking"), browsers don't guess file types, and full addresses aren't passed to other sites.
+app.addHook("onSend", async (_req, reply) => {
+  reply.header("X-Frame-Options", "DENY");
+  reply.header("Content-Security-Policy", "frame-ancestors 'none'");
+  reply.header("X-Content-Type-Options", "nosniff");
+  reply.header("Referrer-Policy", "same-origin");
+});
 
 // A change to a record in a closed plug season is stopped by the database (migration 017).
 // Show its plain message instead of a server error.
@@ -120,7 +130,15 @@ const ORDER_LINES_SQL = `
   LEFT JOIN plant_sizes ps ON ps.plant_id = l.plant_id AND ps.size = l.size
   LEFT JOIN millgrove_plants mp ON mp.id = l.millgrove_row_id`;
 
-app.get("/api/order-lines", async () => query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`));
+// People who can't view past seasons (Staff, Leah Dec 15) only get this season's lines plus unfinished
+// lines carried over from earlier seasons. Decided here on the server, not just hidden on the screen.
+const CURRENT_SEASON_ONLY = `
+  WHERE s.target_date IS NULL
+     OR season_start_year(s.target_date) >= season_start_year((now() AT TIME ZONE 'America/Toronto')::date)
+     OR (NOT l.cancelled AND COALESCE((SELECT SUM(x.plugs) FROM line_shipments x WHERE x.order_line_id = l.id), 0) < l.qty_plugs)`;
+const linesFor = (req: FastifyRequest) => (allows(req.perms?.past_seasons, "view") ? "" : CURRENT_SEASON_ONLY);
+
+app.get("/api/order-lines", async (req) => query(`${ORDER_LINES_SQL} ${linesFor(req)} ORDER BY s.target_date, c.name, p.name`));
 
 app.patch<{ Params: { id: string }; Body: { qty_plugs?: number; status?: string | null; production_notes?: string | null; cancelled?: boolean; reason?: string } }>(
   "/api/order-lines/:id",
@@ -671,7 +689,7 @@ app.get<{ Querystring: { entity: string; id: string } }>("/api/history", async (
 // ---------- Excel export ----------
 
 app.get<{ Querystring: { millgrove?: string } }>("/api/export.xlsx", async (req, reply) => {
-  const lines = await query(`${ORDER_LINES_SQL} ORDER BY s.target_date, c.name, p.name`);
+  const lines = await query(`${ORDER_LINES_SQL} ${linesFor(req)} ORDER BY s.target_date, c.name, p.name`);
   const lots = await query(`${LOTS_SQL} ORDER BY lot.lot_code`);
   const internal = new Set((await query("SELECT name FROM customers WHERE kind = 'internal'")).map((c) => c.name as string));
   const file = await buildWorkbook(lines, lots, internal, req.query.millgrove !== "0");

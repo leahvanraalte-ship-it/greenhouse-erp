@@ -134,6 +134,9 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "GET /api/spray": { key: "spray_tab", need: "view" },
   "GET /api/reports/plug-sales": { key: "report_plug_sales", need: "view" },
   "GET /api/reports/inventory": { key: "report_plug_sales", need: "view" },
+  "GET /api/lead-times/lookup": { key: "lead_times", need: "view" },
+  "GET /api/lead-times/records": { key: "lead_times", need: "view" },
+  "GET /api/history": { key: "history", need: "view" },
 
   "PATCH /api/order-lines/:id": { key: (b) => (b && b.cancelled !== undefined ? "order_cancel" : "order_change"), need: "edit" },
   "PATCH /api/shipments/:id": { key: "ship_dates", need: "edit" },
