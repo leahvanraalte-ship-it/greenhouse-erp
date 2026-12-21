@@ -11,7 +11,7 @@ import { usePaneActive } from "./tabs.tsx";
 import { workDate } from "./work.ts";
 import { can } from "./auth.ts";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine } from "./api.ts";
-import { History, LotTag, Modal, Unit } from "./parts.tsx";
+import { History, LotTag, Modal, SearchBox, Unit } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { OthersHere } from "./presence.tsx";
@@ -202,9 +202,7 @@ export function Lots({ lists, openCode, onOpened, newSignal = 0 }: { lists: List
         </div>
       )}
       <div className="bar">
-        <label style={{ flex: "1 1 340px" }}><span>Search <span className="muted">any words: plant, lot, supplier, size, customer, place, notes</span><HelpTip id="lotsSearch" /></span>
-          <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. echinacea 38 darwin" />
-        </label>
+        <SearchBox value={search} onChange={setSearch} inputRef={searchRef} label="Search lots" placeholder="Search lots: plant, lot code, supplier, size, customer, place, notes…" help={<HelpTip id="lotsSearch" />} />
         <label><span>Status<HelpTip id="lotsStatus" /></span>
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="open">On the floor</option>

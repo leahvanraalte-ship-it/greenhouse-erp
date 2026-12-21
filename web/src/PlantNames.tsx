@@ -2,6 +2,7 @@
 // (former accepted names, spellings found in old records, synonyms), like the PlantAliases
 // sheet in the Lead Time Database. Renames and merges keep history: records stay linked to
 // the plant, and old names keep finding it.
+import { SearchBox } from "./parts.tsx";
 import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, type Lists, type PlantAlias, type PlantNames as Catalogue } from "./api.ts";
@@ -66,8 +67,8 @@ function NameCatalogue({ lists, reloadLists, start }: { lists: Lists; reloadList
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="alloc names">
         <aside>
-          <label className="lbl" style={{ display: "block" }}>Search any name, old ones too<input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. dalmatian or DIGIDAP"
-            onKeyDown={(e) => { if (e.key === "Enter" && listed[0]) setPicked(listed[0].id); }} /></label>
+          <SearchBox value={search} onChange={setSearch} autoFocus label="Search plant names" placeholder="Any name, old ones too…"
+            onKeyDown={(e) => { if (e.key === "Enter" && listed[0]) setPicked(listed[0].id); }} />
           <div className="muted" style={{ margin: "6px 0" }}>{listed.length} plants</div>
           <div className="plist">
             {listed.slice(0, 300).map((p) => {

@@ -6,6 +6,7 @@ import { api, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
 import { usePref } from "./prefs.ts";
 import { HelpTip, Term } from "./help/Help.tsx";
+import { SearchBox } from "./parts.tsx";
 import { PlantName } from "./PlantNames.tsx";
 
 type Plant = Lists["plants"][number];
@@ -145,7 +146,7 @@ export function PlantListTable({ lists, reloadLists, onOpen }: { lists: Lists; r
       <p className="sub">How each plant is usually started, and how many seeds, cuttings or splits go in each finished plug.<HelpTip id="plantListHow" /></p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
-        <label style={{ flex: "1 1 220px" }}>Search<input autoFocus value={search} onChange={(e) => reset(setSearch)(e.target.value)} placeholder="any name or plant code" /></label>
+        <SearchBox value={search} onChange={reset(setSearch)} autoFocus label="Search the plant list" placeholder="Any name or plant code…" />
         <label>Prop<select value={prop} onChange={(e) => reset(setProp)(e.target.value)}>
           <option value="">All</option>{Object.entries(PROP_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select></label>

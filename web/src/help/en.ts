@@ -179,6 +179,12 @@ export const en: HelpText = {
           "Date boxes understand short ways of writing a date: **t** today, **y** yesterday, **-2** two days ago, **12/14**, **dec 14** or **14 dec**. A little note under the box shows the date it understood.",
           "Ship dates look ahead (dec 14 means the next Dec 14). Work dates look back (the most recent one).",
         ] },
+        { heading: "Searching", body: [
+          "Pages with a list have the same big search box, with a magnifying glass and a green outline: Orders, Plug Program, Millgrove, To do, Allocate, Lots, Locations, Plant names and Spray records.",
+          "Type any words that are on the row, in any order: plant, customer, size, supplier, lot code, notes and so on. Every word has to match, so **echinacea 38 cbv** finds Echinacea in 38s for CBV. Capitals don't matter.",
+          "Press **Ctrl+F** on any of those pages to jump straight into its search box. Press Ctrl+F again while you're in it to use the browser's own find, which looks for a word anywhere on the screen. On pages with no list (Reports, Seasons, Backups), Ctrl+F is the browser's find straight away.",
+          "**Esc** or the **×** in the box clears the search.",
+        ] },
         { heading: "Help", body: [
           "A small **?** next to a box explains it. An [[lot|underlined word]] explains itself when you point at it or tap it.",
           "The **Help** button at the bottom of the menu (or F1) opens the guide for the page you're on. Use the search box at the top of the guide to look up anything.",
@@ -191,6 +197,8 @@ export const en: HelpText = {
       ],
       keys: [
         { keys: "F1 or ?", does: "Open the guide for this page" },
+        { keys: "Ctrl+F", does: "Jump to the page's search box (again: the browser's own find)" },
+        { keys: "Esc (in a search box)", does: "Clear the search" },
         { keys: "W", does: "Jump to the work date box" },
         { keys: "Tab or Enter", does: "Next box" },
         { keys: "Shift+Tab", does: "Back one box" },
@@ -242,7 +250,7 @@ export const en: HelpText = {
           "**Plug season** picks the season (Dec 1 to Nov 30). Unfinished orders from last season still show, tagged \"from 2025-26\".",
           "**Group by** switches between shipments (Customer and ship date) and plants (Variety A-Z).",
           "**Ships from … to** shows only orders between two dates. **All dates** clears it.",
-          "**Search** looks in plant, customer and notes. **Coverage** and **Start by** narrow it to what needs work.",
+          "**Search** takes any words on the line: plant, customer, size, supplier, ship date, notes. **Coverage** and **Start by** narrow it to what needs work.",
           "Tick **Show Millgrove** or **Show cancelled** to include those. The app remembers your choices for next time.",
         ] },
         { heading: "Adding an order", body: [
@@ -364,7 +372,7 @@ export const en: HelpText = {
           "You can't type a status by hand. The only one you set yourself is ready, through **Mark saleable?**. The line's window shows its status but doesn't change it.",
         ] },
         { heading: "Narrowing it", body: [
-          "**Search** for a plant. Type exact ship dates in **Ship from** and **to** (e.g. jan 5, 3/15) to see only orders shipping in between. **All dates** clears them.",
+          "**Search** takes any words: plant, size, customer or notes. Type exact ship dates in **Ship from** and **to** (e.g. jan 5, 3/15) to see only orders shipping in between. **All dates** clears them.",
           "Pick orders straight from the table, like \"Show selected order group\" in Liner Sales: click a customer's heading to select it, drag across headings (or Shift+click) to select a run of them, or Ctrl+click to add one. Then press **Show selected orders**. Double-click a heading to show just that order. **Show all orders** brings everything back.",
           "Click **Seed**, **Cuttings** or **Split** above the table to show only those varieties. Seed also shows varieties marked **b** (both), and so does Cuttings. **All** shows everything.",
         ] },
@@ -422,6 +430,7 @@ export const en: HelpText = {
         ] },
         { heading: "Your lists", body: [
           "Pick **Seeding**, **Cuttings**, **Splitting** or **Transplanting** at the top. **+ Add to list** adds a job by hand.",
+          "The search box above the list finds jobs by plant, size, supplier, customer or notes. It searches the list you're on and the jobs shown (Planned, Done, …).",
           "Each job shows the week it's planned for and what it's for. Mark it **Done** when the work is done: seeding and cuttings become lots.",
           "The Done window leaves the orders blank, so you can allot the trays yourself later on the Allocate screen. **Fill earliest first** fills them in for you if you want.",
           "You can also add jobs straight from the Plug Program: click a number and pick **Add to to do list**.",
@@ -789,6 +798,7 @@ export const en: HelpText = {
         { heading: "What the page shows", body: [
           "Places are grouped by area. Each shows whether it holds plugs, how many lots and [[tray|trays]] are there now, when it was last sprayed, and any notes.",
           "**Change** (or a double-click) opens a place and lists the lots there. If you can look but not change, the button says **Open**.",
+          "Use the search box at the top to find a place by its name, area or notes, or by a plant or lot that's standing there now.",
           "\"Last sprayed\" only counts sprays where the place was picked from the list. Old sprays written as words (e.g. \"all of range\") aren't counted.",
         ] },
         { heading: "Adding places", body: [

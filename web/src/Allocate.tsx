@@ -2,6 +2,7 @@
 // People type trays of the lot going to each order. Behind the scenes lots are measured
 // in plants (trays x cells x per cell x expected take) and orders in plugs, with plants
 // per plug from Plant List Reference, so one lot can feed orders of different sizes.
+import { matchesSearch } from "../../shared/search.ts";
 import { HelpTip, Term } from "./help/Help.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
@@ -11,7 +12,7 @@ import { useAutoRefresh } from "./refresh.ts";
 import { OthersHere } from "./presence.tsx";
 import { lotSize, needsMoveUp } from "./Transplants.tsx";
 import { allocPlants, cellsOf, fmtInt, lotPerCell, lotPlants, perPlug, plantsPerTray, plantsPerUnit, plugsFromPlants, r1, sparePlants, stillNeeds, traysOf, unshipped } from "./plants.ts";
-import { Modal, Unit } from "./parts.tsx";
+import { Modal, SearchBox, Unit } from "./parts.tsx";
 
 const ACTIVE = ["growing", "saleable"];
 
@@ -65,7 +66,7 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
   const attention = (p: PlantSummary) => p.over > 0 || p.checks > 0 || (p.sparePlants >= 1 && p.shortPlugs > 0);
   const listed = plants.filter((p) =>
     (show === "all" || (show === "attention" ? attention(p) : show === "short" ? p.shortPlugs > 0 : p.checks > 0)) &&
-    (!search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase())));
+    matchesSearch(search, p.name));
   const current = plants.find((p) => p.name === plant);
 
   return (
@@ -80,9 +81,7 @@ export function Allocate({ lists, startPlant = "" }: { lists: Lists; startPlant?
       {lines && (
         <div className="alloc">
           <aside>
-            <div className="bar" style={{ marginBottom: 8 }}>
-              <label style={{ flex: 1 }}>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant" /></label>
-            </div>
+            <div style={{ marginBottom: 8 }}><SearchBox value={search} onChange={setSearch} label="Search plants" placeholder="Search plants…" /></div>
             <select value={show} onChange={(e) => setShow(e.target.value)} style={{ width: "100%", marginBottom: 8 }}>
               <option value="attention">Needs attention</option>
               <option value="short">Orders short of plugs</option>

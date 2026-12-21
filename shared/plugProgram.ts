@@ -1,5 +1,6 @@
 // The Plug Program grid: one row per plant and size, one column per shipment.
 // Used by the screen and by the Excel export, so both always show the same numbers.
+import { matchesSearch } from "./search.ts";
 import { propMatches } from "./statuses.ts";
 
 export type GridLine = {
@@ -35,7 +36,7 @@ export type GridOptions = {
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
 
 export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions): Grid {
-  const q = (opt.search ?? "").trim().toLowerCase();
+  const q = opt.search ?? "";
   const kept = lines.filter((l) =>
     !l.cancelled &&
     (opt.millgrove || l.customer_kind !== "internal") &&
@@ -44,7 +45,7 @@ export function buildGrid(lines: GridLine[], floor: FloorLot[], opt: GridOptions
     (!opt.fromDate || l.target_date.slice(0, 10) >= opt.fromDate) &&
     (!opt.toDate || l.target_date.slice(0, 10) <= opt.toDate) &&
     (!opt.shipments || opt.shipments.has(l.shipment_id)) &&
-    (!q || (l.plant ?? "").toLowerCase().includes(q)) &&
+    matchesSearch(q, l.plant, l.size, l.customer, l.production_notes, l.prop_method || l.plant_prop) &&
     propMatches(opt.prop ?? "", (l.prop_method ?? "").trim() || l.plant_prop));
 
   const cols = new Map<number, GridColumn>();

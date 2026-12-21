@@ -6,7 +6,8 @@ import { api, fmtDate, type Lists, type LocationRow, type Lot } from "./api.ts";
 import { can } from "./auth.ts";
 import { Combo } from "./Combo.tsx";
 import { HelpTip } from "./help/Help.tsx";
-import { History, Modal, Unit } from "./parts.tsx";
+import { History, Modal, SearchBox, Unit } from "./parts.tsx";
+import { matchesSearch } from "../../shared/search.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { usePaneActive } from "./tabs.tsx";
 import { parseCodes, tidyCode } from "../../shared/locations.ts";
@@ -42,7 +43,7 @@ export function Locations({ reloadLists }: { lists: Lists; reloadLists: () => Pr
     const key = (e: KeyboardEvent) => {
       if (!paneActive() || document.querySelector(".modal")) return;
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName);
-      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") || (e.key === "/" && !typing)) { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
+      if (e.key === "/" && !typing) { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
       if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key.toLowerCase() === "n" && mayEdit) { e.preventDefault(); setOpen("new"); }
     };
@@ -62,9 +63,9 @@ export function Locations({ reloadLists }: { lists: Lists; reloadLists: () => Pr
     return m;
   }, [lots]);
 
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Ctrl+F is handled by SearchBox. Search also finds a place by the plants or lots standing there now.
   const shown = (rows ?? []).filter((r) => (showOff || r.active) && (!plugsOnly || r.holds_plugs)
-    && words.every((w) => `${r.code} ${r.kind} ${r.notes ?? ""}`.toLowerCase().includes(w)));
+    && matchesSearch(search, r.code, r.kind, r.notes, ...(here.get(r.id)?.lots ?? []).flatMap((l) => [l.plant, l.lot_code])));
   const areas = [...new Set((rows ?? []).map((r) => r.kind))];
   const offCount = (rows ?? []).filter((r) => !r.active).length;
   const cols = 4 + (seeLots ? 2 : 0) + (seeSprays ? 1 : 0);
@@ -80,7 +81,7 @@ export function Locations({ reloadLists }: { lists: Lists; reloadLists: () => Pr
       {error && <div className="banner err">{error}</div>}
       {done && <div className="banner ok" onClick={() => setDone("")}>{done}</div>}
       <div className="bar">
-        <label>Search<input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, area or notes" /></label>
+        <SearchBox value={search} onChange={setSearch} inputRef={searchRef} placeholder="Search places: name, area, notes or a plant growing there" />
         <label className="check"><input type="checkbox" checked={plugsOnly} onChange={(e) => setPlugsOnly(e.target.checked)} /> Holds plugs only</label>
         {offCount > 0 && <label className="check"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} /> Show switched-off places ({offCount})</label>}
         <span className="muted" style={{ alignSelf: "center" }}>{shown.length} {shown.length === 1 ? "place" : "places"}</span>

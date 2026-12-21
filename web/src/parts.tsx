@@ -1,6 +1,6 @@
 // Small pieces shared by the screens: pop-up box, change history, lot tag.
 import { OthersHere } from "./presence.tsx";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import QRCode from "qrcode";
 import { api, fmtDate, type HistoryRow, type Lot } from "./api.ts";
 import { GuideLink, useHelpPage } from "./help/Help.tsx";
@@ -104,5 +104,40 @@ export function LotTag({ lot, onClose }: { lot: Lot; onClose: () => void }) {
         <button className="btn primary" onClick={() => window.print()}>Print tag</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * The page's search box. Every page with a list uses this one, so it looks the same everywhere and
+ * stands out. Ctrl+F jumps into it (a second Ctrl+F, while you're already in it, is the browser's
+ * own find). Esc clears it. Only the page you're working in answers Ctrl+F when two are side by side.
+ */
+export function SearchBox({ value, onChange, placeholder, label, inputRef, onKeyDown, autoFocus, help }: {
+  value: string; onChange: (v: string) => void; placeholder: string; label?: string;
+  inputRef?: RefObject<HTMLInputElement | null>; onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void; autoFocus?: boolean; help?: ReactNode;
+}) {
+  const own = useRef<HTMLInputElement>(null);
+  const ref = inputRef ?? own;
+  const active = usePaneActive();
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "f") return;
+      const box = ref.current;
+      if (!box || !active() || box.offsetParent === null || document.activeElement === box) return;
+      if (document.querySelector(".modal") && !box.closest(".modal")) return;
+      e.preventDefault(); box.focus(); box.select();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return (
+    <div className="searchbox" role="search">
+      <svg className="searchbox-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+      <input ref={ref} type="search" data-page-search value={value} autoFocus={autoFocus} aria-label={label ?? "Search"} placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { onKeyDown?.(e); if (!e.defaultPrevented && e.key === "Escape" && value) { e.preventDefault(); e.stopPropagation(); onChange(""); } }} />
+      {value && <button type="button" className="searchbox-clear" tabIndex={-1} aria-label="Clear the search" title="Clear the search" onClick={() => { onChange(""); ref.current?.focus(); }}>×</button>}
+      {help}
+    </div>
   );
 }
