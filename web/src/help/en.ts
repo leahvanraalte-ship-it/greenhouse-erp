@@ -337,6 +337,7 @@ export const en: HelpText = {
         { heading: "Adding to a to do list", body: [
           "Click a number, then **Add to to do list**. Pick **Seeding**, **Cuttings** or **Splitting** at the top (it starts on the list that matches the line's [[prop|prop code]]).",
           "It shows the same ways to start as To do (e.g. 1×128 at 2 per cell), worked out for this plant's orders shipping up to the one you clicked, after [[spare]] trays and jobs already on a list. Change the week or type your own way (it starts as the first suggestion, e.g. the order's own size for cuttings), then press **Add** on the way you want.",
+          "**+1 extra tray** adds a tray of [[extras]] to every way at once; press it again for more, or **−** to take one off. When the plant has no extras, or less than a tray's worth, the button turns green and a yellow note suggests adding one.",
           "The **#/ per plug** in the orders table (how many plants end up in each finished plug, from Plant List Reference) can be changed: click it and type a new number. The app asks **Remember for this plant and size** (saves it for next time) or **Just this time** (only for this job). Seeding 3 per cell and splitting down to 2 per plug at transplant is fine: the app counts plants, so it adds up.",
           "**Already on the to-do list** at the top shows every job for the plant: which list, how many trays of what size, the week, and who it's for. So you don't add it twice. Even if the orders are covered, you can still add a job for [[extras]].",
         ] },
@@ -414,6 +415,7 @@ export const en: HelpText = {
           "It's sorted by [[startBy|start by]], so the most urgent are at the top. Grade A to E shows how sure that date is.",
           "Tick **Also later orders that must start within this time** to include crops with a long lead time.",
           "Click a plant to see its orders and ways to start it (e.g. 1×128 at 2 per cell), then add it to the list. You can type your own way, and it's remembered for that plant.",
+          "**+1 extra tray** adds [[extras]] to every way at once. If the plant has few or no extras, a yellow note suggests adding a tray.",
           "At the top you see what's **already on the to-do list** for that plant and who it's for. If [[millgrove|Millgrove]] needs the plant in the same month, **Add Millgrove too?** lets you add it to the same job (see the Plug Program guide).",
         ] },
         { heading: "Your lists", body: [
