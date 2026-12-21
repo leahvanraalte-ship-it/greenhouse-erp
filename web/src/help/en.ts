@@ -285,6 +285,9 @@ export const en: HelpText = {
       ],
       keys: [
         { keys: "Tab or Enter", does: "Next box" },
+        { keys: "← (at the start of a box)", does: "Back to the box before, like a spreadsheet" },
+        { keys: "→ (at the end of a box)", does: "On to the next box (on a new name not in the list yet, it opens the add form instead)" },
+        { keys: "Shift+Tab", does: "Back to the box before" },
         { keys: "Enter (last box of a line)", does: "Start a new line" },
         { keys: "Ctrl+Enter", does: "Save the order" },
         { keys: "Ctrl+Shift+Enter", does: "Save and start another order" },

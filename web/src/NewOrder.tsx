@@ -211,13 +211,20 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
 
         <div className="scroll" style={{ marginTop: 10 }}>
           <table className="t order-entry" onKeyDown={(e) => {
-            // Enter moves to the next box, like Tab (the Notes box starts a new line).
+            // Like a spreadsheet: Enter moves to the next box (like Tab; the Notes box starts a new line).
+            // Left arrow at the start of a box goes back one box, right arrow at the end goes on one.
             const t = e.target as HTMLElement;
-            if (e.key !== "Enter" || e.ctrlKey || e.metaKey || t.tagName !== "INPUT" || t.dataset.last) return;
+            if (t.tagName !== "INPUT" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+            const box = t as HTMLInputElement;
             const boxes = [...e.currentTarget.querySelectorAll<HTMLInputElement>("input")];
-            const i = boxes.indexOf(t as HTMLInputElement);
-            e.preventDefault();
-            setTimeout(() => { boxes[i + 1]?.focus(); boxes[i + 1]?.select(); }, 0);
+            const i = boxes.indexOf(box);
+            const go = (j: number) => { e.preventDefault(); setTimeout(() => { boxes[j]?.focus(); boxes[j]?.select(); }, 0); };
+            const all = box.selectionStart === 0 && box.selectionEnd === box.value.length;
+            const listOpen = box.getAttribute("aria-expanded") === "true"; // a pick list is showing: arrows belong to it
+            if (e.key === "Enter" && !t.dataset.last) return go(i + 1);
+            if (listOpen) return;
+            if (e.key === "ArrowLeft" && i > 0 && (all || (box.selectionStart === 0 && box.selectionEnd === 0))) return go(i - 1);
+            if (e.key === "ArrowRight" && i < boxes.length - 1 && (all || (box.selectionStart === box.value.length && box.selectionEnd === box.value.length))) return go(i + 1);
           }}>
             <thead><tr><th>#</th><th style={{ minWidth: 300 }}>Plant</th><th>Size</th><th className="num">Qty <Unit of="plugs" /></th><th>Prop</th><th className="num" title="From Plant List Reference">#/ plug</th><th style={{ minWidth: 200 }}>Notes</th><th></th></tr></thead>
             <tbody>
