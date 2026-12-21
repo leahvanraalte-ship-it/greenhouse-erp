@@ -181,3 +181,120 @@ export function registerMillgroveRoutes(app: FastifyInstance, h: Helpers) {
     });
   });
 }
+
+// ---------- Bringing in the Millgrove sheet (Leah, Dec 21 2026) ----------
+// A one-time command for the trial (Leah: "nobody can" do this in the app; Millgrove orders will be
+// built in the app from now on). scripts/millgrove-sheet.ts reads the "Millgrove 2027" sheet from
+// Liner Sales and passes its rows (from row 6) here.
+// Columns: A plant, B rough number for the year (or STOCK / TBS / ??), D planning notes, E #per,
+// month blocks of Quantity / Status: Feb F:G, Mar I:J, Apr L:M, May O:P, Jun R:S, Additional U:V
+// (= Jul 1), X production notes, AD supplier timing. The sheet is taken as the truth for the Year
+// and the amounts (and their status letters). Notes are only filled in on rows new to the app.
+// A plant listed twice (e.g. Perovskia 1gal and 2gal) keeps a row per product.
+type SheetReport = {
+  season: number; rows: number; newRows: number; yearChanged: number; added: number; changed: number; removed: number;
+  statuses: number; keptAllotted: string[]; unmatched: string[]; changes: string[];
+};
+const keyOf = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+const cellText = (v: unknown) => (v === null || v === undefined ? null : String(v).trim() || null);
+const cellNum = (v: unknown) => {
+  const t = cellText(v);
+  if (t === null) return null;
+  const n = Number(t.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+};
+const MONTH_COLS = [5, 8, 11, 14, 17, 20];
+
+export async function applyMillgroveSheet(db: Client, by: string, season: number, rows: unknown[][], log: Helpers["logChange"]): Promise<SheetReport> {
+  const months = millgroveMonths(season);
+  const r: SheetReport = { season, rows: 0, newRows: 0, yearChanged: 0, added: 0, changed: 0, removed: 0, statuses: 0, keptAllotted: [], unmatched: [], changes: [] };
+  const plantIds = new Map<string, number>();
+  for (const p of (await db.query("SELECT id, name AS n FROM plants UNION ALL SELECT plant_id, alias FROM plant_aliases WHERE active")).rows) plantIds.set(keyOf(p.n), p.id);
+  const [cust] = (await db.query("SELECT id FROM customers WHERE kind = 'internal' ORDER BY (name = 'Millgrove') DESC, id LIMIT 1")).rows;
+  if (!cust) throw bad("There's no Millgrove customer (kind internal) yet.");
+  const flexPer = new Map<number, number>((await db.query("SELECT plant_id, COALESCE(per_cutting, per_seed) AS per FROM plant_sizes WHERE size = 'FLEX'")).rows.map((x) => [x.plant_id, Number(x.per)]));
+  const sheetRows = rows.filter((c) => cellText(c?.[0]));
+  const times = new Map<number, number>();
+  for (const c of sheetRows) { const id = plantIds.get(keyOf(cellText(c[0])!)); if (id) times.set(id, (times.get(id) ?? 0) + 1); }
+  // Each month's Millgrove shipment (made when missing).
+  const ships = new Map<string, number>();
+  for (const m of months) {
+    let [s] = (await db.query("SELECT id FROM shipments WHERE customer_id = $1 AND target_date = $2 AND status <> 'cancelled' ORDER BY id LIMIT 1 FOR UPDATE", [cust.id, m])).rows;
+    if (!s) [s] = (await db.query("INSERT INTO shipments (customer_id, target_date, date_kind) VALUES ($1,$2,'fixed') RETURNING id", [cust.id, m])).rows;
+    ships.set(m, s.id);
+  }
+  const label = (name: string, product: string) => (product ? `${name} (${product})` : name);
+  for (const c of sheetRows) {
+    const name = cellText(c[0])!;
+    const plantId = plantIds.get(keyOf(name));
+    if (!plantId) { r.unmatched.push(name); continue; }
+    r.rows++;
+    const product = (times.get(plantId) ?? 0) > 1 ? (cellText(c[3]) ?? "").toLowerCase().replace(/\s+/g, "") : "";
+    const est = cellNum(c[1]);
+    const word = est === null ? (cellText(c[1])?.toUpperCase() ?? null) : null;
+    const estQty = est === null ? null : Math.round(est);
+    const estWord = word && EST_WORDS.includes(word) ? word : null;
+    let [row] = (await db.query("SELECT * FROM millgrove_plants WHERE season = $1 AND plant_id = $2 AND product = $3 FOR UPDATE", [season, plantId, product])).rows;
+    if (!row) {
+      const per = cellNum(c[4]);
+      [row] = (await db.query(
+        `INSERT INTO millgrove_plants (season, plant_id, product, per_plug, est_qty, est_word, planning_notes, production_notes, supplier_note)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        [season, plantId, product, per && (product || per !== flexPer.get(plantId)) ? per : null, estQty, estWord, cellText(c[3]), cellText(c[23]), cellText(c[29])])).rows;
+      await log(db, by, "millgrove_plant", row.id, null, null, null, "Added from the Millgrove sheet");
+      r.newRows++;
+    } else if (row.est_qty !== estQty || row.est_word !== estWord) {
+      await db.query("UPDATE millgrove_plants SET est_qty = $2, est_word = $3 WHERE id = $1", [row.id, estQty, estWord]);
+      await log(db, by, "millgrove_plant", row.id, "rough number for the year", row.est_qty ?? row.est_word, estQty ?? estWord, "Millgrove sheet");
+      r.yearChanged++;
+      r.changes.push(`${label(name, product)}: year ${row.est_qty ?? row.est_word ?? "blank"} → ${estQty ?? estWord ?? "blank"}`);
+    }
+    const [{ n: nRows }] = (await db.query("SELECT COUNT(*)::int AS n FROM millgrove_plants WHERE season = $1 AND plant_id = $2", [season, plantId])).rows;
+    for (let i = 0; i < months.length; i++) {
+      const m = months[i];
+      const q = cellNum(c[MONTH_COLS[i]]);
+      const qty = q && q > 0 ? Math.round(q) : 0;
+      const status = cellText(c[MONTH_COLS[i] + 1]);
+      const [line] = (await db.query(
+        `SELECT * FROM order_lines WHERE shipment_id = $1 AND plant_id = $2 AND (millgrove_row_id = $3 OR (millgrove_row_id IS NULL AND $4::int = 1))
+         ORDER BY cancelled, (millgrove_row_id IS NULL), id LIMIT 1 FOR UPDATE`, [ships.get(m), plantId, row.id, nRows])).rows;
+      const before = line && !line.cancelled ? Number(line.qty_plugs) : 0;
+      const where = `${label(name, product)} ${m.slice(5, 7) === "07" ? "Additional" : new Date(m + "T12:00").toLocaleString("en-US", { month: "short" })}`;
+      if (!qty) {
+        if (!before) continue;
+        const [{ n }] = (await db.query("SELECT COUNT(*)::int AS n FROM allocations WHERE order_line_id = $1", [line.id])).rows;
+        const [{ shipped }] = (await db.query("SELECT COALESCE(SUM(plugs), 0)::int AS shipped FROM line_shipments WHERE order_line_id = $1", [line.id])).rows;
+        if (n || shipped) { r.keptAllotted.push(`${where}: ${before} (trays are allotted, so it was kept)`); continue; }
+        await db.query("UPDATE order_lines SET cancelled = true, millgrove_row_id = $2 WHERE id = $1", [line.id, row.id]);
+        await log(db, by, "order_line", line.id, "qty_plugs", before, 0, "Millgrove sheet");
+        r.removed++; r.changes.push(`${where}: ${before} → taken off`);
+        continue;
+      }
+      if (!line) {
+        const [prop] = (await db.query("SELECT prop FROM plant_sizes WHERE plant_id = $1 AND prop IS NOT NULL ORDER BY (size = 'FLEX') DESC LIMIT 1", [plantId])).rows;
+        const [nl] = (await db.query(
+          `INSERT INTO order_lines (shipment_id, plant_id, size, prop_method, qty_plugs, status, millgrove_row_id)
+           VALUES ($1,$2,'FLEX',$3,$4,$5,$6) RETURNING id`, [ships.get(m), plantId, cellText(c[2]) ?? prop?.prop ?? null, qty, status, row.id])).rows;
+        await log(db, by, "order_line", nl.id, null, null, null, "Added from the Millgrove sheet");
+        r.added++; r.changes.push(`${where}: new, ${qty}`);
+        continue;
+      }
+      if (qty !== before || line.cancelled || !line.millgrove_row_id) {
+        const [{ shipped }] = (await db.query("SELECT COALESCE(SUM(plugs), 0)::int AS shipped FROM line_shipments WHERE order_line_id = $1", [line.id])).rows;
+        if (qty < shipped) { r.keptAllotted.push(`${where}: ${before} (${shipped} already went out, so it was kept)`); continue; }
+        await db.query("UPDATE order_lines SET qty_plugs = $2, cancelled = false, millgrove_row_id = $3 WHERE id = $1", [line.id, qty, row.id]);
+        if (qty !== before) {
+          await log(db, by, "order_line", line.id, "qty_plugs", before, qty, "Millgrove sheet");
+          if (before) { r.changed++; r.changes.push(`${where}: ${before} → ${qty}`); }
+          else { r.added++; r.changes.push(`${where}: new, ${qty}`); }
+        }
+      }
+      if ((line.status ?? null) !== status) {
+        await db.query("UPDATE order_lines SET status = $2 WHERE id = $1", [line.id, status]);
+        await log(db, by, "order_line", line.id, "status", line.status, status, "Millgrove sheet");
+        r.statuses++;
+      }
+    }
+  }
+  return r;
+}
