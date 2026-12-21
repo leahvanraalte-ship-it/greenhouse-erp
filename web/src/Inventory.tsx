@@ -3,7 +3,7 @@
 // November/December (winter). Each count corrects the lot in the app (a "counted" tray log line).
 import { matchesSearch } from "../../shared/search.ts";
 import { useEffect, useRef, useState } from "react";
-import { api, fmtDate, fmtNum, type Inventory, type InventoryLot, type Lists } from "./api.ts";
+import { activeLocations, api, fmtDate, fmtNum, type Inventory, type InventoryLot, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
 import { Modal, SearchBox, Unit } from "./parts.tsx";
 import { workDate } from "./work.ts";
@@ -164,7 +164,7 @@ function Leftovers({ lots, lists, reload, setError, onAllot }: { lots: Inventory
                       <div className="actions" style={{ flexWrap: "nowrap" }}>
                         <select autoFocus value={loc} onChange={(e) => setLoc(e.target.value)}>
                           <option value="">Move to…</option>
-                          {lists.locations.map((x) => <option key={x.id} value={x.id}>{x.code}{x.holds_plugs ? "" : ` (${x.kind})`}</option>)}
+                          {activeLocations(lists).map((x) => <option key={x.id} value={x.id}>{x.code}{x.holds_plugs ? "" : ` (${x.kind})`}</option>)}
                         </select>
                         <button className="btn small primary" disabled={!loc} onClick={() => act(l, "moved")}>Move</button>
                         <button className="btn small" onClick={() => setMoving(null)}>Cancel</button>

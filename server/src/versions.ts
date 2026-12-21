@@ -10,7 +10,7 @@ const FIELD_NAMES: Record<string, string> = {
   trays_remaining: "trays left", location_id: "location", saleable_on: "saleable date", notes: "notes",
 };
 
-export async function checkVersion(db: Client, table: "order_lines" | "shipments" | "lots" | "tasks" | "millgrove_plants", entity: string, id: number, expected: unknown) {
+export async function checkVersion(db: Client, table: "order_lines" | "shipments" | "lots" | "tasks" | "millgrove_plants" | "locations", entity: string, id: number, expected: unknown) {
   if (expected === undefined || expected === null || expected === "") return;
   const [row] = (await db.query(`SELECT row_version FROM ${table} WHERE id = $1`, [id])).rows;
   if (!row || Number(row.row_version) === Number(expected)) return;

@@ -11,7 +11,14 @@ export type Lists = {
   settings: Record<string, string>;
   customers: { id: number; name: string; kind: "customer" | "internal" | "marker"; needs_review?: boolean }[];
   suppliers: { id: number; code: string; full_name: string }[];
-  locations: { id: number; code: string; kind: string; holds_plugs: boolean }[];
+  /** Includes switched-off places, so old records can still show them; pick lists use activeLocations(). */
+  locations: { id: number; code: string; kind: string; holds_plugs: boolean; active: boolean }[];
+};
+export const activeLocations = (lists: Lists) => lists.locations.filter((l) => l.active);
+
+/** One row of the Locations tab. */
+export type LocationRow = {
+  id: number; row_version: number; code: string; kind: string; holds_plugs: boolean; notes: string | null; active: boolean; last_sprayed: string | null;
 };
 
 /** The Millgrove page: one row per plant for the season, and Millgrove's order lines for its months. */
@@ -164,6 +171,9 @@ export const api = {
   backupNow: () => call<BackupLog>("POST", "/api/backups/run"),
   testBackup: (file: string) => call<BackupLog & { live?: Record<string, number> }>("POST", "/api/backups/test", { file }),
   restoreBackup: (file: string, confirm: string) => call<BackupLog & { safety?: string }>("POST", "/api/backups/restore", { file, confirm }),
+  locations: () => call<LocationRow[]>("GET", "/api/locations"),
+  addLocations: (body: { codes: string; kind: string; holds_plugs: boolean; notes: string }) => call<{ added: string[] }>("POST", "/api/locations", body),
+  updateLocation: (id: number, body: object) => call<{ ok: boolean }>("PATCH", `/api/locations/${id}`, body),
   lists: () => call<Lists>("GET", "/api/lists"),
   seasons: () => call<SeasonRow[]>("GET", "/api/seasons"),
   looseEnds: (y: number) => call<LooseEnds>("GET", `/api/seasons/${y}/loose-ends`),

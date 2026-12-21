@@ -26,6 +26,7 @@ import { OthersInApp, setScreen, startPresence } from "./presence.tsx";
 import { LeadTimes, type LeadQuery } from "./LeadTimes.tsx";
 import { WorkBar } from "./WorkBar.tsx";
 import { Spray } from "./Spray.tsx";
+import { Locations } from "./Locations.tsx";
 import { Reports } from "./Reports.tsx";
 import { Transplanting } from "./Transplanting.tsx";
 import { setWorkMode, useWork, workMode } from "./work.ts";
@@ -38,7 +39,7 @@ type Tab = Screen;
 // The guide F1 / Help opens on each tab (help text is in help/en.ts). Every tab must have one.
 export const TAB_GUIDES: Record<Tab, GuideId> = {
   orders: "orders", grid: "grid", millgrove: "millgrove", todo: "todo", allocate: "allocate", lots: "lots", leadtimes: "leadtimes",
-  names: "names", spray: "spray", reports: "reports", seasons: "seasons", backups: "backups", users: "users",
+  names: "names", spray: "spray", locations: "locations", reports: "reports", seasons: "seasons", backups: "backups", users: "users",
 };
 
 // Each tab and the permission that shows it (permissions list in server/src/permissions.ts).
@@ -52,6 +53,7 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
   { tab: "leadtimes", label: "Lead times", perm: () => can("lead_times", "view") },
   { tab: "names", label: "Plant names", perm: () => can("names_tab", "view") },
   { tab: "spray", label: "Spray records", perm: () => can("spray_tab", "view") },
+  { tab: "locations", label: "Locations", perm: () => can("locations", "view") }, // changing needs edit
   { tab: "reports", label: "Reports", perm: () => can("reports_tab", "view") },
   { tab: "seasons", label: "Seasons", perm: () => can("past_seasons", "view") }, // closing needs "new_season", counting needs "tray_log"
   { tab: "backups", label: "Backups", perm: () => can("backups", "view") }, // restoring needs "backup_restore"
@@ -61,7 +63,7 @@ const TABS: { tab: Tab; label: string; perm: () => boolean }[] = [
 // The side menu groups related pages. Expect these to change when 1 gallon production comes in.
 const GROUPS: { name: string; tabs: Tab[] }[] = [
   { name: "Orders", tabs: ["orders", "grid", "millgrove", "todo"] },
-  { name: "Growing", tabs: ["lots", "allocate", "leadtimes", "spray"] },
+  { name: "Growing", tabs: ["lots", "allocate", "leadtimes", "spray", "locations"] },
   { name: "Plants", tabs: ["names"] },
   { name: "Office", tabs: ["reports", "seasons", "backups", "users"] },
 ];
@@ -163,6 +165,7 @@ function App() {
       case "names": return <PlantNames lists={lists} reloadLists={reloadLists} />;
       case "leadtimes": return <LeadTimes lists={lists} start={(t.leadQuery as LeadQuery | undefined) ?? null} />;
       case "spray": return <Spray lists={lists} />;
+      case "locations": return <Locations lists={lists} reloadLists={reloadLists} />;
       case "reports": return <Reports lists={lists} />;
       case "seasons": return <Seasons lists={lists} />;
       case "backups": return <Backups />;

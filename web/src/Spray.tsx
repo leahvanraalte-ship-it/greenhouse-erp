@@ -9,7 +9,7 @@
 import { HelpTip, Term } from "./help/Help.tsx";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { usePaneActive } from "./tabs.tsx";
-import { currentUser, fmtDate, today, type Lists } from "./api.ts";
+import { activeLocations, currentUser, fmtDate, today, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { History, Modal, SearchBox } from "./parts.tsx";
@@ -217,7 +217,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
   const licensedOptions = userOptions.filter((o) => licensed.has(o.value));
 
   // Location picks: single places plus whole areas that add every place in them.
-  const areaOf = (pred: (l: Lists["locations"][number]) => boolean) => lists.locations.filter(pred).map((l) => String(l.id));
+  const areaOf = (pred: (l: Lists["locations"][number]) => boolean) => activeLocations(lists).filter(pred).map((l) => String(l.id));
   const AREAS: Record<string, { label: string; ids: string[]; keys: string }> = {
     "area:prop": { label: "All of prop", ids: areaOf((l) => /^P\d+$/.test(l.code)), keys: "prop propagation" },
     "area:plugs": { label: "All plug aisles in the range", ids: areaOf((l) => /^R\d+$/.test(l.code) && l.holds_plugs), keys: "plugs" },
@@ -227,7 +227,7 @@ function SprayForm({ lists, products, apps, editing, onClose, onSaved, onProduct
   };
   const locOptions: Option[] = [
     ...Object.entries(AREAS).filter(([, a]) => a.ids.length).map(([value, a]) => ({ value, label: a.label, keys: a.keys, hint: locationText(a.ids.map(Number), lists), group: "Whole areas" })),
-    ...lists.locations.map((l) => ({ value: String(l.id), label: l.code, hint: l.kind, group: "Places" })),
+    ...activeLocations(lists).map((l) => ({ value: String(l.id), label: l.code, hint: l.kind, group: "Places" })),
   ];
   // Past targets, so "spider mite" is typed the same way each time.
   const targetOptions: Option[] = useMemo(() => {
