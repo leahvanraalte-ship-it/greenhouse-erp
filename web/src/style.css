@@ -563,3 +563,5 @@ aside.side { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; z-index:
 .mgp td.tot.mg-off { background: #fff1c2; }
 .mgp tr.mg-quiet td { color: #8b948f; }
 .mgp tfoot td { position: sticky; bottom: 0; background: var(--soft); border-top: 1px solid var(--line); }
+.startopts .so-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.startopts .so-nudge { background: #fff1c2; color: #6b5000; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; }

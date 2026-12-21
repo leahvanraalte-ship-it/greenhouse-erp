@@ -247,6 +247,8 @@ export function StartOptions({ r: baseIn, kind, lists, onAdded, reloadLists, ord
   const [week, setWeek] = useState(sbDate && sbDate > today() ? weekOf(sbDate) : weekOf(today()));
   const [cTrays, setCTrays] = useState("");
   const [remember, setRemember] = useState(true);
+  // Extra trays on top of what the orders need (Leah, Dec 21: make extras quick to add, and nudge when there are few).
+  const [extra, setExtra] = useState(0);
   const need = Math.max(r.toStart, 0);
   const roundTrays = (t: number) => (seed ? Math.max(1, Math.ceil(t - 1e-9)) : Math.max(0.5, Math.ceil(t * 2 - 1e-9) / 2));
   const makes = (size: string, per: number, trays: number) => trays * (cellsOf(size) ?? 0) * per * (take / 100);
@@ -272,13 +274,14 @@ export function StartOptions({ r: baseIn, kind, lists, onAdded, reloadLists, ord
   // "Your own" starts as the first suggestion (for cuttings and splits, the order's own size).
   const [cSize, setCSize] = useState(() => options[0]?.size ?? (seed ? "128" : cellsOf(r.lines[0]?.line.size) ? r.lines[0].line.size : "72"));
   const [cPer, setCPer] = useState(() => String(options[0]?.per ?? 1));
-  const traysFor = (size: string, per: number) => roundTrays(need / ((cellsOf(size) ?? 1) * per * (take / 100)) || 0);
+  const traysFor = (size: string, per: number) => roundTrays(need / ((cellsOf(size) ?? 1) * per * (take / 100)) || 0) + extra;
+  const baseTraysFor = (size: string, per: number) => traysFor(size, per) - extra;
 
   /** What the job is for, in plain words: each customer order, then Millgrove's months. */
   const coversText = () => [
     ...base.lines.map((x) => `${x.line.customer} ${shortDate(x.line.target_date)}: ${fmtInt(x.short)} plugs${cellsOf(x.line.size) ? ` in ${x.line.size}s` : ""}`),
     ...mgChosen.map((x) => `Millgrove ${monthOf(x.line.target_date)}: ${x.mg.size ? `${fmtNum(x.mg.trays)} ${x.mg.trays === 1 ? "tray" : "trays"} of ${x.mg.size}${x.mg.double ? " (doubled up)" : ""}` : `${fmtInt(x.short)} plugs`}`),
-  ].join("; ");
+  ].join("; ") + (extra > 0 ? `; plus ${extra} extra ${extra === 1 ? "tray" : "trays"}` : "");
 
   async function add(size: string, per: number, trays: number, saveIt = false) {
     setBusy(true); setError("");
@@ -306,6 +309,11 @@ export function StartOptions({ r: baseIn, kind, lists, onAdded, reloadLists, ord
 
   const plugsLabel = (n: number) => `${fmtInt(Math.max(0, asPlugs(r, n)))} plugs`;
   const ownMakes = makes(cSize, Number(cPer) || 1, customTrays);
+  // Few extras? With the first way to start and no extra trays, are we less than one tray of the order's size over?
+  const first = options[0];
+  const orderCells = cellsOf(base.lines[0]?.line.size) ?? 72;
+  const baseExtraPlugs = first ? asPlugs(r, makes(first.size, first.per, baseTraysFor(first.size, first.per)) - need) : 0;
+  const fewExtras = !!first && need > 0 && baseExtraPlugs < orderCells;
 
   return (
     <div className="startopts">
@@ -382,6 +390,15 @@ export function StartOptions({ r: baseIn, kind, lists, onAdded, reloadLists, ord
           <input type="number" min={1} max={100} value={takeEdit} onChange={(e) => setTakeEdit(e.target.value)} style={{ width: 64 }} />%
           {Number(takeEdit) !== take && <button className="btn small" onClick={saveTake}>Save</button>}
         </label>
+      </div>
+      <div className="so-extra">
+        <span>Extra <Unit of="trays" />:</span>
+        <button type="button" className="btn small" disabled={extra <= 0} onClick={() => setExtra(Math.max(0, extra - 1))} aria-label="One less extra tray">−</button>
+        <b>{extra}</b>
+        <button type="button" className={`btn small ${fewExtras && extra === 0 ? "primary" : ""}`} onClick={() => setExtra(extra + 1)}>+1 extra tray</button>
+        {extra > 0 ? <span className="muted">Added to every way below.</span>
+          : fewExtras ? <span className="so-nudge">{baseExtraPlugs < 1 ? "No extras yet" : `Only ${fmtInt(baseExtraPlugs)} extra plugs`} for this plant. Add an extra tray?</span>
+          : <span className="muted">Each way below already has a few extras.</span>}
       </div>
       <table className="t so-table">
         <thead><tr><th>Way to start</th><th className="num">Makes about <Unit of="plugs" /></th><th className="num">Extra <Unit of="plugs" /></th><th></th></tr></thead>
