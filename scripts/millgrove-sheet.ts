@@ -66,11 +66,35 @@ async function main() {
         [by, entity, id, field, oldV == null ? null : String(oldV), newV == null ? null : String(newV), reason || null],
       );
     };
-    const r = await applyMillgroveSheet(client, "Millgrove sheet (one-time copy)", season, rows, log);
+    const [{ plants, customers }] = (await client.query("SELECT (SELECT COUNT(*)::int FROM plants) AS plants, (SELECT COUNT(*)::int FROM customers) AS customers")).rows;
+    if (!plants || !customers) {
+      await client.query("ROLLBACK");
+      console.error(`\nThe app's database is empty (${plants} plants, ${customers} customers), so nothing was brought in.\nRun the first import before this: npm run import -- /import\n`);
+      process.exitCode = 1;
+      return;
+    }
+    const by = "Millgrove sheet (one-time copy)";
+    // The Millgrove page works with the customer marked as our own (kind "internal"). An app imported
+    // from a Master lists file without that mark has none yet: mark the "Millgrove" customer, or add it.
+    const notes: string[] = [];
+    const [internal] = (await client.query("SELECT id FROM customers WHERE kind = 'internal' LIMIT 1")).rows;
+    if (!internal) {
+      const [named] = (await client.query("SELECT id, name, kind FROM customers WHERE lower(name) LIKE 'millgrove%' ORDER BY (lower(name) = 'millgrove') DESC, id LIMIT 1")).rows;
+      if (named) {
+        await client.query("UPDATE customers SET kind = 'internal' WHERE id = $1", [named.id]);
+        await log(client, by, "customer", named.id, "kind", named.kind, "internal", "Millgrove is our own plugs");
+        notes.push(`The customer "${named.name}" is now marked as our own (Millgrove), so its orders show on the Millgrove page.`);
+      } else {
+        const [made] = (await client.query("INSERT INTO customers (name, kind) VALUES ('Millgrove', 'internal') RETURNING id")).rows;
+        await log(client, by, "customer", made.id, null, null, null, "Added for the Millgrove page");
+        notes.push(`Added the customer "Millgrove" (our own plugs).`);
+      }
+    }
+    const r = await applyMillgroveSheet(client, by, season, rows, log);
     await client.query(save ? "COMMIT" : "ROLLBACK");
 
     const out: string[] = [];
-    out.push("", `${mg.sheet}: ${r.rows} plants read.`);
+    out.push("", ...notes, `${mg.sheet}: ${r.rows} plants read.`);
     out.push(`  Plants new to the Millgrove page: ${r.newRows}`);
     out.push(`  Year (column B) changed: ${r.yearChanged}`);
     out.push(`  Monthly amounts added: ${r.added}, changed: ${r.changed}, taken off: ${r.removed}`);
