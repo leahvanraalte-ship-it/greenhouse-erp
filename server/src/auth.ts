@@ -47,9 +47,13 @@ function tokensOf(req: FastifyRequest): string[] {
   if (!m) return [];
   return decodeURIComponent(m.slice(COOKIE.length + 1)).split(".").filter((t) => /^[a-f0-9]{64}$/.test(t)).slice(0, 10);
 }
-function setTokens(reply: FastifyReply, tokens: string[]) {
+/** Opened over https (directly, or through the Synology's reverse proxy)? Then the cookie is only ever sent over https. */
+function overHttps(req: FastifyRequest): boolean {
+  return req.protocol === "https" || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() === "https";
+}
+function setTokens(req: FastifyRequest, reply: FastifyReply, tokens: string[]) {
   const v = tokens.join(".");
-  reply.header("Set-Cookie", `${COOKIE}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${v ? 60 * 60 * 24 * 30 : 0}`);
+  reply.header("Set-Cookie", `${COOKIE}=${v}; Path=/; HttpOnly; SameSite=Lax${overHttps(req) ? "; Secure" : ""}; Max-Age=${v ? 60 * 60 * 24 * 30 : 0}`);
 }
 
 const USER_COLS = "u.id, u.name, u.username, u.role, u.pesticide_licence, u.must_change_password";
@@ -147,7 +151,7 @@ export function registerAuth(app: FastifyInstance) {
       await logChange(admin.name, admin.id, null, null, null, "Set the first Administrator password");
       const token = await startSession(req, admin.id);
       await log(req, "signed in", admin.username, admin.id);
-      setTokens(reply, [token, ...tokensOf(req)]);
+      setTokens(req, reply, [token, ...tokensOf(req)]);
       return { ok: true };
     } catch (e) {
       await client.query("ROLLBACK");
@@ -167,6 +171,12 @@ export function registerAuth(app: FastifyInstance) {
       [username],
     );
     if (tries.n >= 5) throw bad("Too many wrong passwords. Wait 10 minutes and try again, or ask Leah to reset it.", 429);
+    // And from one computer: someone trying many usernames (each under 5 tries) is stopped too.
+    const [fromHere] = await query(
+      "SELECT COUNT(*)::int AS n FROM sign_in_log WHERE ip = $1 AND outcome IN ('wrong password', 'unknown user') AND at > now() - interval '10 minutes'",
+      [req.ip],
+    );
+    if (fromHere.n >= 20) throw bad("Too many wrong sign-ins from this computer. Wait 10 minutes and try again.", 429);
     const [u] = await query("SELECT id, name, username, active, password_hash FROM app_users WHERE lower(username) = lower($1)", [username]);
     if (!u) { await log(req, "unknown user", username, null); throw bad("That username or password isn't right.", 401); }
     if (!(await checkPassword(password, u.password_hash))) {
@@ -178,7 +188,7 @@ export function registerAuth(app: FastifyInstance) {
     await log(req, "signed in", u.username, u.id);
     // Already signed in on this browser as someone else? Keep them, behind the new person.
     const others = (await liveSessions(tokensOf(req))).filter((x) => x.row.id !== u.id).map((x) => x.token);
-    setTokens(reply, [token, ...others]);
+    setTokens(req, reply, [token, ...others]);
     return { ok: true };
   });
 
@@ -207,7 +217,7 @@ export function registerAuth(app: FastifyInstance) {
       keep = [hit, ...keep.filter((x) => x !== hit)];
       await log(req, "switched to", hit.row.username, hit.row.id);
     }
-    setTokens(reply, keep.map((x) => x.token));
+    setTokens(req, reply, keep.map((x) => x.token));
     return { ok: true, signed_in: keep.length };
   });
 
@@ -217,7 +227,7 @@ export function registerAuth(app: FastifyInstance) {
       await query("UPDATE sessions SET ended_at = now(), ended_how = 'signed out' WHERE token_hash = $1", [hashToken(live[0].token)]);
       await log(req, "signed out", live[0].row.username, live[0].row.id);
     }
-    setTokens(reply, live.slice(1).map((x) => x.token));
+    setTokens(req, reply, live.slice(1).map((x) => x.token));
     return { ok: true };
   });
 

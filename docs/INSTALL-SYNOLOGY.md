@@ -93,6 +93,21 @@ the app's **Backups** tab stops warning that the copies are only on this machine
 Then open the **Backups** tab, press **Back up now**, and **Test** the new copy.
 How to restore: [RESTORE.md](RESTORE.md).
 
+## 7. Keep it safe (do this before real data goes in)
+
+1. **Never forward port 3000 (or any port) to the app from the router.** The app should only be
+   reachable inside the office, or from outside through IT's VPN.
+2. **Use https.** In DSM, open **Control Panel > Login Portal > Advanced > Reverse Proxy**, add a rule
+   from `https://<synology name>:3443` to `http://localhost:3000`, and give it the Synology's
+   certificate (**Control Panel > Security > Certificate**). Then everyone opens the https address.
+   Without it, passwords cross the office Wi-Fi unscrambled. The app notices https by itself and
+   locks its sign-in cookie to it.
+3. **DB_PASSWORD** in `.env` must be a long, new password, never `change-me`.
+4. **Set the Administrator password right away** after the first start: until someone does, whoever
+   opens the app first is asked to set it.
+5. Keep DSM and Container Manager up to date, and rebuild the app now and then
+   (**Updating the app later** below) so its libraries get their fixes.
+
 ## Updating the app later
 
 1. Download the new ZIP from GitHub and upload it over the old files
