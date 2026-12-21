@@ -89,23 +89,21 @@ export function NewOrder({ lists, lines, lots, reloadLists, start, onClose, onSa
   };
   /** Prop for a plant and size: Plant List first, then past orders, then how its lots were started. */
   function propFor(plantId: number, size: string): string {
-    const ps = sizesBy.get(plantId)?.get(size);
-    if (ps?.prop) return ps.prop.toLowerCase();
+    const listed = lists.plants.find((p) => p.id === plantId)?.prop;
+    if (listed) return listed;
     const past = [...lines].reverse();
     const prev = past.find((l) => l.plant_id === plantId && l.size === size && l.prop_method) ?? past.find((l) => l.plant_id === plantId && l.prop_method);
     if (prev?.prop_method) return prev.prop_method;
-    const other = [...(sizesBy.get(plantId)?.values() ?? [])].find((x) => x.prop);
-    if (other?.prop) return other.prop.toLowerCase();
     const lot = [...lots].filter((t) => t.plant_id === plantId && t.method).sort((a, b) => (b.started_on ?? "").localeCompare(a.started_on ?? ""))[0];
     return lot?.method ? METHOD_PROP[lot.method] ?? "" : "";
   }
   /** #/ per plug: this size in the Plant List, else another size of the plant, else what its lots were started at. */
   function perPlug(plantId: number, size: string, prop: string): { v: string; from?: string } {
-    if (prop === "sp") return { v: "1" };
     // Some Plant List rows keep the number in the other column, so fall back to it.
-    const pick = (ps: Lists["plantSizes"][number] | undefined) => (ps ? (prop === "c" ? ps.per_cutting ?? ps.per_seed : ps.per_seed ?? ps.per_cutting) : null);
+    const pick = (ps: Lists["plantSizes"][number] | undefined) => (ps ? (prop === "c" || prop === "sp" ? ps.per_cutting ?? ps.per_seed : ps.per_seed ?? ps.per_cutting) : null);
     const own = pick(sizesBy.get(plantId)?.get(size));
     if (own !== null && own !== undefined) return { v: fmtNum(own) };
+    if (prop === "sp") return { v: "1" };
     for (const [sz, ps] of sizesBy.get(plantId) ?? []) { const x = pick(ps); if (x !== null && x !== undefined) return { v: fmtNum(x), from: `Plant List, ${sz}` }; }
     const lot = [...lots].filter((t) => t.plant_id === plantId && Number(t.start_per_cell ?? t.per_cell) > 0).sort((a, b) => (b.started_on ?? "").localeCompare(a.started_on ?? ""))[0];
     if (lot) return { v: fmtNum(lot.start_per_cell ?? lot.per_cell), from: `started at this in ${lot.lot_code}` };

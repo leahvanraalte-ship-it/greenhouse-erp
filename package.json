@@ -16,7 +16,8 @@
     "set-password": "tsx scripts/set-password.ts",
     "backup-now": "tsx scripts/backup-now.ts",
     "restore": "tsx scripts/restore.ts",
-    "millgrove-sheet": "tsx scripts/millgrove-sheet.ts"
+    "millgrove-sheet": "tsx scripts/millgrove-sheet.ts",
+    "plant-list": "tsx scripts/plant-list.ts"
   },
   "keywords": [],
   "author": "",

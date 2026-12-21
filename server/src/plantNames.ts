@@ -90,9 +90,10 @@ export function registerPlantNameRoutes(app: FastifyInstance, h: Helpers) {
         if (n) moved.push(`${n} ${t.replace(/_/g, " ")}`);
       }
       // Plant List sizes and saved ways to start: keep the kept plant's own, add the others.
-      await db.query(`INSERT INTO plant_sizes (plant_id, size, prop, per_seed, per_cutting)
-                      SELECT $2, size, prop, per_seed, per_cutting FROM plant_sizes WHERE plant_id = $1 ON CONFLICT (plant_id, size) DO NOTHING`, [from, into]);
+      await db.query(`INSERT INTO plant_sizes (plant_id, size, per_seed, per_cutting)
+                      SELECT $2, size, per_seed, per_cutting FROM plant_sizes WHERE plant_id = $1 ON CONFLICT (plant_id, size) DO NOTHING`, [from, into]);
       await db.query("DELETE FROM plant_sizes WHERE plant_id = $1", [from]);
+      await db.query("UPDATE plants k SET prop = COALESCE(k.prop, m.prop), category = COALESCE(k.category, m.category) FROM plants m WHERE k.id = $2 AND m.id = $1", [from, into]);
       await db.query(`DELETE FROM plant_methods m WHERE m.plant_id = $1 AND EXISTS (SELECT 1 FROM plant_methods k WHERE k.plant_id = $2
                       AND k.kind = m.kind AND k.tray_size = m.tray_size AND k.seeds_per_cell = m.seeds_per_cell)`, [from, into]);
       await db.query("UPDATE plant_methods SET plant_id = $2 WHERE plant_id = $1", [from, into]);

@@ -44,7 +44,7 @@ export function registerMillgroveRoutes(app: FastifyInstance, h: Helpers) {
     const plants = await h.query(
       `SELECT m.id, m.row_version, m.season, m.plant_id, m.product, m.per_plug, p.name AS plant, p.genus, p.category,
               m.est_qty, m.est_word, m.planning_notes, m.production_notes, m.supplier_note,
-              ps.prop, ps.per_seed, ps.per_cutting
+              p.prop, ps.per_seed, ps.per_cutting
          FROM millgrove_plants m JOIN plants p ON p.id = m.plant_id
          LEFT JOIN plant_sizes ps ON ps.plant_id = m.plant_id AND ps.size = 'FLEX'
         WHERE m.season = $1`, [season]);
@@ -154,7 +154,7 @@ export function registerMillgroveRoutes(app: FastifyInstance, h: Helpers) {
           [ship] = (await db.query("INSERT INTO shipments (customer_id, target_date, date_kind) VALUES ($1,$2,'fixed') RETURNING id", [cust, b.month])).rows;
           await h.logChange(db, by, "shipment", ship.id, null, null, null, "Millgrove month started");
         }
-        const [prop] = (await db.query("SELECT prop FROM plant_sizes WHERE plant_id = $1 AND prop IS NOT NULL ORDER BY (size = 'FLEX') DESC LIMIT 1", [b.plant_id])).rows;
+        const [prop] = (await db.query("SELECT prop FROM plants WHERE id = $1", [b.plant_id])).rows;
         // A brand new amount is only flagged once the month already has other amounts (it was added later).
         const [{ others }] = (await db.query("SELECT COUNT(*)::int AS others FROM order_lines WHERE shipment_id = $1 AND NOT cancelled", [ship.id])).rows;
         const [row] = (await db.query(
@@ -271,7 +271,7 @@ export async function applyMillgroveSheet(db: Client, by: string, season: number
         continue;
       }
       if (!line) {
-        const [prop] = (await db.query("SELECT prop FROM plant_sizes WHERE plant_id = $1 AND prop IS NOT NULL ORDER BY (size = 'FLEX') DESC LIMIT 1", [plantId])).rows;
+        const [prop] = (await db.query("SELECT prop FROM plants WHERE id = $1", [plantId])).rows;
         const [nl] = (await db.query(
           `INSERT INTO order_lines (shipment_id, plant_id, size, prop_method, qty_plugs, status, millgrove_row_id)
            VALUES ($1,$2,'FLEX',$3,$4,$5,$6) RETURNING id`, [ships.get(m), plantId, cellText(c[2]) ?? prop?.prop ?? null, qty, status, row.id])).rows;

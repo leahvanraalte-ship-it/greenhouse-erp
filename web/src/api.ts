@@ -4,9 +4,9 @@ export { currentUser } from "./auth.ts";
 
 export type Lists = {
   users: { id: number; name: string; role: string; pesticide_licence: boolean }[];
-  plants: { id: number; name: string; code: string | null; is_native: boolean; category: string | null; take_seed_pct: string | null; take_cutting_pct: string | null; needs_review?: boolean }[];
+  plants: { id: number; name: string; code: string | null; is_native: boolean; category: string | null; prop: string | null; take_seed_pct: string | null; take_cutting_pct: string | null; needs_review?: boolean }[];
   plantAliases: { alias: string; plant_id: number }[];
-  plantSizes: { plant_id: number; size: string; prop: string | null; per_seed: string | null; per_cutting: string | null }[];
+  plantSizes: { plant_id: number; size: string; per_seed: string | null; per_cutting: string | null }[];
   plantMethods: { id: number; plant_id: number; kind: string; tray_size: string; seeds_per_cell: string }[];
   settings: Record<string, string>;
   customers: { id: number; name: string; kind: "customer" | "internal" | "marker"; needs_review?: boolean }[];
@@ -208,7 +208,8 @@ export const api = {
   saveMillgrovePlant: (body: { season: number; plant_id: number; row_id?: number; est?: string; planning_notes?: string; production_notes?: string; supplier_note?: string; expected_version?: number }) => call<{ id: number; row_version: number }>("PUT", "/api/millgrove/plant", body),
   saveMillgroveAmount: (body: { season: number; plant_id: number; row_id?: number; month: string; qty: string; expected_version?: number }) => call("PUT", "/api/millgrove/amount", body),
   millgroveDealt: (order_line_id: number) => call("POST", "/api/millgrove/dealt", { order_line_id }),
-  savePerPlug: (body: { plant_id: number; size: string; method: string; per: number }) => call("PUT", "/api/plant-sizes", body),
+  savePerPlug: (body: { plant_id: number; size: string; method: string; per: number | null }) => call("PUT", "/api/plant-sizes", body),
+  savePlantList: (id: number, body: { prop?: string; category?: string }) => call("PUT", `/api/plants/${id}/plant-list`, body),
   setAllocation: (body: object) => call<{ ok: boolean; row_version: number }>("PUT", "/api/allocations/set", body),
   tasks: () => call<Task[]>("GET", "/api/tasks"),
   createTask: (body: object) => call<Task>("POST", "/api/tasks", body),
