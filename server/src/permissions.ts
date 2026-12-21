@@ -65,7 +65,9 @@ export const ITEMS: Item[] = [
   { key: "plant_code", n: 55, area: "Plant names and lists", label: "Change plant codes", covers: "Change a plant's code (the start of its lot codes, e.g. ECHIMA). Old codes are kept", options: EN, start: s("none", "edit", "none") },
   { key: "growing_info", n: 52, area: "Plant names and lists", label: "Growing info", covers: "Per plant: pH and EC ranges, day and night temperatures, light, hardiness zones, growing notes, and their change history", options: EVN, start: s("edit", "edit", "view") },
   { key: "customers", n: 27, area: "Plant names and lists", label: "Customers list", covers: "Rename customers, mark reviewed", options: EN, start: s("edit", "edit", "none") },
-  { key: "other_lists", n: 28, area: "Plant names and lists", label: "Other lists", covers: "Locations, suppliers, tray sizes (no screen yet; Grower and Sales will edit later)", options: EVN, start: s("view", "view", "view"), later: true },
+  // Leah, Dec 15 2026: Grower and Sales edit the lists like locations; Staff look.
+  { key: "locations", n: 58, area: "Plant names and lists", label: "Locations tab", covers: "The list of places: see it and what's there now (view); add, rename, change or switch off places (edit)", options: EVN, start: s("edit", "edit", "view") },
+  { key: "other_lists", n: 28, area: "Plant names and lists", label: "Other lists", covers: "Suppliers, tray sizes (no screen yet; Grower and Sales will edit later)", options: EVN, start: s("view", "view", "view"), later: true },
   // Spray records
   { key: "spray_tab", n: 29, area: "Spray records", label: "Spray records tab", covers: "See the spray log and re-entry times", options: VN, start: s("view", "view", "view") },
   { key: "spray_record", n: 30, area: "Spray records", label: "Record a spray", covers: "Add a spray, including tank mixes", options: YN, start: s("yes", "no", "no") },
@@ -176,6 +178,10 @@ export const ROUTE_RULES: Record<string, Rule | null> = {
   "GET /api/growing-info": { key: "growing_info", need: "view" },
   "GET /api/plants/:id/growing-info": { key: "growing_info", need: "view" },
   "PUT /api/plants/:id/growing-info": { key: "growing_info", need: "edit" },
+
+  "GET /api/locations": { key: "locations", need: "view" },
+  "POST /api/locations": { key: "locations", need: "edit" },
+  "PATCH /api/locations/:id": { key: "locations", need: "edit" },
 
   "GET /api/seasons": { key: "past_seasons", need: "view" },
   "GET /api/seasons/:year/loose-ends": { key: "past_seasons", need: "view" },

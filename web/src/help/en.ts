@@ -82,12 +82,13 @@ export const en: HelpText = {
     testRestore: { word: "test", means: "Testing a backup copy loads it into a throw-away database and counts what's inside. It proves the copy would really work, and it never changes the app's data." },
     safetyCopy: { word: "safety copy", means: "A backup the app makes by itself just before a restore, so the restore can be undone by restoring the safety copy." },
     lossReason: { word: "loss reason", means: "Why trays were dumped: disease, pest damage, heat or cold damage, didn't root or germinate, cleanup cull, or other (with a note). It's kept with the tray log so losses can be added up by cause later." },
-    location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved." },
+    location: { word: "location", means: "Where a lot sits: a house, a bench or a range like R12. It's recorded when the lot is started and when it's moved. The list of places is on the Locations page." },
   },
 
   // ---------------------------------------------------------------------------------------------
   // Small "?" pop-ups. Keep each one short: two or three sentences.
   tips: {
+    locationsHow: { text: "The one list of places that lots and spray records pick from. Rename a place here and the new name shows everywhere. A place you no longer use can be **switched off**: it leaves the pick lists but stays on old records.", guide: "locations" },
     ordersSeason: { text: "Which [[plugSeason]] to show (Dec 1 to Nov 30). Unfinished orders from earlier seasons [[carryOver|carry over]] and show a \"from 2025-26\" tag.", guide: "orders" },
     ordersGroupBy: { text: "**Customer and ship date** shows each shipment with its lines, the way a packing list reads. **Variety** shows every order for one plant together, handy for planning a crop.", guide: "orders" },
     ordersCoverage: { text: "Whether lots on the floor are [[allotted]] to fill each line: **Covered**, **Short** or **Not started**.", guide: "orders" },
@@ -765,6 +766,37 @@ export const en: HelpText = {
         { keys: "Ctrl+Enter", does: "Save" },
       ],
       related: ["spray"],
+    },
+
+    locations: {
+      title: "Locations",
+      intro: "The one list of places in the greenhouse: prop, range aisles, outside houses and other areas. Everywhere the app asks where something is, it offers this list.",
+      sections: [
+        { heading: "What the page shows", body: [
+          "Places are grouped by area. Each shows whether it holds plugs, how many lots and [[tray|trays]] are there now, when it was last sprayed, and any notes.",
+          "**Change** (or a double-click) opens a place and lists the lots there. If you can look but not change, the button says **Open**.",
+          "\"Last sprayed\" only counts sprays where the place was picked from the list. Old sprays written as words (e.g. \"all of range\") aren't counted.",
+        ] },
+        { heading: "Adding places", body: [
+          "Click **+ Add locations**, type the name and pick the area. To make a new area, type its name and choose **+ Add**.",
+          "Several at once: type a run like **C16-C20**, or names with commas between them. The app shows the list before you add it.",
+          "Tick **Holds plugs** if plugs are kept there. Those places come first in the lists, and to-do lists only offer those.",
+        ] },
+        { heading: "Renaming a place", body: [
+          "Change the name and save. The new name shows everywhere, on old lots and old sprays too, so put the old name in **Notes** (e.g. \"Formerly 14\").",
+        ] },
+        { heading: "A place you don't use any more", body: [
+          "Open it and press **Switch off**. It leaves the pick lists but stays on old records. If lots are still there, move them first.",
+          "To bring it back, tick **Show switched-off places**, open it and press **Switch back on**.",
+        ] },
+      ],
+      keys: [
+        { keys: "N", does: "Add locations" },
+        { keys: "Ctrl+F or /", does: "Search" },
+        { keys: "Enter (in the pop-up)", does: "Save" },
+        { keys: "Esc", does: "Close the pop-up" },
+      ],
+      related: ["lots", "logTrays", "spray"],
     },
 
     reports: {

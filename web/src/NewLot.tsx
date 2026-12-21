@@ -3,7 +3,7 @@
 // box's value from the last lot entered, Esc clears the row.
 import { HelpTip } from "./help/Help.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmtDate, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
+import { activeLocations, api, fmtDate, fmtNum, num, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
 import { Unit } from "./parts.tsx";
 import { useWork, workDate, workMode } from "./work.ts";
@@ -24,7 +24,7 @@ export function supplierOptions(lists: Lists): Option[] {
   return lists.suppliers.map((s) => ({ value: String(s.id), label: s.code, hint: s.full_name === s.code ? undefined : s.full_name }));
 }
 export function locationOptions(lists: Lists): Option[] {
-  return lists.locations.map((l) => ({ value: String(l.id), label: l.code, hint: l.holds_plugs ? undefined : l.kind, group: l.holds_plugs ? "Plug areas" : "Other areas" }));
+  return activeLocations(lists).map((l) => ({ value: String(l.id), label: l.code, hint: l.holds_plugs ? undefined : l.kind, group: l.holds_plugs ? "Plug areas" : "Other areas" }));
 }
 /** Plants per plug for this plant at this size, from Plant List Reference. */
 export function perPlug(lists: Lists, plantId: number | undefined, size: string, method: string): number | null {
