@@ -4,7 +4,7 @@
 import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
-import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
+import { activeLocations, api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
 import { History, LotTag, Modal, Unit } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
@@ -337,7 +337,7 @@ function FinishTask({ task, lists, lines, lots, onClose, onDone }: { task: Task;
         <label className="field">Location
           <select value={loc} onChange={(e) => setLoc(e.target.value)}>
             <option value="">Not recorded</option>
-            {lists.locations.filter((l) => l.holds_plugs).map((l) => <option key={l.id} value={l.id}>{l.code}</option>)}
+            {activeLocations(lists).filter((l) => l.holds_plugs).map((l) => <option key={l.id} value={l.id}>{l.code}</option>)}
           </select>
         </label>
       </div>

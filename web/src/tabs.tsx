@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { currentUser } from "./api.ts";
 import { HelpTip } from "./help/Help.tsx";
 
-export type Screen = "orders" | "grid" | "millgrove" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "reports" | "seasons" | "backups" | "users";
+export type Screen = "orders" | "grid" | "millgrove" | "todo" | "allocate" | "lots" | "leadtimes" | "names" | "spray" | "locations" | "reports" | "seasons" | "backups" | "users";
 
 /** One open tab: which page it shows, plus what another page asked it to open. */
 export type OpenTab = {

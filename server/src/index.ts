@@ -21,6 +21,7 @@ import { registerReportRoutes } from "./reports.ts";
 import { registerSeasonRoutes } from "./seasons.ts";
 import { registerInventoryRoutes } from "./inventories.ts";
 import { registerMillgroveRoutes } from "./millgrove.ts";
+import { LOCATION_LIST_SQL, registerLocationRoutes } from "./locations.ts";
 import { registerBackupRoutes } from "./backups.ts";
 
 const app = Fastify({ logger: true });
@@ -88,7 +89,7 @@ app.get("/api/lists", async () => ({
   settings: Object.fromEntries((await query("SELECT key, value FROM app_settings")).map((r) => [r.key, r.value])),
   customers: await query("SELECT id, name, kind, needs_review FROM customers WHERE active ORDER BY kind <> 'customer', name"),
   suppliers: await query("SELECT id, code, full_name FROM suppliers WHERE active ORDER BY code"),
-  locations: await query("SELECT id, code, kind, holds_plugs FROM locations WHERE active ORDER BY holds_plugs DESC, id"),
+  locations: await query(LOCATION_LIST_SQL),
 }));
 
 // ---------- orders ----------
@@ -237,6 +238,7 @@ registerSeasonRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerInventoryRoutes(app, { who, logChange, inTransaction, lotsSql: LOTS_SQL });
 registerPlantNameRoutes(app, { who, logChange, inTransaction });
 registerBackupRoutes(app, who);
+registerLocationRoutes(app, { who, logChange, inTransaction });
 registerGrowingInfoRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));

@@ -69,7 +69,7 @@ export function OthersHere({ item }: { item: string }) {
   );
 }
 
-const SCREEN_NAMES: Record<string, string> = { orders: "Orders", grid: "Plug Program", todo: "To do", allocate: "Allocate", lots: "Lots", leadtimes: "Lead times" };
+const SCREEN_NAMES: Record<string, string> = { orders: "Orders", grid: "Plug Program", todo: "To do", allocate: "Allocate", lots: "Lots", leadtimes: "Lead times", locations: "Locations" };
 
 /** For the top bar: everyone else using the app right now, and where. */
 export function OthersInApp() {

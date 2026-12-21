@@ -13,7 +13,7 @@
 /** Pages and pop-ups that have a guide. */
 export type GuideId =
   | "start" | "workbar" | "orders" | "newOrder" | "ship" | "grid" | "millgrove" | "todo" | "allocate" | "lots" | "newLot"
-  | "transplant" | "logTrays" | "transplanting" | "leadtimes" | "names" | "fixNames" | "spray" | "sprayProducts"
+  | "transplant" | "logTrays" | "transplanting" | "leadtimes" | "names" | "fixNames" | "spray" | "sprayProducts" | "locations"
   | "reports" | "seasons" | "closeSeason" | "inventory" | "users" | "backups" | "restore" | "words";
 
 /** Words that can be underlined anywhere in the app. */
@@ -31,7 +31,7 @@ export type TipId =
   | "shipEverything" | "allocateHow" | "allocateFillEarliest" | "allocateAside" | "lotsSearch" | "lotsStatus" | "lotsMarked"
   | "workbar" | "todoWindow" | "todoLists" | "gridHow" | "leadtimesHow" | "namesHow" | "fixNamesHow"
   | "sprayRotation" | "sprayReEntry" | "sprayLicensed" | "sprayRemove" | "reportsRange" | "plugSalesCount"
-  | "seasonsHow" | "permissionsLevels" | "newLotRow" | "transplantPart" | "logTraysKinds" | "lossReason" | "growingInfo" | "backupsHow" | "tabsSplit" | "plantCode" | "millgroveHow" | "millgroveYear";
+  | "seasonsHow" | "permissionsLevels" | "newLotRow" | "transplantPart" | "logTraysKinds" | "lossReason" | "growingInfo" | "backupsHow" | "tabsSplit" | "plantCode" | "millgroveHow" | "millgroveYear" | "locationsHow";
 
 export type Section = { heading: string; body: string[] };
 export type KeyRow = { keys: string; does: string };
