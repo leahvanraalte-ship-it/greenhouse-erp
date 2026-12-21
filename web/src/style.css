@@ -566,6 +566,17 @@ aside.side { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; z-index:
 .startopts .so-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
 .startopts .so-nudge { background: #fff1c2; color: #6b5000; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 
+/* Plant list: prop type and #/ per plug by size. */
+.plant-list td { padding-top: 4px; padding-bottom: 4px; }
+.plant-list .c { text-align: center; }
+.plant-list select { min-height: 32px; padding: 4px 8px; }
+.per-cell { white-space: nowrap; }
+.per-box { display: inline-flex; align-items: center; gap: 3px; margin: 0 3px; font-size: 12px; color: var(--muted); }
+.per-box input { width: 44px; min-height: 32px; padding: 4px; text-align: center; font-weight: 700; }
+.plant-list .missing { background: #fdf1dc; border-color: #e5b566; }
+.plant-list button.link { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.plant-list button.link:hover { text-decoration: underline; }
+
 /* The page search box (SearchBox in parts.tsx): the same big, easy-to-spot box on every page. */
 .searchbox { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 380px; min-width: 240px; max-width: 640px; background: #fff; border: 2px solid var(--green); border-radius: 12px; padding: 0 8px 0 12px; min-height: 46px; box-shadow: 0 1px 2px rgba(31,78,71,.08); align-self: flex-end; }
 .searchbox:focus-within { box-shadow: 0 0 0 4px rgba(233,162,59,.35); }

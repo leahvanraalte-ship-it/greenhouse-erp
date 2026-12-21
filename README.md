@@ -69,6 +69,16 @@ overwritten, and it lists names it couldn't match:
 npm run import-growing -- "<folder>/pH and EC testing records.xlsx"
 ```
 
+The Plant list (each plant's prop type, category and #/ by size) comes in with
+the first import. To bring in later changes from the Plant List Reference sheet,
+put the Liner Sales file in the import folder. Without `--save` it only shows
+what would change. Anything changed in the app is kept:
+
+```
+npm run plant-list
+npm run plant-list -- --save
+```
+
 ## Sign-in and permissions
 
 Everyone signs in with their own username and password (made in the app, not

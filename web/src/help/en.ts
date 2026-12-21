@@ -112,6 +112,7 @@ export const en: HelpText = {
     leadtimesHow: { text: "Pick a plant, how it's started and the size, and the app shows how long it usually takes, and the last day to start for a ship date.", guide: "leadtimes" },
     growingInfo: { text: "What this plant likes: [[ph]] and [[ec]] ranges, temperatures in °C, light and [[hardiness|hardiness zones]]. Leave anything you don't know blank. Every change is kept under **Show changes**.", guide: "names" },
     plantCode: { text: "The start of every new [[lotCode|lot code]] for this plant. Change it only if it's wrong: lots already made keep the old code, and the old code is kept so no other plant can ever use it.", guide: "names" },
+    plantListHow: { text: "**Prop** is how we usually start the plant: seed, cuttings, both or split. The [[seedsPer|#/]] is how many seeds, cuttings or splits end up in each finished plug, for each size. Orange boxes are sizes still missing a number.", guide: "names" },
     namesHow: { text: "Each plant has one [[acceptedName|accepted name]] and any number of [[otherNames|other names]]. Renaming or merging keeps all the history.", guide: "names" },
     fixNamesHow: { text: "Each row has a suggested name. Change it if needed, press Enter to save and go to the next one.", guide: "fixNames" },
     sprayRotation: { text: "The app looks at the last two sprays for the same kind of problem. If the same [[rotation|group]] was used, it warns you so pests don't build resistance. It's a warning only: you can still save.", guide: "spray" },
@@ -658,15 +659,23 @@ export const en: HelpText = {
 
     names: {
       title: "Plant names",
-      intro: "The catalogue of plants. Each plant has one correct name (its old names and spellings still find it) and its growing info.",
+      intro: "The catalogue of plants. Each plant has one correct name (its old names and spellings still find it) its usual prop type and #/, and its growing info.",
       sections: [
         { heading: "Reading the page", body: [
           "Search on the left finds a plant by any of its names, old ones too. Pick one to see it on the right.",
           "The dark green band at the top shows the plant's [[plantCode|plant code]] and name, with how many order lines, lots and lead time records it has. The part of the name before the dash (genus and species) is shown in italics, the way plant catalogues write it. That's only how it looks: the name itself doesn't change.",
-          "Below it, each part has its own card: **Name and code**, **Other names**, **Growing info**.",
+          "Below it, each part has its own card: **Name and code**, **Other names**, **Prop type and #/**, **Growing info**.",
         ] },
         { heading: "The rule", body: [
           "Names are written \"Genus species- Cultivar\": genus with a capital, species in small letters, a dash and a space before the cultivar, no brackets. E.g. **Echinacea purpurea- White Swan**.",
+        ] },
+        { heading: "Plant list: prop type and #/", body: [
+          "Press **Plant list** at the top to see every plant in one table, like Plant List Reference in Liner Sales: its category, its preferred [[prop]] type and the [[seedsPer|#/]] for each size. Click a plant's name to open its page, where the same boxes are under **Prop type and #/**.",
+          "Prop is **Seed**, **Cuttings**, **Both** (either one, you choose each time) or **Split**. A plant set to Both has two boxes for each size: **s** for seeds and **c** for cuttings.",
+          "The #/ is how many plants end up in each finished plug, e.g. 2 in a 38 and 1 in a 72. [[flex|FLEX]] is the number Millgrove needs.",
+          "Click a box and type. It saves when you leave the box; empty it to clear the number. A box turns red if it isn't a number from 0 to 20.",
+          "Orange means it still needs filling in. Use **Show** to list only the plants with a size that has no #/, or no prop type.",
+          "New orders, the ways to start on the to do list, and Allocate all use these numbers.",
         ] },
         { heading: "Growing info", body: [
           "Pick a plant on the left. Under **Growing info** fill in what it likes: [[ph]] range, [[ec]] range (mS/cm), day and night temperatures (°C), light, [[hardiness|hardiness zones]], growing notes, and where the numbers came from.",
@@ -698,6 +707,11 @@ export const en: HelpText = {
         { heading: "Names to fix", body: [
           "If the tab says \"(… to fix)\", some names don't follow the rule yet. See [[guide:fixNames|Plant names to fix]].",
         ] },
+      ],
+      keys: [
+        { keys: "Enter", does: "Plant list: save this number and go down to the next plant" },
+        { keys: "↑ ↓ ← →", does: "Plant list: move between the boxes" },
+        { keys: "Esc", does: "Plant list: put the old number back" },
       ],
       related: ["fixNames", "newOrder"],
     },

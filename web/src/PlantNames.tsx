@@ -12,6 +12,7 @@ import { plantNameProblem, suggestPlantName } from "./similar.ts";
 import { usePref } from "./prefs.ts";
 import { can } from "./auth.ts";
 import { GrowingInfoSection } from "./GrowingInfo.tsx";
+import { PlantListCard, PlantListTable } from "./PlantList.tsx";
 
 const KIND_LABEL: Record<string, string> = { "former name": "Former accepted name", spelling: "Spelling in old records", synonym: "Synonym / trade name" };
 const KIND_OPTS: Option[] = Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label, keys: value[0] }));
@@ -19,25 +20,30 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 export function PlantNames({ lists, reloadLists }: { lists: Lists; reloadLists: () => Promise<unknown> }) {
   const fixCount = namesToFixCount(lists);
-  const [view, setView] = usePref<"catalogue" | "fix">("plantnames", "view", fixCount ? "fix" : "catalogue");
+  const [view, setView] = usePref<"catalogue" | "list" | "fix">("plantnames", "view", fixCount ? "fix" : "catalogue");
+  const [open, setOpen] = useState<number | null>(null); // plant clicked on the Plant list
+  const list = view === "list" && can("per_plug", "view");
   return (
     <>
       <div className="page-head">
         <h1>Plant names<HelpTip id="namesHow" /></h1>
         <div className="pills" role="tablist">
           <button role="tab" aria-selected={view === "catalogue"} className={view === "catalogue" ? "on" : ""} onClick={() => setView("catalogue")}>All plant names</button>
+          {can("per_plug", "view") && <button role="tab" aria-selected={list} className={list ? "on" : ""} onClick={() => setView("list")}>Plant list</button>}
           <button role="tab" aria-selected={view === "fix"} className={view === "fix" ? "on" : ""} onClick={() => setView("fix")}>To fix{fixCount > 0 && <span className="side-count">{fixCount}</span>}</button>
         </div>
       </div>
-      {view === "fix" ? <FixNames lists={lists} reloadLists={reloadLists} /> : <NameCatalogue lists={lists} reloadLists={reloadLists} />}
+      {view === "fix" ? <FixNames lists={lists} reloadLists={reloadLists} />
+        : list ? <PlantListTable lists={lists} reloadLists={reloadLists} onOpen={(id) => { setOpen(id); setView("catalogue"); }} />
+        : <NameCatalogue lists={lists} reloadLists={reloadLists} start={open} />}
     </>
   );
 }
 
-function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () => Promise<unknown> }) {
+function NameCatalogue({ lists, reloadLists, start }: { lists: Lists; reloadLists: () => Promise<unknown>; start: number | null }) {
   const [cat, setCat] = useState<Catalogue | null>(null);
   const [search, setSearch] = useState("");
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(start);
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const load = () => api.plantNames().then(setCat).catch((e) => setError(e.message));
@@ -86,7 +92,7 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
         </aside>
         <section>
           {!plant ? <div className="empty">Pick a plant on the left.</div> : (
-            <PlantPanel key={plant.id} plant={plant} names={byPlant.get(plant.id) ?? []} cat={cat} lists={lists}
+            <PlantPanel key={plant.id} plant={plant} names={byPlant.get(plant.id) ?? []} cat={cat} lists={lists} reloadLists={reloadLists}
               onError={setError} onDone={refresh} onMerged={(msg, into) => { setPicked(into); refresh(msg); }} />
           )}
         </section>
@@ -95,8 +101,8 @@ function NameCatalogue({ lists, reloadLists }: { lists: Lists; reloadLists: () =
   );
 }
 
-function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
-  plant: Lists["plants"][number]; names: PlantAlias[]; cat: Catalogue | null; lists: Lists;
+function PlantPanel({ plant, names, cat, lists, reloadLists, onError, onDone, onMerged }: {
+  plant: Lists["plants"][number]; names: PlantAlias[]; cat: Catalogue | null; lists: Lists; reloadLists: () => Promise<unknown>;
   onError: (m: string) => void; onDone: (m: string) => Promise<void>; onMerged: (m: string, into: number) => void;
 }) {
   const [name, setName] = useState(plant.name);
@@ -206,6 +212,8 @@ function PlantPanel({ plant, names, cat, lists, onError, onDone, onMerged }: {
       </div>
 
       </div>
+
+      {can("per_plug", "view") && <div className="pcard"><PlantListCard plant={plant} lists={lists} reloadLists={reloadLists} /></div>}
 
       {can("growing_info", "view") && <div className="pcard"><GrowingInfoSection plantId={plant.id} plantName={plant.name} /></div>}
 

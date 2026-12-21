@@ -17,6 +17,7 @@ import { existsSync } from "node:fs";
 import { pool } from "../../server/src/db.ts";
 import { LOT_BACKFILL_SQL } from "../../server/src/lots.ts";
 import { fillPlantCodes, nextLotCode } from "../../server/src/plantCodes.ts";
+import { applyPlantList, readPlantListSheet } from "../../server/src/plantList.ts";
 
 const dir = process.argv[2];
 if (!dir || dir.startsWith("--")) throw new Error("Give the folder that holds the spreadsheets.");
@@ -209,27 +210,13 @@ try {
   // ----- orders (Liner Sales 2027) -----
   const ls = await openBook(file("Liner Sales 2027.xlsm"));
 
-  // ----- plants per plug by size (Plant List Reference) -----
-  let sizeRows = 0;
-  const refMissing = new Set<string>();
-  for (const r of rowsOf(sheet(ls, "Plant List Reference"))) {
-    const variety = text(r["Variety"]);
-    const size = text(r["Size"]);
-    if (!variety || !size) continue;
-    const id = plantId.get(key(variety));
-    if (!id) { refMissing.add(variety); continue; }
-    await client.query(
-      `INSERT INTO plant_sizes (plant_id, size, prop, per_seed, per_cutting) VALUES ($1,$2,$3,$4,$5)
-       ON CONFLICT (plant_id, size) DO UPDATE SET prop = COALESCE(plant_sizes.prop, EXCLUDED.prop),
-         per_seed = COALESCE(plant_sizes.per_seed, EXCLUDED.per_seed), per_cutting = COALESCE(plant_sizes.per_cutting, EXCLUDED.per_cutting)`,
-      [id, size.toUpperCase() === "FLEX" ? "FLEX" : size, text(r["Prop"]), num(r["#per (s)"]), num(r["#per (c)"])],
-    );
-    const cat = text(r["Category"]);
-    if (cat) await client.query("UPDATE plants SET category = COALESCE(category, $2) WHERE id = $1", [id, cat]);
-    sizeRows++;
-  }
-  report.push(`Plants per plug: ${sizeRows} plant and size rows from Plant List Reference.` +
-    (refMissing.size ? ` ${refMissing.size} names there aren't in the master list (skipped): ${[...refMissing].slice(0, 15).join("; ")}${refMissing.size > 15 ? " ..." : ""}` : ""));
+  // ----- prop type, category and plants per plug by size (Plant List Reference) -----
+  const pl = await applyPlantList(client, "Plant list import", readPlantListSheet(sheet(ls, "Plant List Reference")), async () => {});
+  // Names there that aren't in the master list were added as plants marked "new, to check".
+  for (const r of (await client.query("SELECT id, name FROM plants WHERE added_by = 'Plant list import'")).rows) { plantId.set(key(r.name), r.id); plantName.set(r.id, r.name); }
+  report.push(`Plant list: ${pl.rows} rows for ${pl.plants} plants, ${pl.props} prop types, ${pl.numbers} plants per plug (#/).` +
+    (pl.newPlants.length ? ` New plants to check: ${pl.newPlants.join("; ")}` : ""));
+  if (pl.look.length) report.push(`Plant list, worth a look:\n  ${pl.look.join("\n  ")}`);
 
   const shipmentId = new Map<string, number>();
   async function shipment(custId: number, target: string) {

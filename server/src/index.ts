@@ -23,6 +23,7 @@ import { registerInventoryRoutes } from "./inventories.ts";
 import { registerMillgroveRoutes } from "./millgrove.ts";
 import { LOCATION_LIST_SQL, registerLocationRoutes } from "./locations.ts";
 import { registerBackupRoutes } from "./backups.ts";
+import { registerPlantListRoutes } from "./plantList.ts";
 
 const app = Fastify({ logger: true });
 
@@ -82,9 +83,9 @@ registerPresenceRoutes(app, who);
 
 app.get("/api/lists", async () => ({
   users: await query("SELECT id, name, role, pesticide_licence FROM app_users WHERE active ORDER BY name"),
-  plants: await query("SELECT id, name, code, is_native, category, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
+  plants: await query("SELECT id, name, code, is_native, category, prop, take_seed_pct, take_cutting_pct, needs_review FROM plants WHERE active ORDER BY name"),
   plantAliases: await query("SELECT alias, plant_id, kind FROM plant_aliases WHERE active"),
-  plantSizes: await query("SELECT plant_id, size, prop, per_seed, per_cutting FROM plant_sizes"),
+  plantSizes: await query("SELECT plant_id, size, per_seed, per_cutting FROM plant_sizes"),
   plantMethods: await query("SELECT id, plant_id, kind, tray_size, seeds_per_cell FROM plant_methods ORDER BY tray_size, seeds_per_cell"),
   settings: Object.fromEntries((await query("SELECT key, value FROM app_settings")).map((r) => [r.key, r.value])),
   customers: await query("SELECT id, name, kind, needs_review FROM customers WHERE active ORDER BY kind <> 'customer', name"),
@@ -98,7 +99,7 @@ app.get("/api/lists", async () => ({
 const ORDER_LINES_SQL = `
   SELECT l.id, l.row_version, s.row_version AS shipment_version, s.id AS shipment_id, c.id AS customer_id, c.name AS customer, c.kind AS customer_kind,
          s.target_date, s.date_kind, s.date_note, s.status AS shipment_status,
-         l.plant_id, p.name AS plant, l.size, l.prop_method, ps.prop AS plant_prop, l.qty_plugs, l.status, l.production_notes,
+         l.plant_id, p.name AS plant, l.size, l.prop_method, p.prop AS plant_prop, l.qty_plugs, l.status, l.production_notes,
          sup.code AS supplier, l.supplier_month, l.cancelled,
          -- Trays still needed: plugs not yet shipped, in trays of this size.
          CASE WHEN l.size ~ '^[0-9]+$' THEN ROUND(GREATEST(l.qty_plugs - COALESCE((SELECT SUM(x.plugs) FROM line_shipments x WHERE x.order_line_id = l.id), 0), 0)::numeric / l.size::int, 2) END AS trays_needed,
@@ -240,6 +241,7 @@ registerPlantNameRoutes(app, { who, logChange, inTransaction });
 registerBackupRoutes(app, who);
 registerLocationRoutes(app, { who, logChange, inTransaction });
 registerGrowingInfoRoutes(app, { who, logChange, inTransaction });
+registerPlantListRoutes(app, { who, logChange, inTransaction });
 
 app.get("/api/lots", async () => query(`${LOTS_SQL} ORDER BY lot.started_on DESC NULLS LAST, lot.id DESC`));
 
@@ -642,22 +644,6 @@ app.post<{ Body: { plant_id: number; kind?: string; tray_size: string; seeds_per
     [b.plant_id, b.kind ?? "seeding", b.tray_size, b.seeds_per_cell, by],
   );
   return { ok: true };
-});
-
-// Final plants per plug (#/) for a plant and size, from seed or from cuttings (Plant List Reference).
-// Saved from the to-do window when the person ticks "Remember for this plant and size".
-app.put<{ Body: { plant_id: number; size: string; method: string; per: number } }>("/api/plant-sizes", async (req) => {
-  const by = who(req);
-  const b = req.body;
-  const per = Number(b.per);
-  if (!b.plant_id || !b.size || !(per > 0 && per <= 20)) throw Object.assign(new Error("Pick a plant and size, and type a number of plants per plug (like 1, 2 or 3)."), { statusCode: 400 });
-  const col = b.method === "seed" ? "per_seed" : "per_cutting";
-  return inTransaction(async (db) => {
-    const [old] = (await db.query(`SELECT ${col} AS v FROM plant_sizes WHERE plant_id = $1 AND size = $2`, [b.plant_id, b.size])).rows;
-    await db.query(`INSERT INTO plant_sizes (plant_id, size, ${col}) VALUES ($1,$2,$3) ON CONFLICT (plant_id, size) DO UPDATE SET ${col} = EXCLUDED.${col}`, [b.plant_id, b.size, per]);
-    await logChange(db, by, "plant", b.plant_id, `#/ per plug, ${b.size} ${b.method === "seed" ? "from seed" : "from cuttings"}`, old?.v ?? null, per, null);
-    return { ok: true };
-  });
 });
 
 // ---------- each person's saved settings ----------

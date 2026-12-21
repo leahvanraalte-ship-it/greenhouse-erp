@@ -31,7 +31,7 @@ export type TipId =
   | "shipEverything" | "allocateHow" | "allocateFillEarliest" | "allocateAside" | "lotsSearch" | "lotsStatus" | "lotsMarked"
   | "workbar" | "todoWindow" | "todoLists" | "gridHow" | "leadtimesHow" | "namesHow" | "fixNamesHow"
   | "sprayRotation" | "sprayReEntry" | "sprayLicensed" | "sprayRemove" | "reportsRange" | "plugSalesCount"
-  | "seasonsHow" | "permissionsLevels" | "newLotRow" | "transplantPart" | "logTraysKinds" | "lossReason" | "growingInfo" | "backupsHow" | "tabsSplit" | "plantCode" | "millgroveHow" | "millgroveYear" | "locationsHow";
+  | "seasonsHow" | "permissionsLevels" | "newLotRow" | "transplantPart" | "logTraysKinds" | "lossReason" | "growingInfo" | "backupsHow" | "tabsSplit" | "plantCode" | "plantListHow" | "millgroveHow" | "millgroveYear" | "locationsHow";
 
 export type Section = { heading: string; body: string[] };
 export type KeyRow = { keys: string; does: string };
