@@ -1,10 +1,11 @@
 // Taking an inventory (Leah, Dec 15 2026): count the trays left of every lot on the floor from this
 // season or older, then give each leftover a home. Usually mid-September (end of season) and
 // November/December (winter). Each count corrects the lot in the app (a "counted" tray log line).
+import { matchesSearch } from "../../shared/search.ts";
 import { useEffect, useRef, useState } from "react";
 import { activeLocations, api, fmtDate, fmtNum, type Inventory, type InventoryLot, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
-import { Modal, Unit } from "./parts.tsx";
+import { Modal, SearchBox, Unit } from "./parts.tsx";
 import { workDate } from "./work.ts";
 import { LOSS_REASONS } from "../../shared/lossReasons.ts";
 import { HelpTip } from "./help/Help.tsx";
@@ -54,7 +55,7 @@ function CountList({ inv, lots, reload, setError }: { inv: Inventory; lots: Inve
   const [onlyLeft, setOnlyLeft] = useState(false);
   const boxes = useRef<Record<number, HTMLInputElement | null>>({});
   const busy = useRef(new Set<number>());
-  const shown = lots.filter((l) => (!onlyLeft || !l.count) && (!search || `${l.lot_code} ${l.plant} ${l.location ?? ""}`.toLowerCase().includes(search.toLowerCase())));
+  const shown = lots.filter((l) => (!onlyLeft || !l.count) && matchesSearch(search, l.lot_code, l.plant, l.location));
   const editable = can("tray_log") && !inv.finished_at;
   const save = async (id: number, next?: number) => {
     const v = typed[id];
@@ -79,7 +80,7 @@ function CountList({ inv, lots, reload, setError }: { inv: Inventory; lots: Inve
     <>
       <p>Type the <Unit of="trays" /> left of each lot (0 if it's gone). It saves as you go. Each count corrects the lot in the app.</p>
       <div className="bar">
-        <label>Find<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Lot, plant or location" /></label>
+        <SearchBox value={search} onChange={setSearch} label="Find a lot" placeholder="Find: lot, plant, location…" />
         <label className="check"><input type="checkbox" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} /> Only lots not counted yet</label>
       </div>
       <div className="scroll" style={{ maxHeight: "50vh" }}>

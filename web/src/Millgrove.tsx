@@ -4,12 +4,13 @@
 // status and what's allotted fill in by themselves from Allocate. Changed amounts stay flagged until
 // someone presses "Dealt with". The amounts are Millgrove order lines, so Plug Program, To do and
 // Allocate show them too (only the plants with amounts).
+import { matchesSearch } from "../../shared/search.ts";
 import { useEffect, useMemo, useState } from "react";
 import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { api, fmtNum, type Lists, type Lot, type MillgrovePlant, type MillgroveView, type OrderLine } from "./api.ts";
 import { Combo } from "./Combo.tsx";
-import { Unit } from "./parts.tsx";
+import { SearchBox, Unit } from "./parts.tsx";
 import { STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { allocPlants, traysOf } from "./plants.ts";
 import { lotSize } from "./Transplants.tsx";
@@ -108,9 +109,8 @@ export function Millgrove({ lists, reloadLists }: { lists: Lists; reloadLists: (
   };
   const changed = (r: Row) => months.some((m) => byCell.get(`${r.key}|${m}`)?.changed_at);
 
-  const q = search.trim().toLowerCase();
   const shown = rows.filter((r) => {
-    if (q && !r.plant.toLowerCase().includes(q) && !(r.info?.planning_notes ?? "").toLowerCase().includes(q) && !(r.info?.production_notes ?? "").toLowerCase().includes(q) && !(r.info?.supplier_note ?? "").toLowerCase().includes(q)) return false;
+    if (!matchesSearch(search, r.plant, r.info?.planning_notes, r.info?.production_notes, r.info?.supplier_note)) return false;
     if (show === "amounts") return totalOf(r) > 0;
     if (show === "look") return !!problem(r) || changed(r);
     return true;
@@ -182,7 +182,7 @@ export function Millgrove({ lists, reloadLists }: { lists: Lists; reloadLists: (
       </p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
-        <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant or notes" /></label>
+        <SearchBox value={search} onChange={setSearch} label="Search Millgrove" placeholder="Search: plant, notes, supplier…" />
         {seasons.length > 1 && can("past_seasons", "view") && (
           <label>Season<select value={view?.season ?? ""} onChange={(e) => setSeason(Number(e.target.value))}>
             {seasons.map((y) => <option key={y} value={y}>{seasonStarting(y).label}</option>)}

@@ -8,7 +8,7 @@ import { StartOptions, buildStartRows, kindsForProp, type StartRow } from "./Sta
 import { perPlug } from "./plants.ts";
 import { buildGrid, floorLots, shortDate, type GridLine } from "../../shared/plugProgram.ts";
 import { EditLine } from "./Orders.tsx";
-import { Modal, Unit } from "./parts.tsx";
+import { Modal, SearchBox, Unit } from "./parts.tsx";
 import { STATUSES, STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh } from "./refresh.ts";
@@ -79,7 +79,7 @@ export function PlugProgram({ lists, reloadLists }: { lists: Lists; reloadLists:
       </p>
       {error && <div className="banner err">{error}</div>}
       <div className="bar">
-        <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant" /></label>
+        <SearchBox value={search} onChange={setSearch} label="Search the Plug Program" placeholder="Search: plant, size, customer, notes…" />
         <label>Ship from<DateBox value={fromDate} onChange={setFromDate} future ariaLabel="Ship from" width={130} /></label>
         <label>to<DateBox value={toDate} onChange={setToDate} future ariaLabel="Ship to" width={130} /></label>
         {(fromDate || toDate) && <button type="button" className="btn" onClick={() => { setFromDate(""); setToDate(""); }}>All dates</button>}

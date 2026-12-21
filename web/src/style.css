@@ -565,3 +565,18 @@ aside.side { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; z-index:
 .mgp tfoot td { position: sticky; bottom: 0; background: var(--soft); border-top: 1px solid var(--line); }
 .startopts .so-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
 .startopts .so-nudge { background: #fff1c2; color: #6b5000; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+
+/* The page search box (SearchBox in parts.tsx): the same big, easy-to-spot box on every page. */
+.searchbox { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 380px; min-width: 240px; max-width: 640px; background: #fff; border: 2px solid var(--green); border-radius: 12px; padding: 0 8px 0 12px; min-height: 46px; box-shadow: 0 1px 2px rgba(31,78,71,.08); align-self: flex-end; }
+.searchbox:focus-within { box-shadow: 0 0 0 4px rgba(233,162,59,.35); }
+.searchbox-icon { color: var(--green); flex: none; }
+.searchbox input { flex: 1; min-width: 0; border: 0; outline: 0 !important; background: transparent; font-size: 16px; padding: 8px 0; min-height: 0; }
+.searchbox input::-webkit-search-cancel-button { display: none; }
+.searchbox input::placeholder { color: #7c8782; }
+.searchbox-clear { border: 0; background: var(--sand); color: var(--ink); width: 26px; height: 26px; border-radius: 50%; font-size: 17px; line-height: 1; cursor: pointer; flex: none; padding: 0; }
+.searchbox-clear:hover { background: #ebe2d1; }
+.searchbox .help-tip { margin: 0 2px; }
+.search-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.search-row .searchbox { align-self: auto; }
+.search-count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+aside .searchbox { max-width: none; min-width: 0; flex: none; width: 100%; }
