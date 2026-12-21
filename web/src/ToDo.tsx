@@ -5,7 +5,8 @@ import { HelpTip } from "./help/Help.tsx";
 import { can } from "./auth.ts";
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate, fmtNum, num, supplierLabel, today, type Lists, type Lot, type OrderLine, type Task, type TaskKind } from "./api.ts";
-import { History, LotTag, Modal, Unit } from "./parts.tsx";
+import { History, LotTag, Modal, SearchBox, Unit } from "./parts.tsx";
+import { matchesSearch } from "../../shared/search.ts";
 import { usePref } from "./prefs.ts";
 import { useAutoRefresh, useFollow } from "./refresh.ts";
 import { lotTrays } from "../../shared/plugProgram.ts";
@@ -57,7 +58,9 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
     return c;
   }, [tasks]);
 
-  const shown = (tasks ?? []).filter((t) => t.kind === kind && (statusFilter === "all" || t.status === statusFilter));
+  const [search, setSearch] = useState("");
+  const shown = (tasks ?? []).filter((t) => t.kind === kind && (statusFilter === "all" || t.status === statusFilter)
+    && matchesSearch(search, t.plant, t.size, t.supplier, t.supplier_month, t.for_label, t.covers, t.lot_code, t.source_lot, t.notes, t.created_by, t.planned_for && fmtDate(t.planned_for)));
   const K = KINDS.find((k) => k.kind === kind)!;
 
   async function cancel(t: Task) {
@@ -86,6 +89,7 @@ export function ToDo({ lists, reloadLists }: { lists: Lists; reloadLists: () => 
       <section className={`card ${printing ? "print-area" : ""}`} style={{ marginTop: 16 }}>
         <div className="bar" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0, fontSize: 17, flex: "1 1 200px" }}>{K.label} list<HelpTip id="todoLists" /></h2>
+          <SearchBox value={search} onChange={setSearch} label={`Search the ${K.label.toLowerCase()} list`} placeholder="Search the list: plant, size, supplier, customer, notes…" />
           <label>Show
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="planned">Planned (to do)</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="all">All</option>

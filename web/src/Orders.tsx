@@ -1,4 +1,5 @@
 // Orders: every shipment and its lines, with how many trays of lots cover each line.
+import { matchesSearch } from "../../shared/search.ts";
 import { STATUS, effectiveStatus } from "../../shared/statuses.ts";
 import { HelpTip, Term } from "./help/Help.tsx";
 import { can } from "./auth.ts";
@@ -6,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { usePaneActive } from "./tabs.tsx";
 import { api, firstStartBy, fmtDate, fmtNum, num, supplierLabel, type LineStartBy, type Lists, type Lot, type OrderLine } from "./api.ts";
 import { START_BY_FILTERS, StartByChips, matchesStartByFilter } from "./StartBy.tsx";
-import { History, Modal, OtherUnit, Unit } from "./parts.tsx";
+import { History, Modal, OtherUnit, SearchBox, Unit } from "./parts.tsx";
 import { usePref } from "./prefs.ts";
 import { refreshNow, useAutoRefresh, useFollow } from "./refresh.ts";
 import { ShipOrder } from "./ShipOrder.tsx";
@@ -87,7 +88,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
 
 
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search;
     // A season shows its own lines plus unfinished lines carried over from earlier seasons.
     const inSeason = (l: OrderLine) => {
       if (seasonYear === null) return true;
@@ -103,7 +104,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       (!shipTo || l.target_date <= shipTo) &&
       (!cover || coverage(l).key === cover) &&
       (!startFilter || (coverage(l).key !== "covered" && !l.cancelled && matchesStartByFilter(startFilter, firstStartBy(startBy[l.id])?.lastStart))) &&
-      (!q || `${l.plant} ${l.customer} ${l.production_notes ?? ""}`.toLowerCase().includes(q)));
+      matchesSearch(q, l.plant, l.customer, l.size, l.prop_method, l.supplier, l.supplier_month, l.production_notes, l.date_note, l.status, l.auto_status, fmtDate(l.target_date)));
   }, [lines, search, customer, shipFrom, shipTo, cover, showMillgrove, showCancelled, startFilter, startBy, seasonYear]);
 
   /** "from 2025-26" for carried-over lines, a lock for closed seasons. */
@@ -137,6 +138,7 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
       {error && <div className="banner err">{error}</div>}
       {flash && <div className="banner ok" onClick={() => setFlash("")}>{flash}</div>}
       <div className="bar">
+        <SearchBox value={search} onChange={setSearch} label="Search orders" placeholder="Search orders: plant, customer, size, supplier, notes…" />
         {can("order_new") && <button className="btn primary" style={{ alignSelf: "end", marginBottom: 4 }} title="New order (N)" onClick={() => setEntering(null)}>+ New order</button>}
         {can("past_seasons", "view") && <label><span>Plug season<HelpTip id="ordersSeason" /></span>
           <select value={season} onChange={(e) => setSeason(e.target.value)} title="Dec 1 to Nov 30. Unfinished orders from earlier seasons carry over.">
@@ -151,7 +153,6 @@ export function Orders({ lists, reloadLists }: { lists: Lists; reloadLists: () =
             <option value="variety">Variety (A-Z)</option>
           </select>
         </label>
-        <label>Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Plant, customer or note" /></label>
         <label>Customer
           <select value={customer} onChange={(e) => setCustomer(e.target.value)}>
             <option value="">All</option>

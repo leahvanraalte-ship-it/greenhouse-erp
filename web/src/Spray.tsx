@@ -12,7 +12,7 @@ import { usePaneActive } from "./tabs.tsx";
 import { currentUser, fmtDate, today, type Lists } from "./api.ts";
 import { can } from "./auth.ts";
 import { Combo, DateBox, type ComboHandle, type Option } from "./Combo.tsx";
-import { History, Modal } from "./parts.tsx";
+import { History, Modal, SearchBox } from "./parts.tsx";
 import { workDate } from "./work.ts";
 import { sprayApi, type SprayApp, type SprayProduct, type SprayUse } from "./sprayApi.ts";
 
@@ -646,9 +646,7 @@ export function Spray({ lists }: { lists: Lists }) {
       )}
 
       <div className="bar no-print">
-        <label style={{ flex: "1 1 340px" }}>Search <span className="muted">product, PCP#, group, pest, place, person, notes</span>
-          <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="avid R4  ·  group 4  ·  hannah 2026" />
-        </label>
+        <SearchBox value={search} onChange={setSearch} inputRef={searchRef} label="Search spray records" placeholder="Search: product, PCP#, group, pest, place, person, notes…" />
         <label>Year
           <select value={year} onChange={(e) => setYear(e.target.value)}>
             <option value="all">All years</option>
